@@ -4,6 +4,7 @@ import useContentLibrary from "@/features/content/hooks/useContentLibrary";
 import ContentLibraryHeader from "@/features/content/components/ContentLibraryHeader";
 import ContentLibraryGrid from "@/features/content/components/ContentLibraryGrid";
 import ContentLibraryModal from "@/features/content/components/ContentLibraryModal";
+import DeleteDialog from "@/shared/components/DeleteDialog";
 
 export default function ContentLibrary() {
   const {
@@ -45,6 +46,10 @@ export default function ContentLibrary() {
     handleSubmitForm: handleSaveContent,
     handleDeleteSingle: handleDeleteContent,
     handleDeleteBulk: handleBulkDelete,
+    deleteTarget,
+    setDeleteTarget,
+    deleting,
+    confirmDelete,
   } = useContentLibrary();
 
   // Convert Set to Array for length checking
@@ -107,6 +112,16 @@ export default function ContentLibrary() {
           setTargetSubModuleId={setTargetSubModuleId}
           submodules={submodules}
           handleSaveContent={handleSaveContent}
+        />
+
+        <DeleteDialog
+          show={!!deleteTarget}
+          title="Delete Content"
+          message="Are you sure you want to permanently delete this content? This action cannot be undone."
+          itemName={deleteTarget?.label}
+          deleting={deleting}
+          onCancel={() => setDeleteTarget(null)}
+          onConfirm={confirmDelete}
         />
 
         {/* Toast Notification */}

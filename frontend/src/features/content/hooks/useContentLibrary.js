@@ -179,39 +179,46 @@ export default function useContentLibrary() {
     }
   };
 
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleting, setDeleting] = useState(false);
+
   // Action: Delete Single
-  const handleDeleteSingle = async (id) => {
-    if (!window.confirm("Are you sure you want to delete this content item?")) return;
+  const handleDeleteSingle = (id) => {
+    setDeleteTarget({ type: "single", id, label: "this content item" });
+  };
+
+  // Action: Delete Bulk
+  const handleDeleteBulk = () => {
+    if (selected.size === 0) return;
+    setDeleteTarget({ type: "bulk", label: `${selected.size} selected items` });
+  };
+
+  const confirmDelete = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
     try {
-      await contentService.deleteContent(id);
-      showToast("Content item deleted.");
-      setSelected((prev) => {
-        const next = new Set(prev);
-        next.delete(id);
-        return next;
-      });
+      if (deleteTarget.type === "single") {
+        await contentService.deleteContent(deleteTarget.id);
+        showToast("Content item deleted.");
+        setSelected((prev) => {
+          const next = new Set(prev);
+          next.delete(deleteTarget.id);
+          return next;
+        });
+      } else {
+        await Promise.all(
+          Array.from(selected).map((id) => contentService.deleteContent(id))
+        );
+        showToast(`${selected.size} items deleted.`);
+        setSelected(new Set());
+      }
+      setDeleteTarget(null);
       loadData();
     } catch (err) {
       console.error(err);
       showToast("Failed to delete content.", "error");
-    }
-  };
-
-  // Action: Delete Bulk
-  const handleDeleteBulk = async () => {
-    if (selected.size === 0) return;
-    if (!window.confirm(`Are you sure you want to delete ${selected.size} selected items?`)) return;
-
-    try {
-      await Promise.all(
-        Array.from(selected).map((id) => contentService.deleteContent(id))
-      );
-      showToast(`${selected.size} items deleted.`);
-      setSelected(new Set());
-      loadData();
-    } catch (err) {
-      console.error(err);
-      showToast("Failed to delete some selected items.", "error");
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -261,6 +268,10 @@ export default function useContentLibrary() {
     handleSubmitForm,
     handleDeleteSingle,
     handleDeleteBulk,
+    deleteTarget,
+    setDeleteTarget,
+    deleting,
+    confirmDelete,
     loadData,
   };
 }

@@ -85,10 +85,17 @@ export default function StudentDashboard() {
     }
   };
 
+  const formattedToday = new Date().toLocaleDateString("en-US", {
+    weekday: "long",
+    month: "long",
+    day: "numeric",
+    year: "numeric",
+  });
+
   return (
-    <div className="max-w-[1000px] w-full mx-auto px-6 md:px-8 py-8 space-y-8 animate-fadeIn">
+    <div className="max-w-[1000px] w-full mx-auto px-4 sm:px-6 md:px-8 py-6 sm:py-8 space-y-8 animate-fadeIn">
       {/* ── Welcome Banner ── */}
-      <section className="relative overflow-hidden bg-gradient-to-br from-[#6C1D5F] via-[#84117C] to-[#4A1E47] rounded-3xl p-8 text-white shadow-xl shadow-[#6C1D5F]/15">
+      <section className="relative overflow-hidden bg-gradient-to-br from-[#6C1D5F] via-[#84117C] to-[#4A1E47] rounded-3xl p-6 sm:p-8 text-white shadow-xl shadow-[#6C1D5F]/15">
         <div className="absolute right-0 bottom-0 top-0 w-1/3 opacity-10 pointer-events-none hidden md:block">
           <div className="w-full h-full border-[32px] border-white rounded-full translate-x-12 translate-y-12" />
         </div>
@@ -96,11 +103,11 @@ export default function StudentDashboard() {
           <Badge className="bg-white/15 border-none text-white hover:bg-white/20 text-[10px] font-bold uppercase py-1 px-3 rounded-full shrink-0">
             ⚡ Welcome Back
           </Badge>
-          <h2 className="text-3xl md:text-4xl font-black tracking-tight leading-tight">
+          <h2 className="text-2xl sm:text-3xl md:text-4xl font-black tracking-tight leading-tight">
             Welcome back, Alex!
           </h2>
           <p className="text-[13.5px] text-white/80 leading-relaxed">
-            Today is Thursday, July 2, 2026. You're doing great this term—you have completed 78% of your weekly learning goals!
+            Today is {formattedToday}. You're doing great this term—you have completed 78% of your weekly learning goals!
           </p>
         </div>
       </section>
@@ -209,11 +216,13 @@ export default function StudentDashboard() {
                 const progress = [78, 92, 45][index % 3];
                 const color = ["#6C1D5F", "#01AC9F", "#FF6200"][index % 3];
                 return (
-                  <div
+                  <button
                     key={c.id}
-                    className="p-4 rounded-xl border border-slate-100 hover:bg-slate-50/50 transition-all flex flex-col justify-between gap-3"
+                    type="button"
+                    onClick={() => navigate(`/student/courses/${c.id}`)}
+                    className="w-full text-left p-4 rounded-xl border border-slate-100 hover:bg-slate-50/70 hover:border-[#6C1D5F]/20 transition-all flex flex-col justify-between gap-3 cursor-pointer"
                   >
-                    <div className="flex justify-between items-start">
+                    <div className="flex justify-between items-start w-full">
                       <div>
                         <h4 className="text-[13.5px] font-bold text-slate-800 line-clamp-1">{c.title}</h4>
                         <p className="text-[11px] text-slate-400">{c.category || "General Studies"}</p>
@@ -223,7 +232,7 @@ export default function StudentDashboard() {
                       </span>
                     </div>
                     <Progress value={progress} className="h-2 bg-slate-100" />
-                  </div>
+                  </button>
                 );
               })
             )}

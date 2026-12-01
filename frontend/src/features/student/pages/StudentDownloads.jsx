@@ -150,7 +150,7 @@ export default function StudentDownloads() {
           </div>
 
           {/* Sorting */}
-          <div className="flex items-center gap-2 w-full md:w-auto justify-end">
+          <div className="flex flex-wrap items-center gap-2 w-full md:w-auto justify-start md:justify-end">
             <span className="text-[11px] text-slate-400 font-bold uppercase tracking-wider">Sort By</span>
             <button
               onClick={() => handleSort("title")}

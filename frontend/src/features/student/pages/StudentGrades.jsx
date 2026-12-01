@@ -22,23 +22,6 @@ import studentService from "@/features/student/services/studentService";
 import { Badge } from "@/shared/components/ui/badge";
 import { Button } from "@/shared/components/ui/button";
 
-const INITIAL_GRADES = [
-  { id: 1, course: "UX Design Principles", instructor: "Dr. Alan Turing", grade: "A", percentage: 92, credits: 4, semester: "Semester 3", academicYear: "2022-2023", status: "Completed" },
-  { id: 2, course: "Advanced Data Structures", instructor: "Dr. Grace Hopper", grade: "A-", percentage: 89, credits: 4, semester: "Semester 4", academicYear: "2023-2024", status: "Completed" },
-  { id: 3, course: "Strategic Management", instructor: "LMS Admin", grade: "A+", percentage: 98, credits: 3, semester: "Semester 5", academicYear: "2023-2024", status: "Completed" },
-  { id: 4, course: "AI Ethics & Technology", instructor: "Dr. John McCarthy", grade: "B+", percentage: 87, credits: 3, semester: "Semester 5", academicYear: "2023-2024", status: "In Progress" },
-  { id: 5, course: "Database Management Systems", instructor: "Dr. Edgar Codd", grade: "A", percentage: 93, credits: 4, semester: "Semester 2", academicYear: "2022-2023", status: "Completed" },
-  { id: 6, course: "Intro to Machine Learning", instructor: "Dr. Yann LeCun", grade: "A-", percentage: 90, credits: 4, semester: "Semester 4", academicYear: "2023-2024", status: "Completed" },
-  { id: 7, course: "Computer Networks", instructor: "Dr. Vint Cerf", grade: "B", percentage: 84, credits: 3, semester: "Semester 3", academicYear: "2022-2023", status: "Completed" },
-];
-
-const INITIAL_CERTIFICATES = [
-  { id: "LL-48291", title: "Advanced Data Structures", date: "October 15, 2023", type: "Specialization", tags: ["Algorithms", "System Design"] },
-  { id: "LL-93812", title: "UX/UI Principles Mastery", date: "August 02, 2023", type: "Course Completion", tags: ["Prototyping", "User Research"] },
-  { id: "LL-30198", title: "Introduction to Artificial Intelligence", date: "June 24, 2023", type: "External Certification", tags: ["Python", "Machine Learning"] },
-  { id: "LL-10492", title: "Cloud Computing Fundamentals", date: "April 11, 2023", type: "Course Completion", tags: ["AWS", "Infrastructure"] },
-];
-
 export default function StudentGrades() {
   const [activeTab, setActiveTab] = useState("grades"); // 'grades' or 'certificates'
   const [grades, setGrades] = useState([]);
@@ -147,18 +130,18 @@ export default function StudentGrades() {
           </div>
           <div>
             <p className="text-[9.5px] font-bold text-slate-400 uppercase tracking-wider">Current CGPA</p>
-            <p className="text-xl font-black text-slate-850">{stats.cgpa || "0.0"} <span className="text-[10px] text-slate-400 font-medium">/ 4.0</span></p>
+            <p className="text-xl font-black text-slate-800">{stats.cgpa || "0.0"} <span className="text-[10px] text-slate-400 font-medium">/ 4.0</span></p>
           </div>
         </div>
 
         {/* Metric 2: Average Grade */}
         <div className="bg-white p-4.5 rounded-2xl border border-slate-200/70 shadow-sm flex flex-col justify-between h-[110px]">
-          <div className="w-8 h-8 rounded-lg bg-teal-50 text-teal-655 flex items-center justify-center border border-teal-100">
+          <div className="w-8 h-8 rounded-lg bg-teal-50 text-teal-600 flex items-center justify-center border border-teal-100">
             <Percent size={15} />
           </div>
           <div>
             <p className="text-[9.5px] font-bold text-slate-400 uppercase tracking-wider">Average Score</p>
-            <p className="text-xl font-black text-slate-855">{stats.averagePercentage || "0.0"}%</p>
+            <p className="text-xl font-black text-slate-800">{stats.averagePercentage || "0.0"}%</p>
           </div>
         </div>
 
@@ -169,7 +152,7 @@ export default function StudentGrades() {
           </div>
           <div>
             <p className="text-[9.5px] font-bold text-slate-400 uppercase tracking-wider">Credits Earned</p>
-            <p className="text-xl font-black text-slate-850">{stats.creditsEarned} <span className="text-[10px] text-slate-400 font-medium">CR</span></p>
+            <p className="text-xl font-black text-slate-800">{stats.creditsEarned} <span className="text-[10px] text-slate-400 font-medium">CR</span></p>
           </div>
         </div>
 
@@ -180,18 +163,18 @@ export default function StudentGrades() {
           </div>
           <div>
             <p className="text-[9.5px] font-bold text-slate-400 uppercase tracking-wider">Completed</p>
-            <p className="text-xl font-black text-slate-850">{stats.completedCourses} Courses</p>
+            <p className="text-xl font-black text-slate-800">{stats.completedCourses} Courses</p>
           </div>
         </div>
 
         {/* Metric 5: Certificates Earned */}
         <div className="bg-white p-4.5 rounded-2xl border border-slate-200/70 shadow-sm flex flex-col justify-between h-[110px] col-span-2 sm:col-span-1">
-          <div className="w-8 h-8 rounded-lg bg-teal-50 text-teal-650 flex items-center justify-center border border-teal-100">
+          <div className="w-8 h-8 rounded-lg bg-teal-50 text-teal-600 flex items-center justify-center border border-teal-100">
             <Award size={15} />
           </div>
           <div>
             <p className="text-[9.5px] font-bold text-slate-400 uppercase tracking-wider">Certificates</p>
-            <p className="text-xl font-black text-slate-850">{stats.certificatesCount} Earned</p>
+            <p className="text-xl font-black text-slate-800">{stats.certificatesCount} Earned</p>
           </div>
         </div>
       </section>

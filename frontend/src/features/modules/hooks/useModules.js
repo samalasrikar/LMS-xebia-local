@@ -158,20 +158,11 @@ export default function useModules() {
     }
   };
 
-  const handleDeleteModule = async (id) => {
-    if (!window.confirm("Are you sure you want to delete this module and all its submodules?")) return;
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleting, setDeleting] = useState(false);
 
-    try {
-      await moduleService.deleteModule(id);
-      showToast("Module deleted successfully.", "success");
-      if (activeModuleId === id) {
-        setActiveModuleId(null);
-      }
-      loadCurriculum();
-    } catch (err) {
-      console.error(err);
-      showToast("Failed to delete module.", "error");
-    }
+  const handleDeleteModule = (id) => {
+    setDeleteTarget({ type: "module", id, label: "this module and all its submodules" });
   };
 
   // SubModule Actions
@@ -214,16 +205,31 @@ export default function useModules() {
     }
   };
 
-  const handleDeleteSubModule = async (id) => {
-    if (!window.confirm("Are you sure you want to delete this submodule?")) return;
+  const handleDeleteSubModule = (id) => {
+    setDeleteTarget({ type: "submodule", id, label: "this submodule" });
+  };
 
+  const confirmDelete = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
     try {
-      await subModuleService.deleteSubModule(id);
-      showToast("Submodule deleted successfully.", "success");
+      if (deleteTarget.type === "module") {
+        await moduleService.deleteModule(deleteTarget.id);
+        showToast("Module deleted successfully.", "success");
+        if (activeModuleId === deleteTarget.id) {
+          setActiveModuleId(null);
+        }
+      } else {
+        await subModuleService.deleteSubModule(deleteTarget.id);
+        showToast("Submodule deleted successfully.", "success");
+      }
+      setDeleteTarget(null);
       loadCurriculum();
     } catch (err) {
       console.error(err);
-      showToast("Failed to delete submodule.", "error");
+      showToast(`Failed to delete ${deleteTarget.type}.`, "error");
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -282,6 +288,10 @@ export default function useModules() {
     handleOpenSubModuleModal,
     handleSaveSubModule,
     handleDeleteSubModule,
+    deleteTarget,
+    setDeleteTarget,
+    deleting,
+    confirmDelete,
     openContentLibraryDialog,
     handleConfirmOpenContentLibrary,
     loadCurriculum,

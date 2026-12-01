@@ -6,7 +6,7 @@ import TrainerTopbar from "./TrainerTopbar";
 const STORAGE_KEY = "lms-trainer-sidebar-collapsed";
 
 export default function TrainerLayout() {
-  /* Read sidebar collapsed state to sync margin */
+  const [mobileOpen, setMobileOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(() => {
     try {
       return JSON.parse(localStorage.getItem(STORAGE_KEY)) ?? false;
@@ -15,29 +15,27 @@ export default function TrainerLayout() {
     }
   });
 
-  /* Sync state from localStorage changes (sidebar toggles write there) */
   useEffect(() => {
-    const onStorage = () => {
-      try {
-        setCollapsed(JSON.parse(localStorage.getItem(STORAGE_KEY)) ?? false);
-      } catch { /* ignore */ }
-    };
-
-    /* Poll localStorage since same-tab writes don't fire 'storage' event */
-    const interval = setInterval(onStorage, 150);
-    return () => clearInterval(interval);
-  }, []);
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(collapsed));
+    } catch { /* ignore */ }
+  }, [collapsed]);
 
   const marginLeft = collapsed ? "md:ml-[60px]" : "md:ml-[240px]";
 
   return (
     <div className="min-h-screen bg-slate-50/80 flex">
-      <TrainerSidebar />
+      <TrainerSidebar
+        collapsed={collapsed}
+        setCollapsed={setCollapsed}
+        mobileOpen={mobileOpen}
+        setMobileOpen={setMobileOpen}
+      />
 
       <div
         className={`flex flex-col flex-1 min-w-0 transition-all duration-300 ease-in-out ${marginLeft}`}
       >
-        <TrainerTopbar />
+        <TrainerTopbar onOpenMobileMenu={() => setMobileOpen(true)} />
 
         <main className="flex-1 overflow-y-auto p-4 md:p-6 lg:p-8">
           <Outlet />

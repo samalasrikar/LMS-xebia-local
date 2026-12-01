@@ -70,15 +70,30 @@ export default function StudentLessonDetail() {
   const { courseId, moduleId, lessonId } = useParams();
   const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState("Overview");
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [notesText, setNotesText] = useState(() => {
+    try {
+      return localStorage.getItem(`lms_lesson_notes_${lessonId || "2.1"}`) || "";
+    } catch {
+      return "";
+    }
+  });
+
+  const handleSaveNotes = () => {
+    try {
+      localStorage.setItem(`lms_lesson_notes_${lessonId || "2.1"}`, notesText);
+    } catch { /* ignore */ }
+    toast.success("Lesson notes saved");
+  };
 
   return (
-    <div className="max-w-[1100px] w-full mx-auto px-6 md:px-8 py-8 animate-fadeIn">
+    <div className="max-w-[1100px] w-full mx-auto px-4 sm:px-6 md:px-8 py-6 sm:py-8 animate-fadeIn">
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* ── Left Column: Main Content ─────────────────────────── */}
         <div className="lg:col-span-2 space-y-6">
           {/* Video Player Area */}
           <div className="relative rounded-2xl overflow-hidden bg-slate-900 aspect-video">
-            <div className="absolute inset-0 bg-gradient-to-br from-slate-800 via-slate-900 to-slate-950 flex items-center justify-center">
+            <div className="absolute inset-0 bg-gradient-to-br from-slate-800 via-slate-900 to-slate-950 flex flex-col items-center justify-center">
               {/* Grid pattern overlay */}
               <div className="absolute inset-0 opacity-5"
                 style={{
@@ -87,8 +102,8 @@ export default function StudentLessonDetail() {
                 }}
               />
               {/* Code-like imagery */}
-              <div className="absolute inset-0 flex items-center justify-center opacity-30">
-                <div className="text-center space-y-2">
+              <div className={`absolute inset-0 flex items-center justify-center transition-opacity ${isPlaying ? "opacity-80" : "opacity-30"}`}>
+                <div className="text-center space-y-2 px-4">
                   <div className="flex gap-2 justify-center">
                     <div className="w-3 h-3 rounded-full bg-red-500" />
                     <div className="w-3 h-3 rounded-full bg-yellow-500" />
@@ -102,12 +117,24 @@ export default function StudentLessonDetail() {
                   </div>
                 </div>
               </div>
-              {/* Play button */}
-              <button className="relative z-10 w-16 h-16 rounded-full bg-white/20 backdrop-blur-sm flex items-center justify-center hover:bg-white/30 transition-all cursor-pointer border-none outline-none group">
+              {/* Play / Pause button */}
+              <button
+                type="button"
+                aria-label={isPlaying ? "Pause lesson video" : "Play lesson video"}
+                onClick={() => setIsPlaying((p) => !p)}
+                className="relative z-10 w-16 h-16 rounded-full bg-white/20 backdrop-blur-sm flex items-center justify-center hover:bg-white/30 transition-all cursor-pointer group"
+              >
                 <div className="w-12 h-12 rounded-full bg-white flex items-center justify-center shadow-lg group-hover:scale-105 transition-transform">
-                  <PlayCircle size={24} className="text-[#6C1D5F] ml-0.5" />
+                  <PlayCircle size={24} className="text-[#6C1D5F]" />
                 </div>
               </button>
+              <div className="absolute bottom-3 left-4 right-4 z-10 flex items-center gap-3 text-[11px] text-white/80 font-mono">
+                <span>{isPlaying ? "Playing" : "Paused"}</span>
+                <div className="flex-1 h-1.5 bg-white/20 rounded-full overflow-hidden">
+                  <div className={`h-full bg-[#01ac9f] transition-all duration-500 ${isPlaying ? "w-1/2" : "w-1/4"}`} />
+                </div>
+                <span>18:20</span>
+              </div>
             </div>
           </div>
 
@@ -225,12 +252,24 @@ export default function StudentLessonDetail() {
           )}
 
           {activeTab === "Notes" && (
-            <div className="bg-white border border-slate-200/80 rounded-2xl p-8 text-center">
-              <AlignLeft size={32} className="mx-auto text-slate-300 mb-3" />
-              <p className="text-[14px] font-bold text-slate-700">Your Notes</p>
-              <p className="text-[12px] text-slate-400 mt-1">
-                Take notes while watching lessons. They'll be saved automatically.
-              </p>
+            <div className="bg-white border border-slate-200/80 rounded-2xl p-6 space-y-4">
+              <div className="flex items-center justify-between">
+                <p className="text-[14px] font-bold text-slate-800">Your Lesson Notes</p>
+                <button
+                  type="button"
+                  onClick={handleSaveNotes}
+                  className="px-3.5 py-1.5 rounded-lg bg-[#6C1D5F] hover:bg-[#521347] text-white text-[12px] font-bold cursor-pointer"
+                >
+                  Save Notes
+                </button>
+              </div>
+              <textarea
+                rows={5}
+                value={notesText}
+                onChange={(e) => setNotesText(e.target.value)}
+                placeholder="Write your notes for this lesson..."
+                className="w-full p-3.5 border border-slate-200 rounded-xl text-[13px] text-slate-700 focus:outline-none focus:border-[#6C1D5F] focus:ring-1 focus:ring-[#6C1D5F]"
+              />
             </div>
           )}
 

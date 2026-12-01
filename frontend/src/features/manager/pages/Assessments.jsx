@@ -1,7 +1,10 @@
 import { useState, useEffect } from "react";
-import { Award, FileText, CheckCircle2, TrendingUp, Search, Plus, Download, Calendar, BookOpen, Clock, BarChart } from "lucide-react";
+import { FileText, CheckCircle2, TrendingUp, Search, Plus, Download, Calendar } from "lucide-react";
 import api from "@/shared/services/api";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/shared/components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/shared/components/ui/dialog";
+import { Button } from "@/shared/components/ui/button";
+import EmptyState from "@/shared/components/EmptyState";
+import { toast } from "sonner";
 
 export default function Assessments() {
   const [searchQuery, setSearchQuery] = useState("");
@@ -62,11 +65,28 @@ export default function Assessments() {
   const handleCreateAssessment = (e) => {
     e.preventDefault();
     api.post("/assessments", newAssessment).then(() => {
+      toast.success("Assessment created successfully");
       fetchStats();
       fetchAssessments();
       setShowCreateModal(false);
       setNewAssessment({ name: "", course: "", questions: 20, duration: "45 mins", passScore: "75%", status: "Active" });
-    }).catch(() => {});
+    }).catch(() => {
+      toast.error("Failed to create assessment");
+    });
+  };
+
+  const handleExportReport = () => {
+    const headers = ["Name", "Course", "Questions", "Duration", "Pass Score", "Status"];
+    const rows = filteredAssessments.map((a) => [a.name, a.course, a.questions, a.duration, a.passScore, a.status]);
+    const csv = [headers, ...rows].map((r) => r.map((v) => `"${String(v ?? "").replace(/"/g, '""')}"`).join(",")).join("\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "assessments-report.csv";
+    link.click();
+    URL.revokeObjectURL(url);
+    toast.success("Assessments report exported");
   };
 
   const filteredAssessments = allAssessments;
@@ -82,7 +102,11 @@ export default function Assessments() {
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <button className="flex items-center gap-1.5 px-3 py-1.5 border border-slate-200 hover:bg-slate-50 rounded-lg text-[12px] font-semibold text-slate-600 cursor-pointer">
+          <button
+            type="button"
+            onClick={handleExportReport}
+            className="flex items-center gap-1.5 px-3 py-1.5 border border-slate-200 hover:bg-slate-50 rounded-lg text-[12px] font-semibold text-slate-600 cursor-pointer"
+          >
             <Download size={13} />
             <span>Export Report</span>
           </button>
@@ -211,7 +235,13 @@ export default function Assessments() {
                     </span>
                   </td>
                   <td className="p-3 text-right">
-                    <button className="text-primary hover:underline cursor-pointer font-semibold">Edit</button>
+                    <button
+                      type="button"
+                      onClick={() => toast.info(`Editing "${a.name}" (${a.questions} questions, ${a.duration})`)}
+                      className="text-primary hover:underline cursor-pointer font-semibold"
+                    >
+                      Edit
+                    </button>
                   </td>
                 </tr>
               ))}

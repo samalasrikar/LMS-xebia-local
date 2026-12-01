@@ -28,6 +28,7 @@ const TABS = ["Overview", "Learners", "Courses", "Revenue", "Reports"];
 
 export default function Dashboard() {
   const navigate = useNavigate();
+  const [activeTab, setActiveTab] = useState("Overview");
   const [showSecurity, setShowSecurity] = useState(false);
   const [showSystemStatus, setShowSystemStatus] = useState(false);
   const [showHelpDesk, setShowHelpDesk] = useState(false);
@@ -36,23 +37,26 @@ export default function Dashboard() {
       <div className="max-w-[1400px] mx-auto w-full space-y-6">
 
         {/* ── Page header ─────────────────────────────────────────── */}
-        <div className="flex items-start justify-between">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <h1 className="text-[21px] font-bold text-slate-900 tracking-tight leading-snug">
-              Good morning, Admin 👋
+              Good morning, Admin
             </h1>
-            <p className="text-[13px] text-slate-400 mt-1">
+            <p className="text-[13px] text-slate-500 mt-1">
               Here's what's happening with your LMS platform today.
             </p>
           </div>
-          <div className="flex items-center gap-2 flex-shrink-0">
+          <div className="flex items-center gap-3 flex-wrap">
             <div className="flex items-center gap-1.5 text-[12px] text-slate-400 font-medium">
               Last updated: just now
             </div>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <button className="flex items-center gap-1.5 px-3 py-1.5 rounded-md text-[13px] font-medium text-white bg-[#6C1D5F] hover:bg-[#4A1E47] transition-colors cursor-pointer outline-none border-none">
-                  <Plus size={13} /> Quick Create
+                <button
+                  type="button"
+                  className="flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-[13px] font-semibold text-white bg-[#6C1D5F] hover:bg-[#4A1E47] transition-colors cursor-pointer"
+                >
+                  <Plus size={14} /> Quick Create
                 </button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-48 bg-white p-1 rounded-xl shadow-lg border border-slate-200">
@@ -81,46 +85,76 @@ export default function Dashboard() {
         <StatsGrid />
 
         {/* ── Tabs ─────────────────────────────────────────────────── */}
-        <div className="flex border-b border-slate-200 -mb-2">
-          {TABS.map((tab, i) => (
-            <div
-              key={tab}
-              className={`px-3.5 py-2.5 text-[13px] font-medium cursor-pointer border-b-2 -mb-px whitespace-nowrap transition-colors ${
-                i === 0
-                  ? "text-[#6C1D5F] border-[#6C1D5F] font-semibold"
-                  : "text-slate-400 border-transparent hover:text-slate-600"
-              }`}
-            >
-              {tab}
-            </div>
-          ))}
+        <div role="tablist" aria-label="Dashboard views" className="flex border-b border-slate-200 -mb-2 overflow-x-auto hide-scrollbar">
+          {TABS.map((tab) => {
+            const isSelected = activeTab === tab;
+            return (
+              <button
+                key={tab}
+                type="button"
+                role="tab"
+                aria-selected={isSelected}
+                onClick={() => setActiveTab(tab)}
+                className={`px-3.5 py-2.5 text-[13px] cursor-pointer border-b-2 -mb-px whitespace-nowrap transition-colors bg-transparent ${
+                  isSelected
+                    ? "text-[#6C1D5F] border-[#6C1D5F] font-semibold"
+                    : "text-slate-500 border-transparent hover:text-slate-800 font-medium"
+                }`}
+              >
+                {tab}
+              </button>
+            );
+          })}
         </div>
 
         {/* ── Main 2-column grid ────────────────────────────────────── */}
         <div className="grid grid-cols-1 xl:grid-cols-[1fr_300px] gap-4 items-start pt-2">
 
           {/* Left column */}
-          <div className="flex flex-col gap-4">
-            <EnrollmentChart />
-            <RecentCoursesTable />
-            <TopCategories />
+          <div className="flex flex-col gap-4 min-w-0">
+            {(activeTab === "Overview" || activeTab === "Revenue" || activeTab === "Learners") && (
+              <EnrollmentChart />
+            )}
+            {(activeTab === "Overview" || activeTab === "Courses" || activeTab === "Learners") && (
+              <RecentCoursesTable />
+            )}
+            {(activeTab === "Overview" || activeTab === "Courses") && (
+              <TopCategories />
+            )}
+            {activeTab === "Reports" && (
+              <div className="bg-white border border-slate-200 rounded-xl p-6 shadow-sm flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+                <div>
+                  <h2 className="text-[15px] font-bold text-slate-900">Executive Analytics Suite</h2>
+                  <p className="text-[12.5px] text-slate-500 mt-1">
+                    Open full interactive reports across training effectiveness, skill gaps, and certifications.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => navigate("/analytics")}
+                  className="px-4 py-2 rounded-lg bg-[#6C1D5F] hover:bg-[#4A1E47] text-white text-[12.5px] font-semibold cursor-pointer shrink-0"
+                >
+                  Open Analytics Explorer
+                </button>
+              </div>
+            )}
           </div>
 
           {/* Right column */}
-          <div className="flex flex-col gap-4">
-            <SystemStatus />
+          <div className="flex flex-col gap-4 min-w-0">
+            {(activeTab === "Overview" || activeTab === "Reports") && <SystemStatus />}
             <QuickActions />
-            <RecentActivity />
+            {(activeTab === "Overview" || activeTab === "Reports" || activeTab === "Learners") && <RecentActivity />}
           </div>
         </div>
 
         {/* ── Footer ────────────────────────────────────────────────── */}
-        <footer className="flex flex-col md:flex-row justify-between items-center text-[11px] text-slate-400 font-medium pt-2 pb-1 border-t border-slate-200">
-          <p>© 2024 Xebia LMS Enterprise. Admin Dashboard v2.0</p>
+        <footer className="flex flex-col md:flex-row justify-between items-center text-[11px] text-slate-500 font-medium pt-3 pb-1 border-t border-slate-200">
+          <p>© {new Date().getFullYear()} Xebia LMS Enterprise. Admin Dashboard</p>
           <div className="flex gap-5 mt-3 md:mt-0 uppercase tracking-widest">
-            <span onClick={() => setShowSecurity(true)} className="hover:text-[#6C1D5F] transition-colors cursor-pointer">Security</span>
-            <span onClick={() => setShowSystemStatus(true)} className="hover:text-[#6C1D5F] transition-colors cursor-pointer">System Status</span>
-            <span onClick={() => setShowHelpDesk(true)} className="hover:text-[#6C1D5F] transition-colors cursor-pointer">Help Desk</span>
+            <button type="button" onClick={() => setShowSecurity(true)} className="hover:text-[#6C1D5F] transition-colors cursor-pointer bg-transparent border-none p-0 text-[11px] font-medium uppercase tracking-widest text-slate-500">Security</button>
+            <button type="button" onClick={() => setShowSystemStatus(true)} className="hover:text-[#6C1D5F] transition-colors cursor-pointer bg-transparent border-none p-0 text-[11px] font-medium uppercase tracking-widest text-slate-500">System Status</button>
+            <button type="button" onClick={() => setShowHelpDesk(true)} className="hover:text-[#6C1D5F] transition-colors cursor-pointer bg-transparent border-none p-0 text-[11px] font-medium uppercase tracking-widest text-slate-500">Help Desk</button>
           </div>
         </footer>
 

@@ -1,6 +1,8 @@
 import { useState, useEffect } from "react";
-import { ShieldCheck, FileCheck, X, Search, Filter, Download, User, Info, ArrowUpRight, Check, AlertTriangle, Clock, Paperclip, ChevronRight } from "lucide-react";
+import { ShieldCheck, FileCheck, X, Search, Download, User, Info, Check, AlertTriangle, Clock, Paperclip, ChevronRight } from "lucide-react";
 import api from "@/shared/services/api";
+import EmptyState from "@/shared/components/EmptyState";
+import { toast } from "sonner";
 
 export default function ApprovalCenter() {
   const [searchQuery, setSearchQuery] = useState("");
@@ -52,10 +54,27 @@ export default function ApprovalCenter() {
 
   const handleAction = (id, action) => {
     api.put(`/approval-requests/${id}/status?status=${action}`).then(() => {
+      toast.success(`Request ${action.toLowerCase()} successfully`);
       fetchStats();
       fetchRequests();
       setSelectedRequest(null);
-    }).catch(() => {});
+    }).catch(() => {
+      toast.error(`Failed to mark request as ${action.toLowerCase()}`);
+    });
+  };
+
+  const handleExportReport = () => {
+    const headers = ["Type", "Employee", "Date", "Priority", "Status"];
+    const rows = filteredRequests.map((r) => [r.type, r.name, r.date, r.priority, r.status]);
+    const csv = [headers, ...rows].map((row) => row.map((v) => `"${String(v ?? "").replace(/"/g, '""')}"`).join(",")).join("\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "approval-requests.csv";
+    a.click();
+    URL.revokeObjectURL(url);
+    toast.success("Approval report exported");
   };
 
   const filteredRequests = requests;
@@ -71,7 +90,11 @@ export default function ApprovalCenter() {
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <button className="flex items-center gap-1.5 px-3 py-1.5 border border-slate-200 hover:bg-slate-50 rounded-lg text-[12px] font-semibold text-slate-600 cursor-pointer">
+          <button
+            type="button"
+            onClick={handleExportReport}
+            className="flex items-center gap-1.5 px-3 py-1.5 border border-slate-200 hover:bg-slate-50 rounded-lg text-[12px] font-semibold text-slate-600 cursor-pointer"
+          >
             <Download size={13} />
             <span>Export Report</span>
           </button>

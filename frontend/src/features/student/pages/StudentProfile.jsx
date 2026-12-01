@@ -114,11 +114,34 @@ export default function StudentProfile() {
     emailNotifications: true,
     publicProfile: false,
   });
+  const [passwordForm, setPasswordForm] = useState({
+    current: "",
+    next: "",
+    confirm: "",
+  });
 
   React.useEffect(() => {
     setProfile(getInitialProfile());
     setActiveTab("general");
   }, [role, pathname]);
+
+  const handlePasswordSubmit = (e) => {
+    e.preventDefault();
+    if (!passwordForm.current || !passwordForm.next || !passwordForm.confirm) {
+      toast.error("Please fill in all password fields.");
+      return;
+    }
+    if (passwordForm.next.length < 8) {
+      toast.error("New password must be at least 8 characters.");
+      return;
+    }
+    if (passwordForm.next !== passwordForm.confirm) {
+      toast.error("New password and confirmation do not match.");
+      return;
+    }
+    toast.success("Password updated successfully");
+    setPasswordForm({ current: "", next: "", confirm: "" });
+  };
 
   const handleProfileChange = (key, val) => {
     setProfile((prev) => ({ ...prev, [key]: val }));
@@ -180,7 +203,7 @@ export default function StudentProfile() {
   }
 
   const profileContent = (
-    <div className="max-w-[1000px] w-full mx-auto px-6 md:px-8 py-8 space-y-8 animate-fadeIn">
+    <div className="max-w-[1000px] w-full mx-auto px-4 sm:px-6 md:px-8 py-6 sm:py-8 space-y-6 sm:space-y-8 animate-fadeIn">
       {/* ── Header: Avatar & Brief Info ── */}
       <section className="flex flex-col md:flex-row items-center md:items-start gap-8 bg-white p-6 md:p-8 rounded-3xl border border-slate-200/70 shadow-sm relative overflow-hidden">
         <div className="absolute right-0 bottom-0 top-0 w-1/4 opacity-[0.02] pointer-events-none">
@@ -212,19 +235,19 @@ export default function StudentProfile() {
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 pt-4 border-t border-slate-100 text-left">
               <div>
                 <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">Roll Number</p>
-                <p className="text-[12.5px] font-extrabold text-slate-850 mt-0.5">{profile.rollNumber}</p>
+                <p className="text-[12.5px] font-extrabold text-slate-800 mt-0.5">{profile.rollNumber}</p>
               </div>
               <div>
                 <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">Program</p>
-                <p className="text-[12.5px] font-extrabold text-slate-850 mt-0.5">B.Tech CS</p>
+                <p className="text-[12.5px] font-extrabold text-slate-800 mt-0.5">B.Tech CS</p>
               </div>
               <div>
                 <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">Department</p>
-                <p className="text-[12.5px] font-extrabold text-slate-850 mt-0.5">CSE</p>
+                <p className="text-[12.5px] font-extrabold text-slate-800 mt-0.5">CSE</p>
               </div>
               <div>
                 <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">Semester</p>
-                <p className="text-[12.5px] font-extrabold text-slate-850 mt-0.5">5th Sem</p>
+                <p className="text-[12.5px] font-extrabold text-slate-800 mt-0.5">5th Sem</p>
               </div>
             </div>
           )}
@@ -273,12 +296,12 @@ export default function StudentProfile() {
           </TabsList>
 
         {/* Tab content area */}
-        <div className="p-8">
+        <div className="p-5 sm:p-8">
           {activeTab === "general" && (
             <div className="space-y-6 animate-fadeIn">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <div className="space-y-1.5">
-                  <label className="text-[11.5px] font-black uppercase text-slate-400 tracking-wider">Full Name</label>
+                  <label className="text-[11.5px] font-black uppercase text-slate-500 tracking-wider">Full Name</label>
                   <input
                     type="text"
                     value={profile.name}
@@ -287,27 +310,27 @@ export default function StudentProfile() {
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <label className="text-[11.5px] font-black uppercase text-slate-400 tracking-wider">{profile.idLabel}</label>
+                  <label className="text-[11.5px] font-black uppercase text-slate-500 tracking-wider">{profile.idLabel}</label>
                   <input
                     type="text"
                     value={profile.id}
                     readOnly
-                    className="w-full bg-slate-100/70 border border-slate-200 text-slate-450 rounded-xl px-4 py-2.5 text-[13px] cursor-not-allowed outline-none"
+                    className="w-full bg-slate-100/70 border border-slate-200 text-slate-500 rounded-xl px-4 py-2.5 text-[13px] cursor-not-allowed outline-none"
                   />
                 </div>
                 {role === "student" && (
                   <div className="space-y-1.5">
-                    <label className="text-[11.5px] font-black uppercase text-slate-400 tracking-wider">Roll Number</label>
+                    <label className="text-[11.5px] font-black uppercase text-slate-500 tracking-wider">Roll Number</label>
                     <input
                       type="text"
                       value={profile.rollNumber}
                       readOnly
-                      className="w-full bg-slate-100/70 border border-slate-200 text-slate-450 rounded-xl px-4 py-2.5 text-[13px] cursor-not-allowed outline-none"
+                      className="w-full bg-slate-100/70 border border-slate-200 text-slate-500 rounded-xl px-4 py-2.5 text-[13px] cursor-not-allowed outline-none"
                     />
                   </div>
                 )}
                 <div className="space-y-1.5">
-                  <label className="text-[11.5px] font-black uppercase text-slate-400 tracking-wider">Email Address</label>
+                  <label className="text-[11.5px] font-black uppercase text-slate-500 tracking-wider">Email Address</label>
                   <input
                     type="email"
                     value={profile.email}
@@ -316,7 +339,7 @@ export default function StudentProfile() {
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <label className="text-[11.5px] font-black uppercase text-slate-400 tracking-wider">Phone Number</label>
+                  <label className="text-[11.5px] font-black uppercase text-slate-500 tracking-wider">Phone Number</label>
                   <input
                     type="text"
                     value={profile.phone}
@@ -325,7 +348,7 @@ export default function StudentProfile() {
                   />
                 </div>
                 <div className="space-y-1.5 flex flex-col justify-end">
-                  <label className="text-[11.5px] font-black uppercase text-slate-400 tracking-wider mb-1">Date of Birth</label>
+                  <label className="text-[11.5px] font-black uppercase text-slate-500 tracking-wider mb-1">Date of Birth</label>
                   <Popover>
                     <PopoverTrigger asChild>
                       <Button
@@ -336,7 +359,7 @@ export default function StudentProfile() {
                           !profile.dob && "text-muted-foreground"
                         )}
                       >
-                        <Calendar className="mr-2 h-4 w-4 text-slate-450" />
+                        <Calendar className="mr-2 h-4 w-4 text-slate-400" />
                         {profile.dob ? format(parseISO(profile.dob), "PPP") : <span>Pick date of birth</span>}
                       </Button>
                     </PopoverTrigger>
@@ -352,7 +375,7 @@ export default function StudentProfile() {
                   </Popover>
                 </div>
                 <div className="space-y-1.5 flex flex-col justify-end">
-                  <label className="text-[11.5px] font-black uppercase text-slate-400 tracking-wider mb-1">Gender</label>
+                  <label className="text-[11.5px] font-black uppercase text-slate-500 tracking-wider mb-1">Gender</label>
                   <Select
                     value={profile.gender}
                     onValueChange={(val) => handleProfileChange("gender", val)}
@@ -360,7 +383,7 @@ export default function StudentProfile() {
                     <SelectTrigger className="w-full bg-slate-50/50 border border-slate-200 rounded-xl px-4 py-2.5 text-[13px] text-slate-700 h-[42px] focus:ring-0 focus:ring-offset-0 focus-visible:ring-0">
                       <SelectValue placeholder="Gender" />
                     </SelectTrigger>
-                    <SelectContent className="bg-white border border-slate-250 shadow-md">
+                    <SelectContent className="bg-white border border-slate-200 shadow-md">
                       <SelectItem value="Female">Female</SelectItem>
                       <SelectItem value="Male">Male</SelectItem>
                       <SelectItem value="Non-binary">Non-binary</SelectItem>
@@ -369,7 +392,7 @@ export default function StudentProfile() {
                   </Select>
                 </div>
                 <div className="space-y-1.5 md:col-span-2">
-                  <label className="text-[11.5px] font-black uppercase text-slate-400 tracking-wider">Permanent Address</label>
+                  <label className="text-[11.5px] font-black uppercase text-slate-500 tracking-wider">Permanent Address</label>
                   <textarea
                     value={profile.address}
                     onChange={(e) => handleProfileChange("address", e.target.value)}
@@ -379,9 +402,10 @@ export default function StudentProfile() {
                 </div>
               </div>
               <div className="flex justify-end pt-4">
-                <button 
+                <button
+                  type="button"
                   onClick={() => toast.success("Profile changes saved successfully")}
-                  className="bg-[#6C1D5F] hover:bg-[#521347] text-white px-6 py-2.5 rounded-xl text-[12px] font-bold shadow-sm shadow-[#6C1D5F]/15 transition-all cursor-pointer border-none outline-none">
+                  className="bg-[#6C1D5F] hover:bg-[#521347] text-white px-6 py-2.5 rounded-xl text-[12px] font-bold shadow-sm shadow-[#6C1D5F]/15 transition-all cursor-pointer">
                   Save Changes
                 </button>
               </div>
@@ -391,35 +415,35 @@ export default function StudentProfile() {
           {role === "student" && activeTab === "academic" && (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6 animate-fadeIn">
               <div className="space-y-1.5">
-                <label className="text-[11.5px] font-black uppercase text-slate-455 tracking-wider">Program</label>
+                <label className="text-[11.5px] font-black uppercase text-slate-500 tracking-wider">Program</label>
                 <input readOnly value="B.Tech Computer Science" className="w-full bg-slate-50 border border-slate-100 text-slate-500 rounded-xl px-4 py-2.5 text-[13px] cursor-not-allowed outline-none" />
               </div>
               <div className="space-y-1.5">
-                <label className="text-[11.5px] font-black uppercase text-slate-455 tracking-wider">Department</label>
+                <label className="text-[11.5px] font-black uppercase text-slate-500 tracking-wider">Department</label>
                 <input readOnly value="Computer Science & Engineering" className="w-full bg-slate-50 border border-slate-100 text-slate-500 rounded-xl px-4 py-2.5 text-[13px] cursor-not-allowed outline-none" />
               </div>
               <div className="space-y-1.5">
-                <label className="text-[11.5px] font-black uppercase text-slate-455 tracking-wider">Batch Year</label>
+                <label className="text-[11.5px] font-black uppercase text-slate-500 tracking-wider">Batch Year</label>
                 <input readOnly value="2021-2025" className="w-full bg-slate-50 border border-slate-100 text-slate-500 rounded-xl px-4 py-2.5 text-[13px] cursor-not-allowed outline-none" />
               </div>
               <div className="space-y-1.5">
-                <label className="text-[11.5px] font-black uppercase text-slate-455 tracking-wider">Academic Semester</label>
+                <label className="text-[11.5px] font-black uppercase text-slate-500 tracking-wider">Academic Semester</label>
                 <input readOnly value="5th Semester" className="w-full bg-slate-50 border border-slate-100 text-slate-500 rounded-xl px-4 py-2.5 text-[13px] cursor-not-allowed outline-none" />
               </div>
               <div className="space-y-1.5">
-                <label className="text-[11.5px] font-black uppercase text-slate-455 tracking-wider">Class Section</label>
+                <label className="text-[11.5px] font-black uppercase text-slate-500 tracking-wider">Class Section</label>
                 <input readOnly value="A" className="w-full bg-slate-50 border border-slate-100 text-slate-500 rounded-xl px-4 py-2.5 text-[13px] cursor-not-allowed outline-none" />
               </div>
               <div className="space-y-1.5">
-                <label className="text-[11.5px] font-black uppercase text-slate-455 tracking-wider">Admission Intake</label>
+                <label className="text-[11.5px] font-black uppercase text-slate-500 tracking-wider">Admission Intake</label>
                 <input readOnly value="Fall 2021" className="w-full bg-slate-50 border border-slate-100 text-slate-500 rounded-xl px-4 py-2.5 text-[13px] cursor-not-allowed outline-none" />
               </div>
               <div className="space-y-1.5">
-                <label className="text-[11.5px] font-black uppercase text-slate-455 tracking-wider">Expected Graduation</label>
+                <label className="text-[11.5px] font-black uppercase text-slate-500 tracking-wider">Expected Graduation</label>
                 <input readOnly value="Spring 2025" className="w-full bg-slate-50 border border-slate-100 text-slate-500 rounded-xl px-4 py-2.5 text-[13px] cursor-not-allowed outline-none" />
               </div>
               <div className="space-y-1.5">
-                <label className="text-[11.5px] font-black uppercase text-slate-455 tracking-wider">Academic Advisor</label>
+                <label className="text-[11.5px] font-black uppercase text-slate-500 tracking-wider">Academic Advisor</label>
                 <input readOnly value="Dr. Sarah Jenkins" className="w-full bg-slate-50 border border-slate-100 text-slate-500 rounded-xl px-4 py-2.5 text-[13px] cursor-not-allowed outline-none" />
               </div>
             </div>
@@ -429,19 +453,19 @@ export default function StudentProfile() {
             <div className="space-y-6 animate-fadeIn">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <div className="space-y-1.5">
-                  <label className="text-[11.5px] font-black uppercase text-slate-455 tracking-wider">Enrolled Courses (Current Sem)</label>
+                  <label className="text-[11.5px] font-black uppercase text-slate-500 tracking-wider">Enrolled Courses (Current Sem)</label>
                   <input readOnly value="6 Active Courses" className="w-full bg-slate-50 border border-slate-100 text-slate-500 rounded-xl px-4 py-2.5 text-[13px] cursor-not-allowed outline-none" />
                 </div>
                 <div className="space-y-1.5">
-                  <label className="text-[11.5px] font-black uppercase text-slate-455 tracking-wider">Certificates Earned</label>
+                  <label className="text-[11.5px] font-black uppercase text-slate-500 tracking-wider">Certificates Earned</label>
                   <input readOnly value="14 External Certifications" className="w-full bg-slate-50 border border-slate-100 text-slate-500 rounded-xl px-4 py-2.5 text-[13px] cursor-not-allowed outline-none" />
                 </div>
                 <div className="space-y-1.5">
-                  <label className="text-[11.5px] font-black uppercase text-slate-455 tracking-wider">Total Learning Hours</label>
+                  <label className="text-[11.5px] font-black uppercase text-slate-500 tracking-wider">Total Learning Hours</label>
                   <input readOnly value="845 Hours" className="w-full bg-slate-50 border border-slate-100 text-slate-500 rounded-xl px-4 py-2.5 text-[13px] cursor-not-allowed outline-none" />
                 </div>
                 <div className="space-y-1.5">
-                  <label className="text-[11.5px] font-black uppercase text-slate-455 tracking-wider">Completed Modules</label>
+                  <label className="text-[11.5px] font-black uppercase text-slate-500 tracking-wider">Completed Modules</label>
                   <input readOnly value="128 Modules" className="w-full bg-slate-50 border border-slate-100 text-slate-500 rounded-xl px-4 py-2.5 text-[13px] cursor-not-allowed outline-none" />
                 </div>
                 <div className="space-y-2 md:col-span-2 pt-2">
@@ -458,44 +482,69 @@ export default function StudentProfile() {
           )}
 
           {activeTab === "account" && (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-10 animate-fadeIn">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-8 md:gap-10 animate-fadeIn">
               {/* Password column */}
-              <div className="space-y-5">
+              <form onSubmit={handlePasswordSubmit} className="space-y-5">
                 <h4 className="text-[15px] font-bold text-slate-800 pb-2 border-b border-slate-100">Change Password</h4>
                 <div className="space-y-4">
                   <div className="space-y-1.5">
-                    <label className="text-[11.5px] font-black uppercase text-slate-400 tracking-wider">Current Password</label>
-                    <input type="password" placeholder="••••••••" className="w-full bg-slate-50/50 border border-slate-200 rounded-xl px-4 py-2.5 text-[13px] focus:outline-none focus:border-[#6C1D5F] focus:ring-1 focus:ring-[#6C1D5F]" />
+                    <label htmlFor="prof-curr-pwd" className="text-[11.5px] font-black uppercase text-slate-500 tracking-wider">Current Password</label>
+                    <input
+                      id="prof-curr-pwd"
+                      type="password"
+                      value={passwordForm.current}
+                      onChange={(e) => setPasswordForm((p) => ({ ...p, current: e.target.value }))}
+                      placeholder="••••••••"
+                      className="w-full bg-slate-50/50 border border-slate-200 rounded-xl px-4 py-2.5 text-[13px] focus:outline-none focus:border-[#6C1D5F] focus:ring-1 focus:ring-[#6C1D5F]"
+                    />
                   </div>
                   <div className="space-y-1.5">
-                    <label className="text-[11.5px] font-black uppercase text-slate-400 tracking-wider">New Password</label>
-                    <input type="password" placeholder="••••••••" className="w-full bg-slate-50/50 border border-slate-200 rounded-xl px-4 py-2.5 text-[13px] focus:outline-none focus:border-[#6C1D5F] focus:ring-1 focus:ring-[#6C1D5F]" />
+                    <label htmlFor="prof-new-pwd" className="text-[11.5px] font-black uppercase text-slate-500 tracking-wider">New Password</label>
+                    <input
+                      id="prof-new-pwd"
+                      type="password"
+                      value={passwordForm.next}
+                      onChange={(e) => setPasswordForm((p) => ({ ...p, next: e.target.value }))}
+                      placeholder="Minimum 8 characters"
+                      className="w-full bg-slate-50/50 border border-slate-200 rounded-xl px-4 py-2.5 text-[13px] focus:outline-none focus:border-[#6C1D5F] focus:ring-1 focus:ring-[#6C1D5F]"
+                    />
                   </div>
                   <div className="space-y-1.5">
-                    <label className="text-[11.5px] font-black uppercase text-slate-400 tracking-wider">Confirm New Password</label>
-                    <input type="password" placeholder="••••••••" className="w-full bg-slate-50/50 border border-slate-200 rounded-xl px-4 py-2.5 text-[13px] focus:outline-none focus:border-[#6C1D5F] focus:ring-1 focus:ring-[#6C1D5F]" />
+                    <label htmlFor="prof-conf-pwd" className="text-[11.5px] font-black uppercase text-slate-500 tracking-wider">Confirm New Password</label>
+                    <input
+                      id="prof-conf-pwd"
+                      type="password"
+                      value={passwordForm.confirm}
+                      onChange={(e) => setPasswordForm((p) => ({ ...p, confirm: e.target.value }))}
+                      placeholder="••••••••"
+                      className="w-full bg-slate-50/50 border border-slate-200 rounded-xl px-4 py-2.5 text-[13px] focus:outline-none focus:border-[#6C1D5F] focus:ring-1 focus:ring-[#6C1D5F]"
+                    />
                   </div>
-                  <button 
-                    onClick={() => toast.success("Password updated successfully")}
-                    className="bg-[#6C1D5F] hover:bg-[#521347] text-white px-6 py-2.5 rounded-xl text-[12px] font-bold shadow-sm shadow-[#6C1D5F]/15 transition-all cursor-pointer border-none outline-none">
+                  <button
+                    type="submit"
+                    className="bg-[#6C1D5F] hover:bg-[#521347] text-white px-6 py-2.5 rounded-xl text-[12px] font-bold shadow-sm shadow-[#6C1D5F]/15 transition-all cursor-pointer">
                     Update Password
                   </button>
                 </div>
-              </div>
+              </form>
 
               {/* Privacy/Security switches */}
               <div className="space-y-5">
                 <h4 className="text-[15px] font-bold text-slate-800 pb-2 border-b border-slate-100">Security &amp; Privacy</h4>
                 <div className="space-y-4">
                   {/* TFA */}
-                  <div className="flex items-center justify-between p-4 bg-slate-50/70 border border-slate-200/50 rounded-2xl">
+                  <div className="flex items-center justify-between gap-3 p-4 bg-slate-50/70 border border-slate-200/50 rounded-2xl">
                     <div>
                       <p className="text-[13px] font-bold text-slate-700">Two-Factor Authentication (2FA)</p>
-                      <p className="text-[11px] text-slate-400 mt-0.5">Secure your account with an extra security layer.</p>
+                      <p className="text-[11px] text-slate-500 mt-0.5">Secure your account with an extra security layer.</p>
                     </div>
                     <button
+                      type="button"
+                      role="switch"
+                      aria-checked={settings.tfa}
+                      aria-label="Toggle Two-Factor Authentication"
                       onClick={() => handleToggleSetting("tfa")}
-                      className={`w-11 h-6 rounded-full p-0.5 transition-colors cursor-pointer border-none outline-none ${
+                      className={`w-11 h-6 rounded-full p-0.5 transition-colors cursor-pointer shrink-0 ${
                         settings.tfa ? "bg-teal-600" : "bg-slate-200"
                       }`}
                     >
@@ -506,14 +555,18 @@ export default function StudentProfile() {
                   </div>
 
                   {/* Notifications */}
-                  <div className="flex items-center justify-between p-4 bg-slate-50/70 border border-slate-200/50 rounded-2xl">
+                  <div className="flex items-center justify-between gap-3 p-4 bg-slate-50/70 border border-slate-200/50 rounded-2xl">
                     <div>
                       <p className="text-[13px] font-bold text-slate-700">Email Notifications</p>
-                      <p className="text-[11px] text-slate-400 mt-0.5">Receive course updates and announcements.</p>
+                      <p className="text-[11px] text-slate-500 mt-0.5">Receive course updates and announcements.</p>
                     </div>
                     <button
+                      type="button"
+                      role="switch"
+                      aria-checked={settings.emailNotifications}
+                      aria-label="Toggle Email Notifications"
                       onClick={() => handleToggleSetting("emailNotifications")}
-                      className={`w-11 h-6 rounded-full p-0.5 transition-colors cursor-pointer border-none outline-none ${
+                      className={`w-11 h-6 rounded-full p-0.5 transition-colors cursor-pointer shrink-0 ${
                         settings.emailNotifications ? "bg-teal-600" : "bg-slate-200"
                       }`}
                     >
@@ -524,14 +577,18 @@ export default function StudentProfile() {
                   </div>
 
                   {/* Public Profile */}
-                  <div className="flex items-center justify-between p-4 bg-slate-50/70 border border-slate-200/50 rounded-2xl">
+                  <div className="flex items-center justify-between gap-3 p-4 bg-slate-50/70 border border-slate-200/50 rounded-2xl">
                     <div>
                       <p className="text-[13px] font-bold text-slate-700">Public Profile</p>
-                      <p className="text-[11px] text-slate-400 mt-0.5">Allow peers to see your academic progress.</p>
+                      <p className="text-[11px] text-slate-500 mt-0.5">Allow peers to see your academic progress.</p>
                     </div>
                     <button
+                      type="button"
+                      role="switch"
+                      aria-checked={settings.publicProfile}
+                      aria-label="Toggle Public Profile"
                       onClick={() => handleToggleSetting("publicProfile")}
-                      className={`w-11 h-6 rounded-full p-0.5 transition-colors cursor-pointer border-none outline-none ${
+                      className={`w-11 h-6 rounded-full p-0.5 transition-colors cursor-pointer shrink-0 ${
                         settings.publicProfile ? "bg-teal-600" : "bg-slate-200"
                       }`}
                     >

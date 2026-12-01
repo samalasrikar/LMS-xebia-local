@@ -1,8 +1,10 @@
 import { useState } from "react";
-import { Timer, Users, CheckCircle, TrendingUp, Download, Calendar, Filter, Search, ChevronLeft, ChevronRight, SlidersHorizontal } from "lucide-react";
+import { Timer, Users, CheckCircle, TrendingUp, Download, Calendar, SlidersHorizontal } from "lucide-react";
+import { toast } from "sonner";
 
 export default function LearningDashboard() {
   const [filterPeriod, setFilterPeriod] = useState("Last 30 Days");
+  const [deptFilter, setDeptFilter] = useState("All");
   const [searchQuery, setSearchQuery] = useState("");
 
   const recentActivity = [
@@ -32,11 +34,34 @@ export default function LearningDashboard() {
               <option>Year to Date</option>
             </select>
           </div>
-          <button className="flex items-center bg-white border border-slate-200 text-slate-700 px-3 py-1.5 rounded-lg gap-2 text-[12px] font-semibold hover:bg-slate-50 transition-colors">
-            <SlidersHorizontal size={14} className="text-slate-450" />
-            <span>Filters</span>
+          <button
+            type="button"
+            onClick={() => {
+              const next = deptFilter === "All" ? "Engineering" : deptFilter === "Engineering" ? "Design" : "All";
+              setDeptFilter(next);
+              toast.info(`Department filter: ${next}`);
+            }}
+            className="flex items-center bg-white border border-slate-200 text-slate-700 px-3 py-1.5 rounded-lg gap-2 text-[12px] font-semibold hover:bg-slate-50 transition-colors cursor-pointer"
+          >
+            <SlidersHorizontal size={14} className="text-slate-400" />
+            <span>Dept: {deptFilter}</span>
           </button>
-          <button className="flex items-center bg-purple-50 border border-primary/20 text-primary px-3 py-1.5 rounded-lg gap-2 text-[12px] font-bold hover:bg-purple-100/60 transition-colors">
+          <button
+            type="button"
+            onClick={() => {
+              const csv = "Learner,Course,Hours,Progress,Department,Status\n" +
+                recentActivity.map((r) => `"${r.name}","${r.course}","${r.hours}",${r.progress}%,"${r.dept}","${r.status}"`).join("\n");
+              const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+              const url = URL.createObjectURL(blob);
+              const a = document.createElement("a");
+              a.href = url;
+              a.download = "learning-insights.csv";
+              a.click();
+              URL.revokeObjectURL(url);
+              toast.success("Learning insights exported");
+            }}
+            className="flex items-center bg-purple-50 border border-primary/20 text-primary px-3 py-1.5 rounded-lg gap-2 text-[12px] font-bold hover:bg-purple-100/60 transition-colors cursor-pointer"
+          >
             <Download size={14} />
             <span>Export Report</span>
           </button>

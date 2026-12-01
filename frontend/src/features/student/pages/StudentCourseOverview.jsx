@@ -203,18 +203,18 @@ export default function StudentCourseOverview() {
   const bannerGradient = "from-[#4A1E47] via-[#6C1D5F] to-[#84117C]";
 
   return (
-    <div className="max-w-[1100px] w-full mx-auto px-6 md:px-8 py-8 space-y-8 animate-fadeIn">
+    <div className="max-w-[1100px] w-full mx-auto px-4 sm:px-6 md:px-8 py-6 sm:py-8 space-y-8 animate-fadeIn">
       {/* ── Hero Banner ─────────────────────────────────────────── */}
-      <div className={`relative rounded-2xl overflow-hidden h-[240px] bg-gradient-to-r ${bannerGradient}`}>
+      <div className={`relative rounded-2xl overflow-hidden min-h-[200px] sm:h-[240px] bg-gradient-to-r ${bannerGradient}`}>
         {/* Decorative overlay pattern */}
-        <div className="absolute inset-0 opacity-10">
+        <div className="absolute inset-0 opacity-10 pointer-events-none">
           <div className="absolute -right-20 -top-20 w-80 h-80 rounded-full border-[40px] border-white" />
           <div className="absolute right-40 bottom-10 w-40 h-40 rounded-full border-[20px] border-white" />
         </div>
         
-        <div className="relative z-10 h-full flex flex-col justify-between p-8 text-white">
+        <div className="relative z-10 h-full flex flex-col justify-between p-5 sm:p-8 text-white gap-4">
           <div className="flex justify-between items-start">
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               <span className="bg-white/20 backdrop-blur-md px-3 py-1 rounded-full text-[11px] font-bold tracking-wide uppercase border border-white/20 shadow-sm">
                 {course.category || "General"}
               </span>
@@ -224,10 +224,10 @@ export default function StudentCourseOverview() {
             </div>
           </div>
           <div className="max-w-2xl space-y-3">
-            <h1 className="text-3xl md:text-4xl font-black tracking-tight leading-tight drop-shadow-sm">
+            <h1 className="text-2xl sm:text-3xl md:text-4xl font-black tracking-tight leading-tight drop-shadow-sm">
               {course.title}
             </h1>
-            <div className="flex items-center gap-6 text-[13px] font-medium text-white/90">
+            <div className="flex flex-wrap items-center gap-4 sm:gap-6 text-[12.5px] sm:text-[13px] font-medium text-white/90">
               <span className="flex items-center gap-2">
                 <User size={16} className="text-white/70" />
                 {course.instructor || "LMS Admin"}
@@ -241,60 +241,6 @@ export default function StudentCourseOverview() {
                 {course.modules?.length || 0} Modules
               </span>
             </div>
-          </div>
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 items-start">
-        {/* ── Left Column: Syllabus (Modules) ────────────────────── */}
-        <div className="lg:col-span-2 space-y-6">
-          <div className="flex items-center justify-between pb-2 border-b border-slate-100">
-            <h2 className="text-lg font-black text-slate-800 flex items-center gap-2">
-              <BookOpen size={18} className="text-[#6C1D5F]" />
-              Course Syllabus
-            </h2>
-            <button 
-              onClick={() => setExpandedModules(course.modules?.map(m => m.id) || [])}
-              className="text-[12px] font-bold text-[#6C1D5F] hover:underline cursor-pointer bg-transparent border-none"
-            >
-              Expand All
-            </button>
-          </div>
-
-          <div className="space-y-4">
-            {course.modules && course.modules.length > 0 ? (
-              course.modules.map((module, idx) => (
-                <div
-                  key={module.id}
-                  className="bg-white border border-slate-200/80 rounded-2xl overflow-hidden shadow-sm hover:shadow-md transition-shadow"
-                >
-                  {/* Module Header */}
-                  <button
-                    onClick={() => toggleModule(module.id)}
-                    className="w-full flex items-center justify-between p-5 bg-white hover:bg-slate-50 transition-colors cursor-pointer border-none outline-none"
-                  >
-                    <div className="flex items-center gap-4 text-left">
-                      <div className="shrink-0">{getStatusIcon(module.status || "locked")}</div>
-                      <div>
-                        <h3 className="font-bold text-[14.5px] text-slate-800">
-                          {module.title || `Module ${idx + 1}`}
-                        </h3>
-                        <div className="flex items-center gap-3 text-[11.5px] text-slate-400 font-medium mt-1">
-                          <span>{module.subModules?.length || 0} lessons</span>
-                          <span className="w-1 h-1 rounded-full bg-slate-300" />
-                          <span>{module.duration || "Varies"}</span>
-                        </div>
-                      </div>
-                    </div>
-                    {expandedModules.includes(module.id) ? (
-                      <ChevronUp size={20} className="text-slate-400" />
-                    ) : (
-                      <ChevronDown size={20} className="text-slate-400" />
-                    )}
-                  </button>
-                </div>
-              ))
-            ) : null}
           </div>
         </div>
       </div>

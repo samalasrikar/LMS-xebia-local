@@ -2,8 +2,6 @@ import React, { useState } from "react";
 import { Tabs, TabsList, TabsTrigger } from "@/shared/components/ui/tabs";
 import {
   Palette,
-  ToggleLeft,
-  Settings,
   Bell,
   Eye,
   Download,
@@ -11,266 +9,503 @@ import {
   Moon,
   Sun,
   Laptop,
+  HelpCircle,
+  Save,
+  Check,
+  ChevronRight,
+  Lock,
+  Trash2,
+  MessageCircle,
+  Mail,
+  ExternalLink,
+  AlertTriangle,
+  X,
 } from "lucide-react";
 import { toast } from "sonner";
 
+// ─── Reusable toggle switch ────────────────────────────────────────────────────
+function Toggle({ checked, onChange }) {
+  return (
+    <button
+      role="switch"
+      aria-checked={checked}
+      onClick={onChange}
+      className={`w-11 h-6 rounded-full p-0.5 transition-colors cursor-pointer border-none outline-none flex-shrink-0 ${
+        checked ? "bg-[#6C1D5F]" : "bg-slate-200"
+      }`}
+    >
+      <div
+        className={`bg-white w-5 h-5 rounded-full shadow transition-transform ${
+          checked ? "translate-x-5" : "translate-x-0"
+        }`}
+      />
+    </button>
+  );
+}
+
+// ─── Reusable save footer ──────────────────────────────────────────────────────
+function SaveBar({ onSave, saved }) {
+  return (
+    <div className="flex justify-end pt-4 border-t border-slate-100">
+      <button
+        onClick={onSave}
+        className={`flex items-center gap-2 px-5 py-2.5 rounded-xl text-[12.5px] font-bold transition-all cursor-pointer border-none outline-none shadow-sm ${
+          saved
+            ? "bg-emerald-500 text-white shadow-emerald-500/20"
+            : "bg-[#6C1D5F] hover:bg-[#521347] text-white shadow-[#6C1D5F]/20"
+        }`}
+      >
+        {saved ? <Check size={14} /> : <Save size={14} />}
+        {saved ? "Saved!" : "Save Settings"}
+      </button>
+    </div>
+  );
+}
+
+// ─── Clear Cache Confirm Modal ─────────────────────────────────────────────────
+function ClearCacheModal({ onClose, onConfirm }) {
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/30 backdrop-blur-sm"
+      onClick={onClose}
+    >
+      <div
+        className="bg-white rounded-3xl shadow-2xl w-full max-w-[380px] p-6 space-y-5 border border-slate-200"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-start gap-4">
+          <div className="w-10 h-10 rounded-2xl bg-rose-50 flex items-center justify-center shrink-0">
+            <AlertTriangle size={18} className="text-rose-500" />
+          </div>
+          <div>
+            <h3 className="font-black text-[15px] text-slate-800">Clear Offline Cache?</h3>
+            <p className="text-[12px] text-slate-500 mt-1 leading-relaxed">
+              This will delete all locally stored course files (452 MB). You'll need to re-download content to access it offline.
+            </p>
+          </div>
+        </div>
+        <div className="flex gap-3">
+          <button
+            onClick={onClose}
+            className="flex-1 py-2.5 rounded-xl border border-slate-200 text-slate-600 text-[12px] font-bold hover:bg-slate-50 transition cursor-pointer outline-none"
+          >
+            Cancel
+          </button>
+          <button
+            onClick={onConfirm}
+            className="flex-1 py-2.5 rounded-xl bg-rose-500 hover:bg-rose-600 text-white text-[12px] font-bold transition cursor-pointer border-none outline-none shadow-sm shadow-rose-500/20"
+          >
+            Clear Cache
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ─── Main Component ────────────────────────────────────────────────────────────
 export default function StudentSettings() {
-  const [activeTab, setActiveTab] = useState("appearance");
-  const [theme, setTheme] = useState("light");
-  const [settingsState, setSettingsState] = useState({
-    emailNotif: true,
-    pushNotif: false,
-    chatNotif: true,
+  const [activeTab, setActiveTab]         = useState("appearance");
+  const [theme, setTheme]                 = useState("light");
+  const [showClearModal, setShowClearModal] = useState(false);
+  const [cacheCleared, setCacheCleared]   = useState(false);
+  const [savedTab, setSavedTab]           = useState(null);
+
+  const [notifSettings, setNotifSettings] = useState({
+    emailNotif:    true,
+    pushNotif:     false,
+    chatNotif:     true,
+  });
+
+  const [appearSettings, setAppearSettings] = useState({
     highContrast: false,
-    largeText: false,
+    largeText:    false,
+  });
+
+  const [downloadSettings, setDownloadSettings] = useState({
     autoDownload: true,
   });
 
-  const toggleSetting = (key) => {
-    setSettingsState((prev) => ({
-      ...prev,
-      [key]: !prev[key],
-    }));
-  };
+  const [securitySettings, setSecuritySettings] = useState({
+    twoFactor:        false,
+    loginAlerts:      true,
+    sessionTimeout:   true,
+  });
+
+  // ── Helpers ──
+  function toggleNotif(key)     { setNotifSettings(p    => ({ ...p,    [key]: !p[key] }));    setSavedTab(null); }
+  function toggleAppear(key)    { setAppearSettings(p   => ({ ...p,   [key]: !p[key] }));    setSavedTab(null); }
+  function toggleDownload(key)  { setDownloadSettings(p => ({ ...p, [key]: !p[key] }));  setSavedTab(null); }
+  function toggleSecurity(key)  { setSecuritySettings(p => ({ ...p, [key]: !p[key] }));  setSavedTab(null); }
+
+  function handleSave(tab) {
+    setSavedTab(tab);
+    toast.success("Settings saved successfully");
+    setTimeout(() => setSavedTab(null), 2500);
+  }
+
+  function handleClearCache() {
+    setShowClearModal(false);
+    setCacheCleared(true);
+    toast.success("Offline cache cleared — 452 MB freed");
+  }
+
+  const TABS = [
+    { value: "appearance",   label: "Appearance & Access",   icon: Palette },
+    { value: "notifications",label: "Notifications & Alerts", icon: Bell },
+    { value: "downloads",    label: "Downloads & Storage",    icon: Download },
+    { value: "security",     label: "Security & Privacy",     icon: Shield },
+    { value: "help",         label: "Help & Support",         icon: HelpCircle },
+  ];
 
   return (
-    <div className="max-w-[1000px] w-full mx-auto px-6 md:px-8 py-8 space-y-8 animate-fadeIn">
-      {/* ── Page Header ── */}
-      <div>
-        <h2 className="text-2xl font-black text-slate-800 tracking-tight">Settings</h2>
-        <p className="text-[13px] text-slate-400 mt-1">Manage your account preferences and application experience.</p>
-      </div>
+    <>
+      {showClearModal && (
+        <ClearCacheModal
+          onClose={() => setShowClearModal(false)}
+          onConfirm={handleClearCache}
+        />
+      )}
 
-      <Tabs value={activeTab} onValueChange={setActiveTab} orientation="vertical" className="flex flex-col lg:flex-row gap-8 w-full">
-        {/* Left: Section Selector Tab Buttons */}
-        <div className="w-full lg:w-60 shrink-0">
-          <TabsList className="flex lg:flex-col gap-1.5 overflow-x-auto pb-3 lg:pb-0 bg-transparent border-none w-full h-auto p-0">
-            <TabsTrigger
-              value="appearance"
-              className="flex items-center justify-start gap-3 px-4.5 py-3 rounded-xl font-bold text-[12.5px] transition-all border-none shadow-none cursor-pointer data-active:bg-[#6C1D5F]/10 data-active:text-[#6C1D5F] text-slate-500 hover:bg-slate-100 w-full"
-            >
-              <Palette size={16} /> Appearance & Accessibility
-            </TabsTrigger>
-            <TabsTrigger
-              value="notifications"
-              className="flex items-center justify-start gap-3 px-4.5 py-3 rounded-xl font-bold text-[12.5px] transition-all border-none shadow-none cursor-pointer data-active:bg-[#6C1D5F]/10 data-active:text-[#6C1D5F] text-slate-500 hover:bg-slate-100 w-full"
-            >
-              <Bell size={16} /> Notifications & Alerts
-            </TabsTrigger>
-            <TabsTrigger
-              value="downloads"
-              className="flex items-center justify-start gap-3 px-4.5 py-3 rounded-xl font-bold text-[12.5px] transition-all border-none shadow-none cursor-pointer data-active:bg-[#6C1D5F]/10 data-active:text-[#6C1D5F] text-slate-500 hover:bg-slate-100 w-full"
-            >
-              <Download size={16} /> Downloads & Storage
-            </TabsTrigger>
-          </TabsList>
+      <div className="max-w-[1000px] w-full mx-auto px-6 md:px-8 py-8 space-y-8 animate-fadeIn">
+        {/* ── Page Header ── */}
+        <div>
+          <h2 className="text-2xl font-black text-slate-800 tracking-tight">Settings</h2>
+          <p className="text-[13px] text-slate-400 mt-1">Manage your account preferences and application experience.</p>
         </div>
 
-        {/* Right: Section Panels */}
-        <div className="flex-1 space-y-6">
-          {activeTab === "appearance" && (
-            <div className="bg-white rounded-3xl p-6 lg:p-8 border border-slate-200/70 shadow-sm space-y-8 animate-fadeIn">
-              {/* Theme Settings */}
-              <div className="space-y-4">
-                <div>
-                  <h3 className="font-bold text-[14.5px] text-slate-850">Theme Mode</h3>
-                  <p className="text-[11.5px] text-slate-400">Choose your preferred visual style for the app.</p>
-                </div>
-                <div className="grid grid-cols-3 gap-3">
-                  <button
-                    onClick={() => setTheme("light")}
-                    className={`flex flex-col items-center gap-2 p-4 rounded-2xl border transition-all cursor-pointer bg-white outline-none ${
-                      theme === "light"
-                        ? "border-[#6C1D5F] bg-[#6C1D5F]/5 text-[#6C1D5F] font-bold"
-                        : "border-slate-200 hover:border-slate-350 text-slate-500"
-                    }`}
-                  >
-                    <Sun size={18} />
-                    <span className="text-[11.5px]">Light Mode</span>
-                  </button>
-                  <button
-                    onClick={() => setTheme("dark")}
-                    className={`flex flex-col items-center gap-2 p-4 rounded-2xl border transition-all cursor-pointer bg-white outline-none ${
-                      theme === "dark"
-                        ? "border-[#6C1D5F] bg-[#6C1D5F]/5 text-[#6C1D5F] font-bold"
-                        : "border-slate-200 hover:border-slate-350 text-slate-500"
-                    }`}
-                  >
-                    <Moon size={18} />
-                    <span className="text-[11.5px]">Dark Mode</span>
-                  </button>
-                  <button
-                    onClick={() => setTheme("system")}
-                    className={`flex flex-col items-center gap-2 p-4 rounded-2xl border transition-all cursor-pointer bg-white outline-none ${
-                      theme === "system"
-                        ? "border-[#6C1D5F] bg-[#6C1D5F]/5 text-[#6C1D5F] font-bold"
-                        : "border-slate-200 hover:border-slate-350 text-slate-500"
-                    }`}
-                  >
-                    <Laptop size={18} />
-                    <span className="text-[11.5px]">System Auto</span>
-                  </button>
-                </div>
-              </div>
+        <Tabs value={activeTab} onValueChange={(v) => { setActiveTab(v); setSavedTab(null); }} orientation="vertical" className="flex flex-col lg:flex-row gap-8 w-full">
+          {/* ── Left Nav ── */}
+          <div className="w-full lg:w-60 shrink-0">
+            <TabsList className="flex lg:flex-col gap-1.5 overflow-x-auto pb-3 lg:pb-0 bg-transparent border-none w-full h-auto p-0">
+              {TABS.map(({ value, label, icon: Icon }) => (
+                <TabsTrigger
+                  key={value}
+                  value={value}
+                  className="flex items-center justify-start gap-3 px-4 py-3 rounded-xl font-bold text-[12.5px] transition-all border-none shadow-none cursor-pointer data-[state=active]:bg-[#6C1D5F]/10 data-[state=active]:text-[#6C1D5F] text-slate-500 hover:bg-slate-100 w-full whitespace-nowrap"
+                >
+                  <Icon size={16} /> {label}
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          </div>
 
-              {/* Accessibility Settings */}
-              <div className="space-y-4 pt-6 border-t border-slate-100">
+          {/* ── Right Panel ── */}
+          <div className="flex-1 space-y-6">
+
+            {/* ──── Appearance ──── */}
+            {activeTab === "appearance" && (
+              <div className="bg-white rounded-3xl p-6 lg:p-8 border border-slate-200/70 shadow-sm space-y-8 animate-fadeIn">
+                {/* Theme */}
+                <div className="space-y-4">
+                  <div>
+                    <h3 className="font-bold text-[14.5px] text-slate-800">Theme Mode</h3>
+                    <p className="text-[11.5px] text-slate-400">Choose your preferred visual style.</p>
+                  </div>
+                  <div className="grid grid-cols-3 gap-3">
+                    {[
+                      { id: "light",  label: "Light Mode",  Icon: Sun },
+                      { id: "dark",   label: "Dark Mode",   Icon: Moon },
+                      { id: "system", label: "System Auto", Icon: Laptop },
+                    ].map(({ id, label, Icon }) => (
+                      <button
+                        key={id}
+                        onClick={() => { setTheme(id); setSavedTab(null); }}
+                        className={`flex flex-col items-center gap-2 p-4 rounded-2xl border transition-all cursor-pointer bg-white outline-none ${
+                          theme === id
+                            ? "border-[#6C1D5F] bg-[#6C1D5F]/5 text-[#6C1D5F] font-bold"
+                            : "border-slate-200 hover:border-slate-300 text-slate-500"
+                        }`}
+                      >
+                        <Icon size={18} />
+                        <span className="text-[11.5px]">{label}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Accessibility */}
+                <div className="space-y-4 pt-6 border-t border-slate-100">
+                  <div>
+                    <h3 className="font-bold text-[14.5px] text-slate-800">Accessibility</h3>
+                    <p className="text-[11.5px] text-slate-400">Optimize the interface for readability.</p>
+                  </div>
+                  <div className="divide-y divide-slate-100">
+                    {[
+                      { key: "highContrast", label: "High Contrast Mode", desc: "Increases visual contrast between text and background elements." },
+                      { key: "largeText",    label: "Larger Font Sizes",   desc: "Scale up text sizes to aid reading comfort." },
+                    ].map(({ key, label, desc }) => (
+                      <div key={key} className="flex items-center justify-between py-4">
+                        <div>
+                          <h4 className="text-[13px] font-bold text-slate-700">{label}</h4>
+                          <p className="text-[11px] text-slate-400 mt-0.5">{desc}</p>
+                        </div>
+                        <Toggle checked={appearSettings[key]} onChange={() => toggleAppear(key)} />
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                <SaveBar onSave={() => handleSave("appearance")} saved={savedTab === "appearance"} />
+              </div>
+            )}
+
+            {/* ──── Notifications ──── */}
+            {activeTab === "notifications" && (
+              <div className="bg-white rounded-3xl p-6 lg:p-8 border border-slate-200/70 shadow-sm space-y-6 animate-fadeIn">
                 <div>
-                  <h3 className="font-bold text-[14.5px] text-slate-850">Accessibility</h3>
-                  <p className="text-[11.5px] text-slate-400">Optimize the application interface for readability.</p>
+                  <h3 className="font-bold text-[14.5px] text-slate-800">Notification Preferences</h3>
+                  <p className="text-[11.5px] text-slate-400">Configure how and when you receive portal updates.</p>
                 </div>
                 <div className="divide-y divide-slate-100">
-                  {/* High Contrast */}
+                  {[
+                    { key: "emailNotif", label: "Email Notifications",      desc: "Receive digests and deadline reminders in your mailbox." },
+                    { key: "pushNotif",  label: "Browser Push Alerts",       desc: "Instant popup alerts when grades or modules are published." },
+                    { key: "chatNotif",  label: "AI Companion Notifications", desc: "Receive hints and interactive reminders from your study buddy." },
+                  ].map(({ key, label, desc }) => (
+                    <div key={key} className="flex items-center justify-between py-4">
+                      <div>
+                        <h4 className="text-[13px] font-bold text-slate-700">{label}</h4>
+                        <p className="text-[11px] text-slate-400 mt-0.5">{desc}</p>
+                      </div>
+                      <Toggle checked={notifSettings[key]} onChange={() => toggleNotif(key)} />
+                    </div>
+                  ))}
+                </div>
+                <SaveBar onSave={() => handleSave("notifications")} saved={savedTab === "notifications"} />
+              </div>
+            )}
+
+            {/* ──── Downloads ──── */}
+            {activeTab === "downloads" && (
+              <div className="bg-white rounded-3xl p-6 lg:p-8 border border-slate-200/70 shadow-sm space-y-6 animate-fadeIn">
+                <div>
+                  <h3 className="font-bold text-[14.5px] text-slate-800">Offline Storage Settings</h3>
+                  <p className="text-[11.5px] text-slate-400">Configure file cache limits and download behaviors.</p>
+                </div>
+                <div className="divide-y divide-slate-100">
                   <div className="flex items-center justify-between py-4">
                     <div>
-                      <h4 className="text-[13px] font-bold text-slate-700">High Contrast Mode</h4>
-                      <p className="text-[11px] text-slate-400 mt-0.5">Increases visual contrast between text and background elements.</p>
+                      <h4 className="text-[13px] font-bold text-slate-700">Pre-download Reading Material</h4>
+                      <p className="text-[11px] text-slate-400 mt-0.5">Automatically sync class PDFs when enrolling in a new module.</p>
+                    </div>
+                    <Toggle checked={downloadSettings.autoDownload} onChange={() => toggleDownload("autoDownload")} />
+                  </div>
+
+                  <div className="py-5 space-y-3.5">
+                    <div className="flex justify-between items-center text-[12.5px] font-bold text-slate-700">
+                      <span>Cache Storage Usage</span>
+                      <span className="text-[#6C1D5F]">{cacheCleared ? "0 MB / 2 GB limit" : "452 MB / 2 GB limit"}</span>
+                    </div>
+                    <div className="h-2 w-full bg-slate-100 rounded-full overflow-hidden">
+                      <div
+                        className="h-full bg-[#6C1D5F] rounded-full transition-all duration-700"
+                        style={{ width: cacheCleared ? "0%" : "22%" }}
+                      />
                     </div>
                     <button
-                      onClick={() => toggleSetting("highContrast")}
-                      className={`w-11 h-6 rounded-full p-0.5 transition-colors cursor-pointer border-none outline-none ${
-                        settingsState.highContrast ? "bg-[#6C1D5F]" : "bg-slate-200"
+                      onClick={() => !cacheCleared && setShowClearModal(true)}
+                      disabled={cacheCleared}
+                      className={`px-4 py-2 border rounded-xl text-[11.5px] font-bold transition-all cursor-pointer outline-none ${
+                        cacheCleared
+                          ? "border-slate-100 bg-slate-50 text-slate-400 cursor-not-allowed"
+                          : "border-slate-200 hover:border-rose-500 hover:bg-rose-50 text-slate-600 hover:text-rose-600 bg-white"
                       }`}
                     >
-                      <div className={`bg-white w-5 h-5 rounded-full shadow transition-transform ${
-                        settingsState.highContrast ? "translate-x-5" : "translate-x-0"
-                      }`} />
+                      {cacheCleared ? "Cache Cleared ✓" : "Clear Offline Cache"}
+                    </button>
+                  </div>
+                </div>
+                <SaveBar onSave={() => handleSave("downloads")} saved={savedTab === "downloads"} />
+              </div>
+            )}
+
+            {/* ──── Security ──── */}
+            {activeTab === "security" && (
+              <div className="bg-white rounded-3xl p-6 lg:p-8 border border-slate-200/70 shadow-sm space-y-6 animate-fadeIn">
+                <div>
+                  <h3 className="font-bold text-[14.5px] text-slate-800">Security & Privacy</h3>
+                  <p className="text-[11.5px] text-slate-400">Manage access controls and account security preferences.</p>
+                </div>
+                <div className="divide-y divide-slate-100">
+                  {[
+                    { key: "twoFactor",      label: "Two-Factor Authentication", desc: "Require a verification code on every new login." },
+                    { key: "loginAlerts",    label: "Login Activity Alerts",      desc: "Get notified when a new device or location logs in." },
+                    { key: "sessionTimeout", label: "Auto Session Timeout",       desc: "Automatically log out after 30 minutes of inactivity." },
+                  ].map(({ key, label, desc }) => (
+                    <div key={key} className="flex items-center justify-between py-4">
+                      <div>
+                        <h4 className="text-[13px] font-bold text-slate-700">{label}</h4>
+                        <p className="text-[11px] text-slate-400 mt-0.5">{desc}</p>
+                      </div>
+                      <Toggle checked={securitySettings[key]} onChange={() => toggleSecurity(key)} />
+                    </div>
+                  ))}
+
+                  {/* Change Password */}
+                  <div className="py-4">
+                    <button
+                      onClick={() => toast.info("Redirecting to password change…")}
+                      className="flex items-center justify-between w-full group cursor-pointer bg-transparent border-none outline-none"
+                    >
+                      <div className="flex items-center gap-3">
+                        <div className="w-9 h-9 rounded-xl bg-slate-100 flex items-center justify-center text-slate-500">
+                          <Lock size={15} />
+                        </div>
+                        <div className="text-left">
+                          <h4 className="text-[13px] font-bold text-slate-700">Change Password</h4>
+                          <p className="text-[11px] text-slate-400 mt-0.5">Update your login credentials</p>
+                        </div>
+                      </div>
+                      <ChevronRight size={16} className="text-slate-400 group-hover:text-slate-600 transition-colors" />
                     </button>
                   </div>
 
-                  {/* Large Text */}
-                  <div className="flex items-center justify-between py-4">
-                    <div>
-                      <h4 className="text-[13px] font-bold text-slate-700">Larger Font Sizes</h4>
-                      <p className="text-[11px] text-slate-400 mt-0.5">Scale up textual sizes to aid reading comfort.</p>
-                    </div>
+                  {/* Delete Account */}
+                  <div className="py-4">
                     <button
-                      onClick={() => toggleSetting("largeText")}
-                      className={`w-11 h-6 rounded-full p-0.5 transition-colors cursor-pointer border-none outline-none ${
-                        settingsState.largeText ? "bg-[#6C1D5F]" : "bg-slate-200"
-                      }`}
+                      onClick={() => toast.error("Please contact support to delete your account.")}
+                      className="flex items-center gap-3 text-rose-500 hover:text-rose-600 cursor-pointer bg-transparent border-none outline-none transition-colors"
                     >
-                      <div className={`bg-white w-5 h-5 rounded-full shadow transition-transform ${
-                        settingsState.largeText ? "translate-x-5" : "translate-x-0"
-                      }`} />
+                      <Trash2 size={15} />
+                      <span className="text-[12.5px] font-bold">Delete My Account</span>
                     </button>
                   </div>
                 </div>
+                <SaveBar onSave={() => handleSave("security")} saved={savedTab === "security"} />
               </div>
-            </div>
-          )}
+            )}
 
-          {activeTab === "notifications" && (
-            <div className="bg-white rounded-3xl p-6 lg:p-8 border border-slate-200/70 shadow-sm space-y-6 animate-fadeIn">
-              <div>
-                <h3 className="font-bold text-[14.5px] text-slate-850">Notification Preferences</h3>
-                <p className="text-[11.5px] text-slate-400">Configure how and when you receive portal updates.</p>
-              </div>
-
-              <div className="divide-y divide-slate-100">
-                {/* Email Notif */}
-                <div className="flex items-center justify-between py-4">
+            {/* ──── Help & Support ──── */}
+            {activeTab === "help" && (
+              <div className="space-y-4 animate-fadeIn">
+                {/* Quick Actions */}
+                <div className="bg-white rounded-3xl p-6 lg:p-8 border border-slate-200/70 shadow-sm space-y-4">
                   <div>
-                    <h4 className="text-[13px] font-bold text-slate-700">Email Notifications</h4>
-                    <p className="text-[11px] text-slate-400 mt-0.5">Receive digests and final deadline reminders in your mailbox.</p>
+                    <h3 className="font-bold text-[14.5px] text-slate-800">Help & Support</h3>
+                    <p className="text-[11.5px] text-slate-400">Get in touch or browse resources.</p>
                   </div>
-                  <button
-                    onClick={() => toggleSetting("emailNotif")}
-                    className={`w-11 h-6 rounded-full p-0.5 transition-colors cursor-pointer border-none outline-none ${
-                      settingsState.emailNotif ? "bg-[#6C1D5F]" : "bg-slate-200"
-                    }`}
-                  >
-                    <div className={`bg-white w-5 h-5 rounded-full shadow transition-transform ${
-                      settingsState.emailNotif ? "translate-x-5" : "translate-x-0"
-                    }`} />
-                  </button>
+                  <div className="grid sm:grid-cols-2 gap-3">
+                    {[
+                      {
+                        icon: MessageCircle,
+                        label: "Live Chat Support",
+                        desc: "Talk to our support team in real time",
+                        bg: "bg-[#6C1D5F]/5 text-[#6C1D5F]",
+                        action: () => toast.info("Opening live chat…"),
+                      },
+                      {
+                        icon: Mail,
+                        label: "Email Support",
+                        desc: "support@xebia-lms.com",
+                        bg: "bg-blue-50 text-blue-600",
+                        action: () => toast.info("Composing email to support@xebia-lms.com"),
+                      },
+                      {
+                        icon: HelpCircle,
+                        label: "FAQs & Knowledge Base",
+                        desc: "Browse common questions and guides",
+                        bg: "bg-amber-50 text-amber-600",
+                        action: () => toast.info("Opening knowledge base…"),
+                      },
+                      {
+                        icon: ExternalLink,
+                        label: "Video Tutorials",
+                        desc: "Step-by-step walkthrough videos",
+                        bg: "bg-emerald-50 text-emerald-600",
+                        action: () => toast.info("Opening video tutorials…"),
+                      },
+                    ].map(({ icon: Icon, label, desc, bg, action }) => (
+                      <button
+                        key={label}
+                        onClick={action}
+                        className="flex items-start gap-3.5 p-4 rounded-2xl border border-slate-200 hover:border-slate-300 hover:shadow-sm transition-all cursor-pointer bg-white text-left outline-none group"
+                      >
+                        <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${bg}`}>
+                          <Icon size={16} />
+                        </div>
+                        <div>
+                          <h4 className="text-[12.5px] font-bold text-slate-700 group-hover:text-slate-900 transition-colors">{label}</h4>
+                          <p className="text-[11px] text-slate-400 mt-0.5">{desc}</p>
+                        </div>
+                      </button>
+                    ))}
+                  </div>
                 </div>
 
-                {/* Push Notif */}
-                <div className="flex items-center justify-between py-4">
+                {/* Report a Problem */}
+                <div className="bg-white rounded-3xl p-6 lg:p-8 border border-slate-200/70 shadow-sm space-y-4">
                   <div>
-                    <h4 className="text-[13px] font-bold text-slate-700">Browser Push Alerts</h4>
-                    <p className="text-[11px] text-slate-400 mt-0.5">Instant popup alerts when grades or modules are published.</p>
+                    <h3 className="font-bold text-[14.5px] text-slate-800">Report a Problem</h3>
+                    <p className="text-[11.5px] text-slate-400">Tell us what went wrong and we'll look into it.</p>
                   </div>
-                  <button
-                    onClick={() => toggleSetting("pushNotif")}
-                    className={`w-11 h-6 rounded-full p-0.5 transition-colors cursor-pointer border-none outline-none ${
-                      settingsState.pushNotif ? "bg-[#6C1D5F]" : "bg-slate-200"
-                    }`}
-                  >
-                    <div className={`bg-white w-5 h-5 rounded-full shadow transition-transform ${
-                      settingsState.pushNotif ? "translate-x-5" : "translate-x-0"
-                    }`} />
-                  </button>
+                  <ReportProblemForm />
                 </div>
 
-                {/* Chat Companion Notif */}
-                <div className="flex items-center justify-between py-4">
-                  <div>
-                    <h4 className="text-[13px] font-bold text-slate-700">AI Companion Notifications</h4>
-                    <p className="text-[11px] text-slate-400 mt-0.5">Receive hints and interactive reminders from your study buddy.</p>
-                  </div>
-                  <button
-                    onClick={() => toggleSetting("chatNotif")}
-                    className={`w-11 h-6 rounded-full p-0.5 transition-colors cursor-pointer border-none outline-none ${
-                      settingsState.chatNotif ? "bg-[#6C1D5F]" : "bg-slate-200"
-                    }`}
-                  >
-                    <div className={`bg-white w-5 h-5 rounded-full shadow transition-transform ${
-                      settingsState.chatNotif ? "translate-x-5" : "translate-x-0"
-                    }`} />
-                  </button>
+                {/* App version */}
+                <div className="text-center text-[11px] text-slate-400 py-2">
+                  LMS Xebia Portal • Version 2.4.1 • © 2024 Xebia Training
                 </div>
               </div>
-            </div>
-          )}
+            )}
+          </div>
+        </Tabs>
+      </div>
+    </>
+  );
+}
 
-          {activeTab === "downloads" && (
-            <div className="bg-white rounded-3xl p-6 lg:p-8 border border-slate-200/70 shadow-sm space-y-6 animate-fadeIn">
-              <div>
-                <h3 className="font-bold text-[14.5px] text-slate-850">Offline Storage Settings</h3>
-                <p className="text-[11.5px] text-slate-400">Configure file cache size limits and download behaviors.</p>
-              </div>
+// ─── Report a Problem inline form ─────────────────────────────────────────────
+function ReportProblemForm() {
+  const [subject, setSubject]     = useState("");
+  const [message, setMessage]     = useState("");
+  const [submitting, setSubmitting] = useState(false);
 
-              <div className="divide-y divide-slate-100">
-                {/* Auto Download */}
-                <div className="flex items-center justify-between py-4">
-                  <div>
-                    <h4 className="text-[13px] font-bold text-slate-700">Pre-download Reading Material</h4>
-                    <p className="text-[11px] text-slate-400 mt-0.5">Automatically sync class PDFs when enrolling in a new module.</p>
-                  </div>
-                  <button
-                    onClick={() => toggleSetting("autoDownload")}
-                    className={`w-11 h-6 rounded-full p-0.5 transition-colors cursor-pointer border-none outline-none ${
-                      settingsState.autoDownload ? "bg-[#6C1D5F]" : "bg-slate-200"
-                    }`}
-                  >
-                    <div className={`bg-white w-5 h-5 rounded-full shadow transition-transform ${
-                      settingsState.autoDownload ? "translate-x-5" : "translate-x-0"
-                    }`} />
-                  </button>
-                </div>
+  function handleSubmit(e) {
+    e.preventDefault();
+    if (!subject.trim() || !message.trim()) {
+      toast.error("Please fill in both subject and message.");
+      return;
+    }
+    setSubmitting(true);
+    setTimeout(() => {
+      setSubmitting(false);
+      setSubject("");
+      setMessage("");
+      toast.success("Problem report submitted — we'll get back to you within 24 hours.");
+    }, 900);
+  }
 
-                {/* Storage usage */}
-                <div className="py-5 space-y-3.5">
-                  <div className="flex justify-between items-center text-[12.5px] font-bold text-slate-700">
-                    <span>Cache Storage Usage</span>
-                    <span className="text-[#6C1D5F]">452 MB / 2 GB limit</span>
-                  </div>
-                  <div className="h-2 w-full bg-slate-100 rounded-full overflow-hidden">
-                    <div className="h-full bg-[#6C1D5F] rounded-full" style={{ width: "22%" }} />
-                  </div>
-                  <button 
-                    onClick={() => toast.success("Offline cache cleared")}
-                    className="px-4 py-2 border border-slate-200 hover:border-rose-500 hover:bg-rose-50 text-slate-600 hover:text-rose-600 rounded-xl text-[11.5px] font-bold transition-all cursor-pointer bg-white outline-none">
-                    Clear Offline Cache
-                  </button>
-                </div>
-              </div>
-            </div>
-          )}
-        </div>
-      </Tabs>
-    </div>
+  return (
+    <form onSubmit={handleSubmit} className="space-y-4">
+      <div className="space-y-1.5">
+        <label className="text-[11.5px] font-bold text-slate-600 uppercase tracking-wider">Subject</label>
+        <input
+          value={subject}
+          onChange={(e) => setSubject(e.target.value)}
+          placeholder="e.g. Video won't load, Quiz not submitting…"
+          className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-[13px] text-slate-700 focus:outline-none focus:ring-2 focus:ring-[#6C1D5F]/20 focus:border-[#6C1D5F] placeholder:text-slate-400"
+        />
+      </div>
+      <div className="space-y-1.5">
+        <label className="text-[11.5px] font-bold text-slate-600 uppercase tracking-wider">Description</label>
+        <textarea
+          value={message}
+          onChange={(e) => setMessage(e.target.value)}
+          placeholder="Describe the issue in detail…"
+          rows={4}
+          className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-[13px] text-slate-700 focus:outline-none focus:ring-2 focus:ring-[#6C1D5F]/20 focus:border-[#6C1D5F] placeholder:text-slate-400 resize-none"
+        />
+      </div>
+      <div className="flex justify-end">
+        <button
+          type="submit"
+          disabled={submitting}
+          className="px-5 py-2.5 bg-[#6C1D5F] hover:bg-[#521347] text-white text-[12.5px] font-bold rounded-xl transition-all cursor-pointer border-none outline-none shadow-sm shadow-[#6C1D5F]/20 disabled:opacity-60 disabled:cursor-not-allowed"
+        >
+          {submitting ? "Sending…" : "Submit Report"}
+        </button>
+      </div>
+    </form>
   );
 }

@@ -10,10 +10,8 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Calendar,
+  X,
 } from "lucide-react";
-
-/* ─── Storage Key ─── */
-const STORAGE_KEY = "lms-trainer-sidebar-collapsed";
 
 /* ─── Menu Configuration ─── */
 const MAIN_MENU = [
@@ -62,13 +60,9 @@ function NavTooltip({ label, children }) {
   );
 }
 
-export default function TrainerSidebar({ collapsed, setCollapsed }) {
+export default function TrainerSidebar({ collapsed, setCollapsed, mobileOpen = false, setMobileOpen }) {
   const location = useLocation();
 
-  /* ─── Mobile overlay state ─── */
-  const [mobileOpen, setMobileOpen] = useState(false);
-
-  /* ─── Auto-collapse on small screens ─── */
   useEffect(() => {
     const mql = window.matchMedia("(max-width: 1024px)");
     const handler = (e) => {
@@ -79,10 +73,18 @@ export default function TrainerSidebar({ collapsed, setCollapsed }) {
     return () => mql.removeEventListener("change", handler);
   }, [setCollapsed]);
 
-  /* ─── Close mobile drawer on navigation ─── */
   useEffect(() => {
-    setMobileOpen(false);
-  }, [location.pathname]);
+    setMobileOpen?.(false);
+  }, [location.pathname, setMobileOpen]);
+
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const onKey = (e) => {
+      if (e.key === "Escape") setMobileOpen?.(false);
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [mobileOpen, setMobileOpen]);
 
   const isActive = (path) => {
     if (path === "/trainer") return location.pathname === "/trainer";
@@ -91,146 +93,154 @@ export default function TrainerSidebar({ collapsed, setCollapsed }) {
 
   const sidebarWidth = collapsed ? "w-[60px]" : "w-[240px]";
 
-  /* ─── Shared Link Renderer ─── */
-  const renderLink = (item) => {
-    const Icon = item.icon;
-    const active = isActive(item.path);
-
-    if (collapsed) {
-      const link = (
-        <NavLink
-          to={item.path}
-          className={`flex items-center justify-center w-9 h-9 mx-auto rounded-xl transition-all duration-200 ${
-            active
-              ? "bg-[#6C1D5F]/10 text-[#6C1D5F] shadow-sm"
-              : "text-slate-400 hover:bg-slate-100 hover:text-slate-600"
-          }`}
-        >
-          <Icon size={18} className="shrink-0" />
-        </NavLink>
-      );
-
-      return (
-        <NavTooltip key={item.path} label={item.title}>
-          <div className="py-0.5">{link}</div>
-        </NavTooltip>
-      );
-    }
-
-    const link = (
-      <NavLink
-        to={item.path}
-        className={`group flex items-center gap-3 mx-2 rounded-xl text-[13px] font-medium transition-all duration-200 relative px-3.5 py-2 ${
-          active
-            ? "bg-[#6C1D5F]/10 text-[#6C1D5F] font-semibold"
-            : "text-slate-500 hover:bg-slate-100 hover:text-slate-800"
-        }`}
-      >
-        {active && (
-          <div className="absolute left-0 top-1/2 -translate-y-1/2 w-[3px] h-5 bg-[#6C1D5F] rounded-r-full" />
-        )}
-        <Icon
-          size={16}
-          className={`shrink-0 transition-colors duration-200 ${
-            active ? "text-[#6C1D5F]" : "text-slate-400 group-hover:text-slate-600"
-          }`}
-        />
-        <span className="whitespace-nowrap">{item.title}</span>
-      </NavLink>
-    );
-
-    return <div key={item.path}>{link}</div>;
-  };
-
-  /* ─── Sidebar Content (shared between desktop and mobile) ─── */
-  const sidebarContent = (
-    <div className="flex flex-col h-full bg-white">
-      {/* Logo / Branding */}
-      <div
-        className={`flex items-center border-b border-slate-200/80 shrink-0 transition-all duration-300 ${
-          collapsed ? "justify-center py-3.5" : "gap-3 px-5 py-[18px]"
-        }`}
-      >
+  const renderSidebarContent = (isMobile = false) => {
+    const isCollapsed = isMobile ? false : collapsed;
+    return (
+      <div className="flex flex-col h-full bg-white">
+        {/* Logo / Branding */}
         <div
-          className={`rounded-xl bg-gradient-to-br from-[#6C1D5F] to-[#84117C] flex items-center justify-center shrink-0 shadow-sm shadow-[#6C1D5F]/20 transition-all duration-300 ${
-            collapsed ? "w-8 h-8" : "w-9 h-9"
+          className={`flex items-center border-b border-slate-200/80 shrink-0 transition-all duration-300 ${
+            isCollapsed ? "justify-center py-3.5" : "justify-between px-5 py-[18px]"
           }`}
         >
-          <GraduationCap size={collapsed ? 16 : 18} className="text-white" />
+          <div className="flex items-center gap-3">
+            <div
+              className={`rounded-xl bg-gradient-to-br from-[#6C1D5F] to-[#84117C] flex items-center justify-center shrink-0 shadow-sm shadow-[#6C1D5F]/20 transition-all duration-300 ${
+                isCollapsed ? "w-8 h-8" : "w-9 h-9"
+              }`}
+            >
+              <GraduationCap size={isCollapsed ? 16 : 18} className="text-white" />
+            </div>
+            {!isCollapsed && (
+              <div>
+                <div className="text-[14px] font-bold text-slate-900 tracking-tight leading-none whitespace-nowrap">
+                  Xebia LMS
+                </div>
+                <div className="text-[9px] text-[#6C1D5F] font-bold tracking-widest uppercase mt-1 whitespace-nowrap">
+                  Trainer Portal
+                </div>
+              </div>
+            )}
+          </div>
+          {isMobile && (
+            <button
+              type="button"
+              onClick={() => setMobileOpen?.(false)}
+              aria-label="Close navigation menu"
+              className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-800 cursor-pointer"
+            >
+              <X size={18} />
+            </button>
+          )}
         </div>
-        {!collapsed && (
-          <div>
-            <div className="text-[14px] font-bold text-slate-900 tracking-tight leading-none whitespace-nowrap">
-              Xebia LMS
-            </div>
-            <div className="text-[9px] text-[#6C1D5F] font-bold tracking-widest uppercase mt-1 whitespace-nowrap">
-              Trainer Portal
-            </div>
+
+        {/* Main Navigation (scrollable) */}
+        <nav aria-label="Trainer navigation" className="flex-1 overflow-y-auto py-2 space-y-0.5">
+          {MAIN_MENU.map((item) => {
+            const Icon = item.icon;
+            const active = isActive(item.path);
+
+            if (isCollapsed) {
+              return (
+                <NavTooltip key={item.path} label={item.title}>
+                  <div className="py-0.5">
+                    <NavLink
+                      to={item.path}
+                      aria-label={item.title}
+                      aria-current={active ? "page" : undefined}
+                      className={`flex items-center justify-center w-9 h-9 mx-auto rounded-xl transition-all duration-200 ${
+                        active
+                          ? "bg-[#6C1D5F]/10 text-[#6C1D5F] shadow-sm"
+                          : "text-slate-500 hover:bg-slate-100 hover:text-slate-700"
+                      }`}
+                    >
+                      <Icon size={18} className="shrink-0" />
+                    </NavLink>
+                  </div>
+                </NavTooltip>
+              );
+            }
+
+            return (
+              <div key={item.path}>
+                <NavLink
+                  to={item.path}
+                  aria-current={active ? "page" : undefined}
+                  className={`group flex items-center gap-3 mx-2 rounded-xl text-[13px] font-medium transition-all duration-200 relative px-3.5 py-2 ${
+                    active
+                      ? "bg-[#6C1D5F]/10 text-[#6C1D5F] font-semibold"
+                      : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                  }`}
+                >
+                  {active && (
+                    <div className="absolute left-0 top-1/2 -translate-y-1/2 w-[3px] h-5 bg-[#6C1D5F] rounded-r-full" />
+                  )}
+                  <Icon
+                    size={16}
+                    className={`shrink-0 transition-colors duration-200 ${
+                      active ? "text-[#6C1D5F]" : "text-slate-400 group-hover:text-slate-600"
+                    }`}
+                  />
+                  <span className="whitespace-nowrap">{item.title}</span>
+                </NavLink>
+              </div>
+            );
+          })}
+        </nav>
+
+        {/* Toggle button (desktop only) */}
+        {!isMobile && (
+          <div
+            className={`shrink-0 border-t border-slate-200/80 py-2.5 ${
+              isCollapsed ? "flex justify-center" : "px-2 bg-white"
+            }`}
+          >
+            <button
+              type="button"
+              onClick={() => setCollapsed?.((prev) => !prev)}
+              className={`flex items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100 hover:text-slate-700 transition-all cursor-pointer ${
+                isCollapsed ? "w-9 h-9" : "w-full gap-2 px-3.5 py-2 text-[12px] font-semibold"
+              }`}
+              title={isCollapsed ? "Expand Sidebar" : "Collapse Sidebar"}
+              aria-label={isCollapsed ? "Expand Sidebar" : "Collapse Sidebar"}
+            >
+              {isCollapsed ? (
+                <PanelLeftOpen size={16} />
+              ) : (
+                <>
+                  <PanelLeftClose size={16} />
+                  <span className="whitespace-nowrap">Collapse</span>
+                </>
+              )}
+            </button>
           </div>
         )}
       </div>
-
-      {/* Main Navigation (scrollable) */}
-      <nav className="flex-1 overflow-y-auto py-2 space-y-0.5">
-        {MAIN_MENU.map(renderLink)}
-      </nav>
-
-      {/* Toggle button (pinned bottom) */}
-      <div
-        className={`shrink-0 border-t border-slate-200/80 py-2.5 ${
-          collapsed ? "flex justify-center" : "px-2 bg-white"
-        }`}
-      >
-        <button
-          onClick={() => setCollapsed((prev) => !prev)}
-          className={`flex items-center justify-center rounded-xl text-slate-400 hover:bg-slate-100 hover:text-slate-600 transition-all cursor-pointer border-none outline-none ${
-            collapsed ? "w-9 h-9" : "w-full gap-2 px-3.5 py-2 text-[12px] font-semibold"
-          }`}
-          title={collapsed ? "Expand Sidebar" : "Collapse Sidebar"}
-          aria-label={collapsed ? "Expand Sidebar" : "Collapse Sidebar"}
-        >
-          {collapsed ? (
-            <PanelLeftOpen size={16} />
-          ) : (
-            <>
-              <PanelLeftClose size={16} />
-              <span className="whitespace-nowrap">Collapse</span>
-            </>
-          )}
-        </button>
-      </div>
-    </div>
-  );
+    );
+  };
 
   return (
     <>
-      {/* Desktop Sidebar */}
       <aside
         className={`fixed left-0 top-0 h-screen bg-white border-r border-slate-200/80 flex-col z-40 transition-all duration-300 ease-in-out hidden md:flex shadow-[1px_0_3px_rgba(0,0,0,0.02)] ${sidebarWidth}`}
       >
-        {sidebarContent}
+        {renderSidebarContent(false)}
       </aside>
 
-      {/* Mobile Hamburger Button */}
-      <button
-        onClick={() => setMobileOpen(true)}
-        className="md:hidden fixed top-3 left-3 z-50 w-10 h-10 rounded-xl bg-white border border-slate-200 shadow-sm flex items-center justify-center text-slate-600 hover:bg-slate-50 transition-all cursor-pointer"
-        aria-label="Open navigation"
-      >
-        <PanelLeftOpen size={18} />
-      </button>
-
-      {/* Mobile Overlay + Drawer */}
       {mobileOpen && (
-        <>
+        <div className="md:hidden fixed inset-0 z-50 flex">
           <div
-            className="md:hidden fixed inset-0 bg-black/30 backdrop-blur-sm z-45 transition-opacity"
-            onClick={() => setMobileOpen(false)}
+            className="fixed inset-0 bg-black/30 backdrop-blur-xs transition-opacity"
+            onClick={() => setMobileOpen?.(false)}
+            aria-hidden="true"
           />
-          <aside className="md:hidden fixed left-0 top-0 h-screen w-[240px] bg-white border-r border-slate-200 z-50 shadow-2xl animate-slide-in">
-            {sidebarContent}
+          <aside
+            aria-label="Mobile navigation"
+            className="relative w-[260px] max-w-[80vw] h-full bg-white border-r border-slate-200 z-10 shadow-2xl animate-slide-in"
+          >
+            {renderSidebarContent(true)}
           </aside>
-        </>
+        </div>
       )}
     </>
   );

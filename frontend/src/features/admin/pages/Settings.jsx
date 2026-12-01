@@ -1,48 +1,43 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useRef } from "react";
+import { Link } from "react-router-dom";
 import AppLayout from "@/app/layouts/AppLayout";
-import { Save, ChevronRight, CheckCircle2, X, Upload } from "lucide-react";
+import {
+  Save,
+  ChevronRight,
+  X,
+  SlidersHorizontal,
+  Palette,
+  UploadCloud,
+  Eye,
+  Mail,
+  BellRing,
+  UserPlus,
+  CheckSquare,
+  ShieldAlert,
+} from "lucide-react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/components/ui/select";
 import { Spinner } from "@/shared/components/ui/spinner";
+import { toast } from "sonner";
 
-function Toast({ message, onClose }) {
-  useEffect(() => {
-    const t = setTimeout(onClose, 3000);
-    return () => clearTimeout(t);
-  }, [onClose]);
-
+function Toggle({ checked, onChange, id, label }) {
   return (
-    <div className="fixed bottom-6 right-6 z-50 flex items-center gap-3 bg-slate-900 text-white px-4 py-3 rounded-xl shadow-2xl animate-slide-up">
-      <CheckCircle2 size={18} className="text-emerald-400 flex-shrink-0" />
-      <span className="text-[13px] font-semibold">{message}</span>
-      <button onClick={onClose} className="ml-2 text-slate-400 hover:text-white transition-colors cursor-pointer">
-        <X size={14} />
-      </button>
-    </div>
-  );
-}
-
-function Toggle({ checked, onChange, id }) {
-  return (
-    <label htmlFor={id} className="relative inline-flex items-center cursor-pointer select-none">
-      <input
-        id={id}
-        type="checkbox"
-        checked={checked}
-        onChange={onChange}
-        className="sr-only peer"
+    <button
+      id={id}
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={label}
+      onClick={onChange}
+      className={`w-10 h-5 rounded-full transition-colors duration-200 relative cursor-pointer shrink-0 ${
+        checked ? "bg-[#6C1D5F]" : "bg-slate-200"
+      }`}
+    >
+      <span
+        className={`absolute top-0.5 left-0.5 w-4 h-4 bg-white rounded-full shadow transition-transform duration-200 ${
+          checked ? "translate-x-5" : "translate-x-0"
+        }`}
       />
-      <div
-        className={`w-10 h-5 rounded-full transition-colors duration-200 ${
-          checked ? "bg-primary" : "bg-slate-200"
-        } relative`}
-      >
-        <span
-          className={`absolute top-0.5 left-0.5 w-4 h-4 bg-white rounded-full shadow transition-transform duration-200 ${
-            checked ? "translate-x-5" : "translate-x-0"
-          }`}
-        />
-      </div>
-    </label>
+    </button>
   );
 }
 
@@ -53,49 +48,58 @@ export default function Settings() {
   const [timezone, setTimezone] = useState("(GMT+05:30) India Standard Time");
   const [brandColor, setBrandColor] = useState("#6C1D5F");
 
-  // Appearance toggles
   const [darkMode, setDarkMode] = useState(false);
   const [compactView, setCompactView] = useState(true);
 
-  // SMTP
   const [smtpServer, setSmtpServer] = useState("smtp.xebia-cloud.com");
   const [smtpPort, setSmtpPort] = useState("587");
   const [smtpEncryption, setSmtpEncryption] = useState("STARTTLS");
 
-  // Notifications
   const [notifyRegistration, setNotifyRegistration] = useState(true);
   const [notifyCompletion, setNotifyCompletion] = useState(true);
   const [notifySecurity, setNotifySecurity] = useState(true);
 
-  // Logo upload
   const [logoPreview, setLogoPreview] = useState(null);
   const logoRef = useRef(null);
-
-  const [toast, setToast] = useState(null);
   const [saving, setSaving] = useState(false);
 
   const handleSave = async () => {
+    if (!instanceName.trim()) {
+      toast.error("Instance name is required.");
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(adminEmail.trim())) {
+      toast.error("Please enter a valid admin contact email.");
+      return;
+    }
+    const portNum = Number(smtpPort);
+    if (!Number.isInteger(portNum) || portNum < 1 || portNum > 65535) {
+      toast.error("SMTP port must be between 1 and 65535.");
+      return;
+    }
     setSaving(true);
-    // Simulate an async save
-    await new Promise((r) => setTimeout(r, 600));
+    await new Promise((r) => setTimeout(r, 450));
     setSaving(false);
-    setToast("Platform settings saved successfully!");
+    toast.success("Platform settings saved successfully!");
   };
 
   const handleLogoUpload = (e) => {
-    const file = e.target.files[0];
+    const file = e.target.files?.[0];
     if (!file) return;
+    if (file.size > 2 * 1024 * 1024) {
+      toast.error("Logo image must be under 2 MB.");
+      return;
+    }
     setLogoPreview(URL.createObjectURL(file));
+    toast.success("Logo preview updated");
   };
 
   return (
     <AppLayout>
-      {toast && <Toast message={toast} onClose={() => setToast(null)} />}
-
       <div className="max-w-[1400px] mx-auto w-full space-y-6">
         {/* Breadcrumbs */}
-        <nav className="flex items-center gap-1.5 text-[13px] text-slate-400 font-medium">
-          <span className="hover:text-primary cursor-pointer transition-colors">Dashboard</span>
+        <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-[13px] text-slate-400 font-medium">
+          <Link to="/admin" className="hover:text-[#6C1D5F] transition-colors">Dashboard</Link>
           <ChevronRight size={14} className="text-slate-300" />
           <span className="text-slate-800 font-semibold">Settings</span>
         </nav>
@@ -106,14 +110,15 @@ export default function Settings() {
             <h1 className="text-[21px] font-bold text-slate-900 tracking-tight leading-snug">
               Platform Settings
             </h1>
-            <p className="text-[13px] text-slate-400 mt-1">
+            <p className="text-[13px] text-slate-500 mt-1">
               Manage your LMS configuration, branding, and security preferences.
             </p>
           </div>
           <button
+            type="button"
             onClick={handleSave}
             disabled={saving}
-            className="bg-primary hover:bg-primary-dark disabled:opacity-60 text-white px-4 py-2 rounded-lg text-[13px] font-bold flex items-center gap-1.5 transition-all cursor-pointer active:scale-[0.98]"
+            className="bg-[#6C1D5F] hover:bg-[#4A1E47] disabled:opacity-60 text-white px-4 py-2 rounded-lg text-[13px] font-bold flex items-center gap-1.5 transition-all cursor-pointer"
           >
             {saving ? (
               <>
@@ -132,27 +137,29 @@ export default function Settings() {
           {/* ── General ─────────────────────────────── */}
           <div className="col-span-12 lg:col-span-8 bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-5">
             <div className="flex items-center gap-3 border-b border-slate-100 pb-3">
-              <div className="p-1.5 bg-primary/10 rounded-lg text-primary">
-                <span className="material-symbols-outlined text-[20px] block">tune</span>
+              <div className="p-2 bg-[#6C1D5F]/10 rounded-lg text-[#6C1D5F]">
+                <SlidersHorizontal size={18} />
               </div>
-              <h3 className="text-[15px] font-bold text-slate-800">General</h3>
+              <h2 className="text-[15px] font-bold text-slate-800">General</h2>
             </div>
 
             <div className="space-y-4">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="flex flex-col gap-1.5">
-                  <label className="text-[12px] font-semibold text-slate-600">Instance Name</label>
+                  <label htmlFor="settings-instance" className="text-[12px] font-semibold text-slate-600">Instance Name</label>
                   <input
-                    className="w-full px-3 py-2 border border-slate-200 rounded-lg text-[13px] focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary"
+                    id="settings-instance"
+                    className="w-full px-3 py-2 border border-slate-200 rounded-lg text-[13px] focus:outline-none focus:border-[#6C1D5F] focus:ring-1 focus:ring-[#6C1D5F]"
                     type="text"
                     value={instanceName}
                     onChange={(e) => setInstanceName(e.target.value)}
                   />
                 </div>
                 <div className="flex flex-col gap-1.5">
-                  <label className="text-[12px] font-semibold text-slate-600">Admin Contact Email</label>
+                  <label htmlFor="settings-email" className="text-[12px] font-semibold text-slate-600">Admin Contact Email</label>
                   <input
-                    className="w-full px-3 py-2 border border-slate-200 rounded-lg text-[13px] focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary"
+                    id="settings-email"
+                    className="w-full px-3 py-2 border border-slate-200 rounded-lg text-[13px] focus:outline-none focus:border-[#6C1D5F] focus:ring-1 focus:ring-[#6C1D5F]"
                     type="email"
                     value={adminEmail}
                     onChange={(e) => setAdminEmail(e.target.value)}
@@ -164,10 +171,10 @@ export default function Settings() {
                 <div className="flex flex-col gap-1.5">
                   <label className="text-[12px] font-semibold text-slate-600">Language</label>
                   <Select value={language} onValueChange={setLanguage}>
-                    <SelectTrigger className="w-full px-3 py-2 border border-slate-200 rounded-lg text-[13px] h-[38px] focus:ring-0 focus:ring-offset-0 focus-visible:ring-0 bg-white">
+                    <SelectTrigger className="w-full px-3 py-2 border border-slate-200 rounded-lg text-[13px] h-[38px] bg-white">
                       <SelectValue placeholder="Select Language" />
                     </SelectTrigger>
-                    <SelectContent className="bg-white border border-slate-250 shadow-md">
+                    <SelectContent className="bg-white border border-slate-200 shadow-md">
                       <SelectItem value="English (US)">English (US)</SelectItem>
                       <SelectItem value="Dutch">Dutch</SelectItem>
                       <SelectItem value="French">French</SelectItem>
@@ -178,10 +185,10 @@ export default function Settings() {
                 <div className="flex flex-col gap-1.5">
                   <label className="text-[12px] font-semibold text-slate-600">Time Zone</label>
                   <Select value={timezone} onValueChange={setTimezone}>
-                    <SelectTrigger className="w-full px-3 py-2 border border-slate-200 rounded-lg text-[13px] h-[38px] focus:ring-0 focus:ring-offset-0 focus-visible:ring-0 bg-white">
+                    <SelectTrigger className="w-full px-3 py-2 border border-slate-200 rounded-lg text-[13px] h-[38px] bg-white">
                       <SelectValue placeholder="Select Time Zone" />
                     </SelectTrigger>
-                    <SelectContent className="bg-white border border-slate-250 shadow-md">
+                    <SelectContent className="bg-white border border-slate-200 shadow-md">
                       <SelectItem value="(GMT+01:00) Central European Time">(GMT+01:00) Central European Time</SelectItem>
                       <SelectItem value="(GMT-05:00) Eastern Time">(GMT-05:00) Eastern Time</SelectItem>
                       <SelectItem value="(GMT+05:30) India Standard Time">(GMT+05:30) India Standard Time</SelectItem>
@@ -196,57 +203,61 @@ export default function Settings() {
           {/* ── Branding ─────────────────────────────── */}
           <div className="col-span-12 lg:col-span-4 bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-5">
             <div className="flex items-center gap-3 border-b border-slate-100 pb-3">
-              <div className="p-1.5 bg-primary/10 rounded-lg text-primary">
-                <span className="material-symbols-outlined text-[20px] block">palette</span>
+              <div className="p-2 bg-[#6C1D5F]/10 rounded-lg text-[#6C1D5F]">
+                <Palette size={18} />
               </div>
-              <h3 className="text-[15px] font-bold text-slate-800">Branding</h3>
+              <h2 className="text-[15px] font-bold text-slate-800">Branding</h2>
             </div>
 
             <div className="space-y-4">
-              {/* Logo Upload */}
               <input ref={logoRef} type="file" accept="image/*" className="hidden" onChange={handleLogoUpload} />
               {logoPreview ? (
                 <div className="relative rounded-xl overflow-hidden border border-slate-200 bg-slate-50 p-3 flex items-center justify-center">
-                  <img src={logoPreview} alt="Logo preview" className="max-h-20 object-contain" />
+                  <img src={logoPreview} alt="Uploaded platform logo preview" className="max-h-20 object-contain" />
                   <button
-                    onClick={() => { setLogoPreview(null); logoRef.current.value = ""; }}
-                    className="absolute top-2 right-2 bg-slate-900/70 text-white rounded-full p-1 hover:bg-red-600 transition-colors cursor-pointer"
+                    type="button"
+                    aria-label="Remove uploaded logo"
+                    onClick={() => {
+                      setLogoPreview(null);
+                      if (logoRef.current) logoRef.current.value = "";
+                    }}
+                    className="absolute top-2 right-2 bg-slate-900/75 text-white rounded-full p-1 hover:bg-red-600 transition-colors cursor-pointer"
                   >
                     <X size={12} />
                   </button>
                 </div>
               ) : (
-                <div
-                  onClick={() => logoRef.current.click()}
-                  className="flex flex-col items-center justify-center p-6 border-2 border-dashed border-slate-200 rounded-xl bg-slate-50 text-center hover:border-primary transition-colors cursor-pointer group"
+                <button
+                  type="button"
+                  onClick={() => logoRef.current?.click()}
+                  className="w-full flex flex-col items-center justify-center p-6 border-2 border-dashed border-slate-200 rounded-xl bg-slate-50 text-center hover:border-[#6C1D5F] transition-colors cursor-pointer group"
                 >
-                  <span className="material-symbols-outlined text-3xl text-slate-400 group-hover:text-primary transition-colors">
-                    cloud_upload
-                  </span>
-                  <p className="font-bold text-slate-700 text-[12px] mt-2">Upload Platform Logo</p>
-                  <p className="text-[10px] text-slate-400">SVG, PNG or JPG (max. 2MB)</p>
-                </div>
+                  <UploadCloud size={28} className="text-slate-400 group-hover:text-[#6C1D5F] transition-colors" />
+                  <span className="font-bold text-slate-700 text-[12px] mt-2">Upload Platform Logo</span>
+                  <span className="text-[10.5px] text-slate-400 mt-0.5">SVG, PNG or JPG (max. 2MB)</span>
+                </button>
               )}
 
-              {/* Brand Color */}
               <div className="flex flex-col gap-1.5">
-                <label className="text-[12px] font-semibold text-slate-600">Primary Brand Color</label>
+                <label htmlFor="settings-brand-color" className="text-[12px] font-semibold text-slate-600">Primary Brand Color</label>
                 <div className="flex items-center gap-3">
                   <div
-                    className="w-10 h-10 rounded-lg border border-slate-300 shadow-inner flex-shrink-0 transition-colors"
+                    className="w-10 h-10 rounded-lg border border-slate-300 shadow-inner shrink-0 transition-colors"
                     style={{ backgroundColor: brandColor }}
                   />
                   <input
-                    className="flex-1 px-3 py-2 border border-slate-200 rounded-lg font-mono text-[12px] focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary"
+                    id="settings-brand-color"
+                    className="flex-1 min-w-0 px-3 py-2 border border-slate-200 rounded-lg font-mono text-[12px] focus:outline-none focus:border-[#6C1D5F] focus:ring-1 focus:ring-[#6C1D5F]"
                     type="text"
                     value={brandColor}
                     onChange={(e) => setBrandColor(e.target.value)}
                   />
                   <input
                     type="color"
-                    value={brandColor}
+                    aria-label="Choose primary brand color"
+                    value={/^#[0-9a-fA-F]{6}$/.test(brandColor) ? brandColor : "#6C1D5F"}
                     onChange={(e) => setBrandColor(e.target.value)}
-                    className="w-8 h-8 p-0 border-0 outline-none rounded-lg cursor-pointer"
+                    className="w-8 h-8 p-0 border-0 rounded-lg cursor-pointer shrink-0"
                     title="Pick a color"
                   />
                 </div>
@@ -257,10 +268,10 @@ export default function Settings() {
           {/* ── Appearance ─────────────────────────────── */}
           <div className="col-span-12 lg:col-span-6 bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-4">
             <div className="flex items-center gap-3 border-b border-slate-100 pb-3">
-              <div className="p-1.5 bg-primary/10 rounded-lg text-primary">
-                <span className="material-symbols-outlined text-[20px] block">visibility</span>
+              <div className="p-2 bg-[#6C1D5F]/10 rounded-lg text-[#6C1D5F]">
+                <Eye size={18} />
               </div>
-              <h3 className="text-[15px] font-bold text-slate-800">Appearance</h3>
+              <h2 className="text-[15px] font-bold text-slate-800">Appearance</h2>
             </div>
 
             <div className="space-y-3">
@@ -282,15 +293,15 @@ export default function Settings() {
               ].map(({ label, desc, state, set, id }) => (
                 <div
                   key={id}
-                  className={`flex items-center justify-between p-3 rounded-lg border transition-colors ${
-                    state ? "bg-primary/5 border-primary/20" : "bg-slate-50/50 border-slate-100"
+                  className={`flex items-center justify-between gap-3 p-3 rounded-lg border transition-colors ${
+                    state ? "bg-[#6C1D5F]/5 border-[#6C1D5F]/20" : "bg-slate-50/50 border-slate-100"
                   }`}
                 >
                   <div>
-                    <p className="font-bold text-slate-800 text-[12px]">{label}</p>
-                    <p className="text-[11px] text-slate-400">{desc}</p>
+                    <p className="font-bold text-slate-800 text-[12.5px]">{label}</p>
+                    <p className="text-[11px] text-slate-500">{desc}</p>
                   </div>
-                  <Toggle checked={state} onChange={() => set(!state)} id={id} />
+                  <Toggle checked={state} onChange={() => set(!state)} id={id} label={`Toggle ${label}`} />
                 </div>
               ))}
             </div>
@@ -299,27 +310,29 @@ export default function Settings() {
           {/* ── Email Configuration ─────────────────────────────── */}
           <div className="col-span-12 lg:col-span-6 bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-4">
             <div className="flex items-center gap-3 border-b border-slate-100 pb-3">
-              <div className="p-1.5 bg-primary/10 rounded-lg text-primary">
-                <span className="material-symbols-outlined text-[20px] block">mail</span>
+              <div className="p-2 bg-[#6C1D5F]/10 rounded-lg text-[#6C1D5F]">
+                <Mail size={18} />
               </div>
-              <h3 className="text-[15px] font-bold text-slate-800">Email Configuration</h3>
+              <h2 className="text-[15px] font-bold text-slate-800">Email Configuration</h2>
             </div>
 
             <div className="space-y-3">
               <div className="flex flex-col gap-1">
-                <label className="text-[12px] font-semibold text-slate-600">SMTP Server</label>
+                <label htmlFor="settings-smtp-server" className="text-[12px] font-semibold text-slate-600">SMTP Server</label>
                 <input
-                  className="w-full px-3 py-1.5 border border-slate-200 rounded-lg text-[13px] focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary"
+                  id="settings-smtp-server"
+                  className="w-full px-3 py-1.5 border border-slate-200 rounded-lg text-[13px] focus:outline-none focus:border-[#6C1D5F] focus:ring-1 focus:ring-[#6C1D5F]"
                   type="text"
                   value={smtpServer}
                   onChange={(e) => setSmtpServer(e.target.value)}
                 />
               </div>
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="flex flex-col gap-1">
-                  <label className="text-[12px] font-semibold text-slate-600">Port</label>
+                  <label htmlFor="settings-smtp-port" className="text-[12px] font-semibold text-slate-600">Port</label>
                   <input
-                    className="w-full px-3 py-1.5 border border-slate-200 rounded-lg text-[13px] focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary"
+                    id="settings-smtp-port"
+                    className="w-full px-3 py-1.5 border border-slate-200 rounded-lg text-[13px] focus:outline-none focus:border-[#6C1D5F] focus:ring-1 focus:ring-[#6C1D5F]"
                     type="text"
                     value={smtpPort}
                     onChange={(e) => setSmtpPort(e.target.value)}
@@ -328,10 +341,10 @@ export default function Settings() {
                 <div className="flex flex-col gap-1">
                   <label className="text-[12px] font-semibold text-slate-600">Encryption</label>
                   <Select value={smtpEncryption} onValueChange={setSmtpEncryption}>
-                    <SelectTrigger className="w-full px-3 py-1.5 border border-slate-200 rounded-lg text-[13px] h-[34px] focus:ring-0 focus:ring-offset-0 focus-visible:ring-0 bg-white">
+                    <SelectTrigger className="w-full px-3 py-1.5 border border-slate-200 rounded-lg text-[13px] h-[34px] bg-white">
                       <SelectValue placeholder="Select Encryption" />
                     </SelectTrigger>
-                    <SelectContent className="bg-white border border-slate-250 shadow-md">
+                    <SelectContent className="bg-white border border-slate-200 shadow-md">
                       <SelectItem value="STARTTLS">STARTTLS</SelectItem>
                       <SelectItem value="SSL/TLS">SSL/TLS</SelectItem>
                       <SelectItem value="None">None</SelectItem>
@@ -340,10 +353,16 @@ export default function Settings() {
                 </div>
               </div>
 
-              {/* Test Connection */}
               <button
-                onClick={() => setToast("SMTP connection test successful!")}
-                className="mt-1 w-full border border-slate-200 py-1.5 rounded-lg text-[12px] font-semibold text-slate-600 hover:bg-slate-50 hover:border-primary hover:text-primary transition-all cursor-pointer"
+                type="button"
+                onClick={() => {
+                  if (!smtpServer.trim()) {
+                    toast.error("Please enter an SMTP server hostname first.");
+                    return;
+                  }
+                  toast.success(`SMTP connection test passed for ${smtpServer}:${smtpPort}`);
+                }}
+                className="mt-1 w-full border border-slate-200 py-2 rounded-lg text-[12px] font-semibold text-slate-600 hover:bg-slate-50 hover:border-[#6C1D5F] hover:text-[#6C1D5F] transition-all cursor-pointer"
               >
                 Test Connection
               </button>
@@ -353,63 +372,53 @@ export default function Settings() {
           {/* ── Notifications ─────────────────────────────── */}
           <div className="col-span-12 bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-4">
             <div className="flex items-center gap-3 border-b border-slate-100 pb-3">
-              <div className="p-1.5 bg-primary/10 rounded-lg text-primary">
-                <span className="material-symbols-outlined text-[20px] block">notifications_active</span>
+              <div className="p-2 bg-[#6C1D5F]/10 rounded-lg text-[#6C1D5F]">
+                <BellRing size={18} />
               </div>
-              <h3 className="text-[15px] font-bold text-slate-800">System Notifications</h3>
+              <h2 className="text-[15px] font-bold text-slate-800">System Notifications</h2>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               {[
                 {
                   label: "New Registrations",
-                  icon: "person_add",
+                  Icon: UserPlus,
                   state: notifyRegistration,
                   set: setNotifyRegistration,
                   id: "toggle-reg",
                 },
                 {
                   label: "Course Completions",
-                  icon: "assignment_turned_in",
+                  Icon: CheckSquare,
                   state: notifyCompletion,
                   set: setNotifyCompletion,
                   id: "toggle-completion",
                 },
                 {
                   label: "Security Alerts",
-                  icon: "security",
+                  Icon: ShieldAlert,
                   state: notifySecurity,
                   set: setNotifySecurity,
                   id: "toggle-security",
                 },
-              ].map(({ label, icon, state, set, id }) => (
+              ].map(({ label, Icon, state, set, id }) => (
                 <div
                   key={id}
-                  className={`flex items-center justify-between p-3 rounded-lg border transition-colors ${
-                    state ? "bg-primary/5 border-primary/20" : "bg-slate-50 border-slate-100"
+                  className={`flex items-center justify-between gap-3 p-3 rounded-lg border transition-colors ${
+                    state ? "bg-[#6C1D5F]/5 border-[#6C1D5F]/20" : "bg-slate-50 border-slate-100"
                   }`}
                 >
-                  <div className="flex items-center gap-2">
-                    <span className={`material-symbols-outlined text-[18px] ${state ? "text-primary" : "text-slate-400"}`}>
-                      {icon}
-                    </span>
-                    <span className="text-[12px] text-slate-700 font-semibold">{label}</span>
+                  <div className="flex items-center gap-2.5">
+                    <Icon size={17} className={state ? "text-[#6C1D5F]" : "text-slate-400"} />
+                    <span className="text-[12.5px] text-slate-700 font-semibold">{label}</span>
                   </div>
-                  <Toggle checked={state} onChange={() => set(!state)} id={id} />
+                  <Toggle checked={state} onChange={() => set(!state)} id={id} label={`Toggle ${label}`} />
                 </div>
               ))}
             </div>
           </div>
         </div>
       </div>
-
-      <style>{`
-        @keyframes slide-up {
-          from { opacity: 0; transform: translateY(20px); }
-          to   { opacity: 1; transform: translateY(0); }
-        }
-        .animate-slide-up { animation: slide-up 0.25s ease-out; }
-      `}</style>
     </AppLayout>
   );
 }
