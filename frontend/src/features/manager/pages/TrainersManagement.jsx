@@ -26,7 +26,7 @@ export default function TrainersManagement() {
       if (response.data && response.data.data) {
         setStats(response.data.data);
       }
-    }).catch(() => {});
+    }).catch(() => { });
   }, [showAddModal]);
 
   useEffect(() => {
@@ -90,7 +90,7 @@ export default function TrainersManagement() {
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <button 
+          <button
             onClick={() => setShowAddModal(true)}
             className="flex items-center gap-1.5 px-4 py-2 bg-primary hover:bg-[#6c0f66] text-white rounded-lg text-[13px] font-semibold transition-all shadow-sm cursor-pointer"
           >
