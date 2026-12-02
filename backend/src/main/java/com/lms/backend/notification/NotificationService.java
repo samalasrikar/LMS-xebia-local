@@ -1,71 +1,200 @@
 package com.lms.backend.notification;
 
+import com.lms.backend.exception.BadRequestException;
+import com.lms.backend.exception.ResourceNotFoundException;
+import com.lms.backend.security.AuthContextUtils;
+import com.lms.backend.security.LmsUserDetails;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.lang.NonNull;
+import org.springframework.lang.Nullable;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.List;
+import java.util.Locale;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 
 @Service
 @Transactional
-@SuppressWarnings("null")
 public class NotificationService {
-    
+
     private final NotificationRepository repository;
 
     public NotificationService(NotificationRepository repository) {
         this.repository = repository;
     }
 
-    public Notification createNotification(String recipientId, String recipientRole, String category, String icon, String title, String description) {
+    @NonNull
+    public Notification createNotification(
+            String recipientId,
+            @Nullable String recipientRole,
+            @Nullable String category,
+            String icon,
+            String title,
+            @Nullable String description) {
         return createNotification(recipientId, recipientRole, category, icon, title, description, null, null);
     }
 
-    public Notification createNotification(String recipientId, String recipientRole, String category, String icon, String title, String description, String targetType, String targetId) {
-        Notification notification = Notification.builder()
+    @NonNull
+    public Notification createNotification(
+            String recipientId,
+            @Nullable String recipientRole,
+            @Nullable String category,
+            String icon,
+            String title,
+            @Nullable String description,
+            @Nullable String targetType,
+            @Nullable String targetId) {
+        Notification notification = buildNotification(
+                recipientId, recipientRole, category, icon, title, description, targetType, targetId, LocalDateTime.now());
+        return repository.save(notification);
+    }
+
+    public List<Notification> createNotificationsBatch(
+            @Nullable Collection<String> recipientIds,
+            @Nullable String recipientRole,
+            @Nullable String category,
+            String icon,
+            String title,
+            @Nullable String description,
+            @Nullable String targetType,
+            @Nullable String targetId) {
+        if (recipientIds == null || recipientIds.isEmpty()) {
+            return List.of();
+        }
+        LocalDateTime now = LocalDateTime.now();
+        List<Notification> batch = new ArrayList<>(recipientIds.size());
+        for (String recipientId : recipientIds) {
+            if (recipientId != null && !recipientId.isBlank()) {
+                batch.add(buildNotification(
+                        recipientId, recipientRole, category, icon, title, description, targetType, targetId, now));
+            }
+        }
+        if (batch.isEmpty()) {
+            return List.of();
+        }
+        return repository.saveAll(batch);
+    }
+
+    @NonNull
+    private static Notification buildNotification(
+            String recipientId,
+            @Nullable String recipientRole,
+            @Nullable String category,
+            String icon,
+            String title,
+            @Nullable String description,
+            @Nullable String targetType,
+            @Nullable String targetId,
+            LocalDateTime createdAt) {
+        String normalizedRole = recipientRole != null ? recipientRole.trim().toLowerCase(Locale.ROOT) : "student";
+        String normalizedCategory = category != null ? category.trim().toLowerCase(Locale.ROOT) : "system";
+        return Objects.requireNonNull(Notification.builder()
                 .id("n_" + UUID.randomUUID().toString().replace("-", ""))
                 .recipientId(recipientId)
-                .recipientRole(recipientRole.toLowerCase())
-                .category(category.toLowerCase())
+                .recipientRole(normalizedRole)
+                .category(normalizedCategory)
                 .icon(icon)
                 .title(title)
                 .description(description)
                 .isRead(false)
-                .createdAt(LocalDateTime.now())
+                .createdAt(createdAt)
                 .targetType(targetType)
                 .targetId(targetId)
-                .build();
-        return repository.save(notification);
+                .build());
     }
 
     @Transactional(readOnly = true)
-    public Page<Notification> getNotifications(String role, String userId, String category, Pageable pageable) {
+    public Page<Notification> getNotifications(
+            @Nullable String role,
+            @Nullable String userId,
+            @Nullable String category,
+            @NonNull Pageable pageable) {
+        UserScope scope = resolveScope(role, userId);
         if (category != null && !category.trim().isEmpty() && !"all".equalsIgnoreCase(category)) {
-            return repository.findByRecipientRoleAndRecipientIdAndCategory(role.toLowerCase(), userId, category.toLowerCase(), pageable);
+            return repository.findByRecipientRoleAndRecipientIdAndCategory(
+                    scope.role(), scope.userId(), category.trim().toLowerCase(Locale.ROOT), pageable);
         }
-        return repository.findByRecipientRoleAndRecipientId(role.toLowerCase(), userId, pageable);
+        return repository.findByRecipientRoleAndRecipientId(scope.role(), scope.userId(), pageable);
     }
 
     @Transactional(readOnly = true)
-    public long getUnreadCount(String role, String userId) {
-        return repository.countByRecipientRoleAndRecipientIdAndIsRead(role.toLowerCase(), userId, false);
+    public long getUnreadCount(@Nullable String role, @Nullable String userId) {
+        UserScope scope = resolveScope(role, userId);
+        return repository.countByRecipientRoleAndRecipientIdAndIsRead(scope.role(), scope.userId(), false);
     }
 
-    public Optional<Notification> markAsRead(String id) {
-        return repository.findById(id).map(n -> {
-            n.setRead(true);
-            return repository.save(n);
-        });
+    public Optional<Notification> markAsRead(@NonNull String id) {
+        if (id == null || id.isBlank()) {
+            return Optional.empty();
+        }
+        Notification notification = repository.findById(id).orElse(null);
+        if (notification == null) {
+            return Optional.empty();
+        }
+        verifyOwnership(notification);
+        notification.setRead(true);
+        return Optional.of(repository.save(notification));
     }
 
-    public void markAllRead(String role, String userId) {
-        repository.markAllAsRead(role.toLowerCase(), userId);
+    public void markAllRead(@Nullable String role, @Nullable String userId) {
+        UserScope scope = resolveScope(role, userId);
+        repository.markAllAsRead(scope.role(), scope.userId());
     }
-    
-    public void deleteNotification(String id) {
-        repository.deleteById(id);
+
+    public void deleteNotification(@NonNull String id) {
+        if (id == null || id.isBlank()) {
+            throw new BadRequestException("Notification ID is required");
+        }
+        Notification notification = repository.findById(id).orElse(null);
+        if (notification == null) {
+            throw new ResourceNotFoundException("Notification not found with ID: " + id);
+        }
+        verifyOwnership(notification);
+        repository.delete(notification);
     }
+
+    private UserScope resolveScope(@Nullable String requestedRole, @Nullable String requestedUserId) {
+        Optional<LmsUserDetails> currentUser = AuthContextUtils.getCurrentUser();
+        if (currentUser.isPresent()) {
+            LmsUserDetails user = currentUser.get();
+            if ("ADMIN".equalsIgnoreCase(user.getRole())
+                    && requestedRole != null && !requestedRole.isBlank()
+                    && requestedUserId != null && !requestedUserId.isBlank()) {
+                return new UserScope(requestedRole.trim().toLowerCase(Locale.ROOT), requestedUserId.trim());
+            }
+            String userId = user.getId() != null ? user.getId() : "";
+            return new UserScope(user.getRole().toLowerCase(Locale.ROOT), userId);
+        }
+        if (requestedRole == null || requestedRole.isBlank() || requestedUserId == null || requestedUserId.isBlank()) {
+            throw new BadRequestException("role and userId are required when unauthenticated");
+        }
+        return new UserScope(requestedRole.trim().toLowerCase(Locale.ROOT), requestedUserId.trim());
+    }
+
+    private void verifyOwnership(@NonNull Notification notification) {
+        Optional<LmsUserDetails> currentUser = AuthContextUtils.getCurrentUser();
+        if (currentUser.isEmpty()) {
+            return;
+        }
+        LmsUserDetails user = currentUser.get();
+        if ("ADMIN".equalsIgnoreCase(user.getRole())) {
+            return;
+        }
+        String userId = user.getId();
+        boolean idMatches = userId != null && userId.equals(notification.getRecipientId());
+        boolean roleMatches = user.getRole().equalsIgnoreCase(notification.getRecipientRole());
+        if (!idMatches || !roleMatches) {
+            throw new AccessDeniedException("You do not have permission to modify this notification");
+        }
+    }
+
+    private record UserScope(String role, String userId) {}
 }

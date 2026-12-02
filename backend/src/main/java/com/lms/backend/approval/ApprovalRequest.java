@@ -23,6 +23,12 @@ public class ApprovalRequest {
     private String status;
     private String provider;
 
+    @Column(name = "requester_id")
+    private String requesterId;
+
+    @Column(name = "requester_role")
+    private String requesterRole;
+
     @Column(length = 1000)
     private String justification;
 
@@ -66,6 +72,12 @@ public class ApprovalRequest {
 
     public String getProvider() { return provider; }
     public void setProvider(String provider) { this.provider = provider; }
+
+    public String getRequesterId() { return requesterId; }
+    public void setRequesterId(String requesterId) { this.requesterId = requesterId; }
+
+    public String getRequesterRole() { return requesterRole; }
+    public void setRequesterRole(String requesterRole) { this.requesterRole = requesterRole; }
 
     public String getJustification() { return justification; }
     public void setJustification(String justification) { this.justification = justification; }

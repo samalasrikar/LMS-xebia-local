@@ -1,4 +1,4 @@
-import React, { createContext, useState, useContext, useEffect, useMemo } from "react";
+import React, { createContext, useState, useContext, useEffect, useMemo, useCallback } from "react";
 import { useLocation } from "react-router-dom";
 
 const AnalyticsFilterContext = createContext(null);
@@ -29,7 +29,7 @@ export function AnalyticsFilterProvider({ children }) {
     return pageFiltersRegistry[pageKey] || DEFAULT_FILTERS;
   }, [pageFiltersRegistry, pageKey]);
 
-  const setFilters = (newFiltersOrFn) => {
+  const setFilters = useCallback((newFiltersOrFn) => {
     setPageFiltersRegistry((prev) => {
       const currentVal = prev[pageKey] || DEFAULT_FILTERS;
       const nextVal = typeof newFiltersOrFn === "function" 
@@ -43,29 +43,31 @@ export function AnalyticsFilterProvider({ children }) {
         }
       };
     });
-  };
+  }, [pageKey]);
 
-  const resetFilters = () => {
+  const resetFilters = useCallback(() => {
     setPageFiltersRegistry((prev) => ({
       ...prev,
       [pageKey]: DEFAULT_FILTERS
     }));
     setSearch("");
-  };
+  }, [pageKey]);
 
   // Reset search on navigation
   useEffect(() => {
     setSearch("");
   }, [location.pathname]);
 
+  const contextValue = useMemo(() => ({
+    filters: activeFilters,
+    setFilters,
+    search,
+    setSearch,
+    resetFilters
+  }), [activeFilters, setFilters, search, resetFilters]);
+
   return (
-    <AnalyticsFilterContext.Provider value={{
-      filters: activeFilters,
-      setFilters,
-      search,
-      setSearch,
-      resetFilters
-    }}>
+    <AnalyticsFilterContext.Provider value={contextValue}>
       {children}
     </AnalyticsFilterContext.Provider>
   );

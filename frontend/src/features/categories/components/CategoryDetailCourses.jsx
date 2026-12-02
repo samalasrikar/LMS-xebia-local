@@ -9,6 +9,7 @@ import { Button } from "@/shared/components/ui/button";
 import { Input } from "@/shared/components/ui/input";
 import { Badge } from "@/shared/components/ui/badge";
 import EmptyState from "@/shared/components/EmptyState";
+import { formatModuleCount } from "@/shared/utils/courseFormatters";
 
 const LEVEL_CLS = {
   Beginner:     "bg-emerald-50 text-emerald-700 border-emerald-100",
@@ -161,7 +162,7 @@ export default function CategoryDetailCourses({
                         <div className="flex items-center gap-3 text-[11.5px] text-slate-400 font-medium">
                           <span className="flex items-center gap-1"><Clock size={12} className="opacity-70" /> {course.duration}</span>
                           <span className="w-1 h-1 rounded-full bg-slate-300" />
-                          <span className="flex items-center gap-1"><Layers size={12} className="opacity-70" /> {course.modules?.length || 0} Modules</span>
+                          <span className="flex items-center gap-1"><Layers size={12} className="opacity-70" /> {formatModuleCount(course.modules?.length || 0)}</span>
                           <span className="w-1 h-1 rounded-full bg-slate-300" />
                           <span className="flex items-center gap-1"><Award size={12} className="opacity-70" /> {subModulesCount} Sub-modules</span>
                           <span className="w-1 h-1 rounded-full bg-slate-300" />
@@ -215,7 +216,17 @@ export default function CategoryDetailCourses({
                                     <h5 className="text-[13px] font-bold text-slate-700">{module.title}</h5>
                                     <span className="text-[11px] text-slate-400 font-medium">({module.subModules?.length || 0} Sub-modules)</span>
                                   </div>
-                                  <button className="opacity-0 group-hover/module:opacity-100 p-1 rounded hover:bg-slate-100 text-slate-500 hover:text-[#6C1D5F] transition-all cursor-pointer" title="Add Submodule">
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      navigate(`/courses/${course.id}/curriculum`, {
+                                        state: { preselectedModuleId: module.id },
+                                      });
+                                    }}
+                                    className="opacity-0 group-hover/module:opacity-100 p-1 rounded hover:bg-slate-100 text-slate-500 hover:text-[#6C1D5F] transition-all cursor-pointer"
+                                    title="Open Module in Curriculum Builder"
+                                  >
                                     <Plus size={13} />
                                   </button>
                                 </div>

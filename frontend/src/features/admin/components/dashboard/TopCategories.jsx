@@ -1,7 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import categoryService from "@/features/categories/services/categoryService";
 import courseService from "@/features/courses/services/courseService";
+import { subscribeDataSync } from "@/shared/utils/dataSync";
 
 const COLORS = ["#6C1D5F", "#22c55e", "#7c3aed", "#f59e0b", "#2563eb"];
 const EMOJIS = {
@@ -28,46 +29,51 @@ export default function TopCategories() {
   const [categories, setCategories] = useState([]);
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    async function load() {
-      try {
-        const [cats, courses] = await Promise.all([
-          categoryService.getAllCategories(),
-          courseService.getAllCourses(),
-        ]);
+  const load = useCallback(async ({ silent = false } = {}) => {
+    try {
+      const [cats, courses] = await Promise.all([
+        categoryService.getAllCategories(),
+        courseService.getAllCourses(),
+      ]);
 
-        const totalCourses = courses?.length || 1;
-        const mapped = (cats || []).map((cat, idx) => {
-          const count = (courses || []).filter(
-            (c) => Number(c.categoryId) === Number(cat.id)
-          ).length;
+      const totalCourses = courses?.length || 0;
+      const mapped = (cats || []).map((cat, idx) => {
+        const catCourses = (courses || []).filter(
+          (c) => Number(c.categoryId) === Number(cat.id)
+        );
+        const learners = catCourses.reduce((sum, c) => sum + (c.learners || 0), 0);
 
-          return {
-            id: cat.id,
-            name: cat.name,
-            courses: count,
-            // Dynamic learners (since we don't have learners db table)
-            learners: 0,
-            pct: Math.round((count / totalCourses) * 100),
-            color: COLORS[idx % COLORS.length],
-            emoji: getEmojiForCategory(cat.name),
-          };
-        });
+        return {
+          id: cat.id,
+          name: cat.name,
+          courses: catCourses.length,
+          learners,
+          pct: totalCourses > 0 ? Math.round((catCourses.length / totalCourses) * 100) : 0,
+          color: COLORS[idx % COLORS.length],
+          emoji: getEmojiForCategory(cat.name),
+        };
+      });
 
-        // Sort by courses count descending, take top 5
-        const sorted = mapped
-          .sort((a, b) => b.courses - a.courses)
-          .slice(0, 5);
+      const sorted = mapped
+        .sort((a, b) => b.courses - a.courses)
+        .slice(0, 5);
 
-        setCategories(sorted);
-      } catch (err) {
-        console.error("Failed to load top categories:", err);
-      } finally {
+      setCategories(sorted);
+    } catch (err) {
+      console.error("Failed to load top categories:", err);
+    } finally {
+      if (!silent) {
         setLoading(false);
       }
     }
-    load();
   }, []);
+
+  useEffect(() => {
+    load();
+    return subscribeDataSync(["categories", "courses", "curriculum"], () => {
+      load({ silent: true });
+    });
+  }, [load]);
 
   return (
     <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">

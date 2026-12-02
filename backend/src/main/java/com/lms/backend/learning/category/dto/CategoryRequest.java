@@ -36,12 +36,6 @@ public class CategoryRequest {
 
     private Boolean showNav;
 
-    private String metaTitle;
-
-    private String metaDesc;
-
-    private String focusKeyword;
-
     private List<String> tags;
 
     public CategoryRequest() {
@@ -147,30 +141,6 @@ public class CategoryRequest {
 
     public void setShowNav(Boolean showNav) {
         this.showNav = showNav;
-    }
-
-    public String getMetaTitle() {
-        return metaTitle;
-    }
-
-    public void setMetaTitle(String metaTitle) {
-        this.metaTitle = metaTitle == null ? null : metaTitle.trim();
-    }
-
-    public String getMetaDesc() {
-        return metaDesc;
-    }
-
-    public void setMetaDesc(String metaDesc) {
-        this.metaDesc = metaDesc == null ? null : metaDesc.trim();
-    }
-
-    public String getFocusKeyword() {
-        return focusKeyword;
-    }
-
-    public void setFocusKeyword(String focusKeyword) {
-        this.focusKeyword = focusKeyword == null ? null : focusKeyword.trim();
     }
 
     public List<String> getTags() {

@@ -28,6 +28,10 @@ public class CourseRequest {
 
     private String status;
 
+    private Boolean active;
+
+    private Boolean featured;
+
     private String slug;
 
     private String language;
@@ -113,6 +117,22 @@ public class CourseRequest {
 
     public void setStatus(String status) {
         this.status = status;
+    }
+
+    public Boolean getActive() {
+        return active;
+    }
+
+    public void setActive(Boolean active) {
+        this.active = active;
+    }
+
+    public Boolean getFeatured() {
+        return featured;
+    }
+
+    public void setFeatured(Boolean featured) {
+        this.featured = featured;
     }
 
     public String getSlug() {

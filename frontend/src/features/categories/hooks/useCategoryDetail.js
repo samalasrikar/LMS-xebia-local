@@ -1,9 +1,11 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { useParams } from "react-router-dom";
 import categoryService from "@/features/categories/services/categoryService";
 import courseService from "@/features/courses/services/courseService";
 import moduleService from "@/features/courses/services/moduleService";
 import subModuleService from "@/features/courses/services/subModuleService";
+import { formatUpdatedLabel } from "@/shared/utils/courseFormatters";
+import { subscribeDataSync } from "@/shared/utils/dataSync";
 
 export default function useCategoryDetail() {
   const { id } = useParams();
@@ -18,13 +20,10 @@ export default function useCategoryDetail() {
   const [page, setPage]           = useState(1);
   const PER_PAGE = 6;
 
-  useEffect(() => {
-    load();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [id]);
-
-  async function load() {
-    setLoading(true);
+  const load = useCallback(async ({ silent = false } = {}) => {
+    if (!silent) {
+      setLoading(true);
+    }
     setError(null);
     try {
       const [cats, allCourses, allModules, allSubModules] = await Promise.all([
@@ -74,11 +73,11 @@ export default function useCategoryDetail() {
           title:      c.title || "Untitled Course",
           subtitle:   c.description?.slice(0, 80) || "—",
           description: c.description || "",
-          level:      c.difficulty || "Intermediate",
+          level:      c.difficulty || "Not set",
           duration:   c.duration || "—",
-          learners:   c.learners || Math.floor(Math.random() * 400) + 50,
+          learners:   c.learners ?? 0,
           status:     c.status || "Published",
-          updated:    "Recently",
+          updated:    formatUpdatedLabel(c.updatedAt || c.createdAt),
           thumbnail:  c.thumbnail || null,
           modules:    courseModules,
         };
@@ -89,9 +88,18 @@ export default function useCategoryDetail() {
       console.error("Error loading category detail hierarchy:", err);
       setError("Failed to load category details. Please verify your connection and try again.");
     } finally {
-      setLoading(false);
+      if (!silent) {
+        setLoading(false);
+      }
     }
-  }
+  }, [id]);
+
+  useEffect(() => {
+    load();
+    return subscribeDataSync(["categories", "courses", "curriculum"], () => {
+      load({ silent: true });
+    });
+  }, [load]);
 
   /* ── Derived values ──────────────────────────────────────────────── */
   const filtered = courses.filter((c) => {
@@ -107,7 +115,7 @@ export default function useCategoryDetail() {
   const paginated  = filtered.slice((page - 1) * PER_PAGE, page * PER_PAGE);
 
   const published = courses.filter((c) => c.status === "Published").length;
-  const drafts    = courses.filter((c) => c.status !== "Published").length;
+  const drafts    = courses.filter((c) => c.status === "Draft").length;
   const totalLearners = courses.reduce((s, c) => s + c.learners, 0);
 
   // Total hierarchy modules/submodules

@@ -8,6 +8,8 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.lang.NonNull;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.Map;
@@ -36,14 +38,28 @@ public class ApprovalRequestController {
         return new ApiResponse<>(service.getRequestsPaginated(q, pageable));
     }
 
+    @GetMapping("/{id}")
+    public ResponseEntity<ApiResponse<ApprovalRequest>> getRequestById(@PathVariable @NonNull Long id) {
+        return service.getRequestById(id)
+                .map(req -> ResponseEntity.ok(new ApiResponse<>(req)))
+                .orElse(ResponseEntity.status(HttpStatus.NOT_FOUND).build());
+    }
+
+    @PostMapping
+    public ResponseEntity<ApiResponse<ApprovalRequest>> createRequest(@RequestBody ApprovalRequest request) {
+        ApprovalRequest created = service.createRequest(request);
+        return ResponseEntity.status(HttpStatus.CREATED).body(new ApiResponse<>(created));
+    }
+
     @GetMapping("/stats")
     public ApiResponse<Map<String, Object>> getStats() {
         return new ApiResponse<>(service.getApprovalStats());
     }
 
     @PutMapping("/{id}/status")
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
     public ResponseEntity<ApiResponse<ApprovalRequest>> updateStatus(
-            @PathVariable Long id,
+            @PathVariable @NonNull Long id,
             @RequestParam String status) {
         return service.updateStatus(id, status)
                 .map(req -> ResponseEntity.ok(new ApiResponse<>(req)))

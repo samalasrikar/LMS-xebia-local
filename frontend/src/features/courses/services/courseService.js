@@ -21,6 +21,16 @@ const courseService = {
     return response.data.data;
   },
 
+  updateCourseFlags: async (id, flags, config) => {
+    const response = await api.patch(`/courses/${id}/flags`, flags, config);
+    return response.data.data;
+  },
+
+  duplicateCourse: async (id, config) => {
+    const response = await api.post(`/courses/${id}/duplicate`, null, config);
+    return response.data.data;
+  },
+
   deleteCourse: async (id, config) => {
     const response = await api.delete(`/courses/${id}`, config);
     return response.data;

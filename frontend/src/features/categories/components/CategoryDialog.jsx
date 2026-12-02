@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Upload, ImageOff, ChevronDown, FolderOpen, Trash2, Info, Palette, Search } from "lucide-react";
+import { Upload, ImageOff, ChevronDown, FolderOpen, Trash2, Info, Palette, Globe } from "lucide-react";
 import { Button } from "@/shared/components/ui/button";
 import IconPicker from "@/shared/components/IconPicker";
 import {
@@ -43,12 +43,6 @@ export default function CategoryDialog({
   onTagsChange,
   featured,
   onFeaturedChange,
-  metaTitle,
-  onMetaTitleChange,
-  metaDesc,
-  onMetaDescChange,
-  focusKeyword,
-  onFocusKeywordChange,
   longDesc,
   onLongDescChange,
   publishState,
@@ -80,7 +74,7 @@ export default function CategoryDialog({
   const tabs = [
     { id: "basic", label: "Basic Info", icon: Info },
     { id: "branding", label: "Branding", icon: Palette },
-    { id: "seo", label: "SEO & Publish", icon: Search },
+    { id: "publish", label: "Publishing & Tags", icon: Globe },
   ];
 
   return (
@@ -365,7 +359,7 @@ export default function CategoryDialog({
             </div>
           )}
 
-          {activeTab === "seo" && (
+          {activeTab === "publish" && (
             <div className="space-y-4 animate-[fadeIn_0.2s_ease-out]">
               <div className="grid grid-cols-2 gap-4 text-left">
                 {/* Visibility Status */}
@@ -437,54 +431,6 @@ export default function CategoryDialog({
                     </DropdownMenuContent>
                   </DropdownMenu>
                 </div>
-              </div>
-
-              {/* Meta Title */}
-              <div className="space-y-1.5 text-left">
-                <Label htmlFor="catMetaTitle" className="text-[12px] font-semibold text-slate-500">
-                  Meta Title
-                </Label>
-                <Input
-                  id="catMetaTitle"
-                  type="text"
-                  value={metaTitle}
-                  onChange={(e) => onMetaTitleChange(e.target.value)}
-                  placeholder="SEO Page Title"
-                  disabled={isView}
-                  className="text-[13px] px-3.5 py-2.5 h-10 outline-none focus:ring-1 focus:ring-[#6C1D5F]/40 focus:border-[#6C1D5F] disabled:bg-slate-50 disabled:text-slate-500"
-                />
-              </div>
-
-              {/* Meta Description */}
-              <div className="space-y-1.5 text-left">
-                <Label htmlFor="catMetaDesc" className="text-[12px] font-semibold text-slate-500">
-                  Meta Description
-                </Label>
-                <Textarea
-                  id="catMetaDesc"
-                  value={metaDesc}
-                  onChange={(e) => onMetaDescChange(e.target.value)}
-                  placeholder="SEO Search result snippet..."
-                  rows={2}
-                  disabled={isView}
-                  className="text-[13px] px-3.5 py-2.5 min-h-[50px] outline-none focus:ring-1 focus:ring-[#6C1D5F]/40 focus:border-[#6C1D5F] disabled:bg-slate-50 disabled:text-slate-500"
-                />
-              </div>
-
-              {/* Focus Keyword */}
-              <div className="space-y-1.5 text-left">
-                <Label htmlFor="catFocusKeyword" className="text-[12px] font-semibold text-slate-500">
-                  Focus Keyword
-                </Label>
-                <Input
-                  id="catFocusKeyword"
-                  type="text"
-                  value={focusKeyword}
-                  onChange={(e) => onFocusKeywordChange(e.target.value)}
-                  placeholder="e.g. react, engineering"
-                  disabled={isView}
-                  className="text-[13px] px-3.5 py-2.5 h-10 outline-none focus:ring-1 focus:ring-[#6C1D5F]/40 focus:border-[#6C1D5F] disabled:bg-slate-50 disabled:text-slate-500"
-                />
               </div>
 
               {/* Tags */}

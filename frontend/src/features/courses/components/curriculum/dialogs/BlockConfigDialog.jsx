@@ -436,7 +436,7 @@ export default function BlockConfigDialog({
                         <div className="space-y-4 text-left">
                             <div className="space-y-1.5">
                                 <Label className="text-[12px] font-bold text-slate-500">AUDIO TITLE</Label>
-                                <Input value={downloadDisplayName} onChange={e => setDownloadDisplayName(e.target.value)} placeholder="e.g., Introduction to SEO Principles" className="text-[13px] h-10 focus:ring-1 focus:ring-[#6C1D5F]/40 focus:border-[#6C1D5F]" />
+                                <Input value={downloadDisplayName} onChange={e => setDownloadDisplayName(e.target.value)} placeholder="e.g., Course Reference Guide" className="text-[13px] h-10 focus:ring-1 focus:ring-[#6C1D5F]/40 focus:border-[#6C1D5F]" />
                             </div>
                             <div className="space-y-1.5">
                                 <Label className="text-[12px] font-bold text-slate-500">AUDIO SOURCE URL</Label>

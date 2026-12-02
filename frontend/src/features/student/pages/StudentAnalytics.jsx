@@ -190,7 +190,7 @@ export default function StudentAnalytics() {
               </PieChart>
             </ResponsiveContainer>
             <div className="absolute flex flex-col items-center justify-center pointer-events-none">
-              <span className="text-3xl font-extrabold text-slate-800 tracking-tight">92%</span>
+              <span className="text-3xl font-extrabold text-slate-800 tracking-tight">{attendanceData?.[0]?.value ?? 0}%</span>
               <span className="text-[10px] text-slate-400 font-bold uppercase tracking-widest mt-0.5">Present</span>
             </div>
           </div>

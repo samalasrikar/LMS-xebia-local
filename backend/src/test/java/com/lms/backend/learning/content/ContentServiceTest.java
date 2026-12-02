@@ -4,18 +4,19 @@ import com.lms.backend.learning.content.dto.ContentRequest;
 import com.lms.backend.learning.content.dto.ContentResponse;
 import com.lms.backend.learning.submodule.SubModule;
 import com.lms.backend.learning.submodule.SubModuleRepository;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
-import org.mockito.MockitoAnnotations;
 import org.mockito.Spy;
+import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+@ExtendWith(MockitoExtension.class)
 @SuppressWarnings("null")
 public class ContentServiceTest {
 
@@ -30,11 +31,6 @@ public class ContentServiceTest {
 
     @InjectMocks
     private ContentService contentService;
-
-    @BeforeEach
-    public void setup() {
-        MockitoAnnotations.openMocks(this);
-    }
 
     @Test
     public void testCreateContent_Success() {

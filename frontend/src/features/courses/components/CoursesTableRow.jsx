@@ -4,6 +4,7 @@ import {
   Pencil, Eye, Trash2, MoreHorizontal,
 } from "lucide-react";
 import { DIFF_BADGE, STATUS_BADGE, getCatBadge } from "./courseConstants";
+import { formatModuleCount, formatRating } from "@/shared/utils/courseFormatters";
 
 import {
   DropdownMenu,
@@ -33,7 +34,7 @@ export default function CoursesTableRow({
 
   const menuItems = [
     { icon: Pencil,   label: "Edit Course",  action: () => { navigate(`/courses/${course.id}/edit`); onCloseDropdown(); } },
-    { icon: Eye,      label: "Preview",      action: () => { window.open(`/student/courses/${course.id}`, "_blank"); onCloseDropdown(); } },
+    { icon: Eye,      label: "Preview",      action: () => { navigate(`/courses/${course.id}`); onCloseDropdown(); } },
     { icon: Layers,   label: "Curriculum",   action: () => { navigate(`/courses/${course.id}/curriculum`); onCloseDropdown(); } },
     { icon: BarChart, label: "Analytics",    action: () => { onOpenAnalytics(course); onCloseDropdown(); } },
     { icon: Copy,     label: "Duplicate",    action: () => { onDuplicate(course.id); onCloseDropdown(); } },
@@ -71,9 +72,12 @@ export default function CoursesTableRow({
           <div className="min-w-0">
             <div className="text-[13px] font-semibold text-slate-900 truncate max-w-[200px]">{course.title}</div>
             <div className="flex items-center gap-1 text-[11px] text-slate-400 mt-0.5">
-              <Layers size={10} /> {course.modules || "—"} modules
-              {course.rating && (
-                <><span className="text-slate-200">·</span> <Star size={10} className="text-amber-400 fill-amber-400" /> {course.rating}</>
+              <Layers size={10} /> {formatModuleCount(course.modules)}
+              <span className="text-slate-200">·</span>
+              {course.rating != null ? (
+                <><Star size={10} className="text-amber-400 fill-amber-400" /> {formatRating(course.rating)}</>
+              ) : (
+                <span>Not rated</span>
               )}
             </div>
           </div>
@@ -127,7 +131,7 @@ export default function CoursesTableRow({
 
       {/* Learners */}
       <td className="px-3.5 py-3 text-[13px] font-bold text-slate-900">
-        {course.learners || "—"}
+        {course.learners ?? 0}
       </td>
 
       {/* Updated */}

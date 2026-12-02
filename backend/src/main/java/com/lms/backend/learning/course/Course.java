@@ -13,6 +13,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.PrePersist;
+import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
 
 import jakarta.persistence.ElementCollection;
@@ -92,12 +93,37 @@ public class Course {
 
     @Column(length = 20, nullable = false)
     private String status = "Published";
+
+    @Column(name = "is_active")
+    private Boolean active = true;
+
+    @Column(name = "is_featured")
+    private Boolean featured = false;
+
     @Column(updatable = false)
     private LocalDateTime createdAt;
 
+    @Column(name = "updated_at")
+    private LocalDateTime updatedAt;
+
     @PrePersist
     protected void onCreate() {
-        createdAt = LocalDateTime.now();
+        LocalDateTime now = LocalDateTime.now();
+        if (createdAt == null) {
+            createdAt = now;
+        }
+        updatedAt = now;
+        if (active == null) {
+            active = true;
+        }
+        if (featured == null) {
+            featured = false;
+        }
+    }
+
+    @PreUpdate
+    protected void onUpdate() {
+        updatedAt = LocalDateTime.now();
     }
     public Course() {
     }
@@ -260,5 +286,37 @@ public class Course {
 
     public void setModules(List<Module> modules) {
         this.modules = modules;
+    }
+
+    public boolean isActive() {
+        return !Boolean.FALSE.equals(active);
+    }
+
+    public void setActive(Boolean active) {
+        this.active = active != null ? active : Boolean.TRUE;
+    }
+
+    public boolean isFeatured() {
+        return Boolean.TRUE.equals(featured);
+    }
+
+    public void setFeatured(Boolean featured) {
+        this.featured = Boolean.TRUE.equals(featured);
+    }
+
+    public LocalDateTime getCreatedAt() {
+        return createdAt;
+    }
+
+    public void setCreatedAt(LocalDateTime createdAt) {
+        this.createdAt = createdAt;
+    }
+
+    public LocalDateTime getUpdatedAt() {
+        return updatedAt;
+    }
+
+    public void setUpdatedAt(LocalDateTime updatedAt) {
+        this.updatedAt = updatedAt;
     }
 }

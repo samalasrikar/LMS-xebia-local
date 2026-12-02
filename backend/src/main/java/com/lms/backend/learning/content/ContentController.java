@@ -5,6 +5,7 @@ import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.lang.NonNull;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.CrossOrigin;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -52,6 +53,7 @@ public class ContentController {
 
     @Operation(summary = "Create content")
     @PostMapping
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'TRAINER')")
     public ResponseEntity<ApiResponse<ContentResponse>> createContent(
             @Valid @RequestBody ContentRequest request) {
 
@@ -64,6 +66,7 @@ public class ContentController {
 
     @Operation(summary = "Update content")
     @PutMapping("/{id}")
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'TRAINER')")
     public ResponseEntity<ApiResponse<ContentResponse>> updateContent(
             @PathVariable @NonNull Long id,
             @Valid @RequestBody ContentRequest request) {
@@ -77,6 +80,7 @@ public class ContentController {
 
     @Operation(summary = "Delete content")
     @DeleteMapping("/{id}")
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'TRAINER')")
     public ResponseEntity<ApiResponse<Void>> deleteContent(
             @PathVariable @NonNull Long id) {
 

@@ -5,6 +5,7 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
 
 @Entity
@@ -23,6 +24,9 @@ public class Resource {
     private String uploadDate;
     private String lastUpdated;
     private Integer downloads;
+
+    @Column(length = 30)
+    private String status = "Published";
 
     @Column(length = 1000)
     private String description;
@@ -43,6 +47,17 @@ public class Resource {
         this.downloads = downloads;
         this.description = description;
         this.previewSupported = previewSupported;
+        this.status = "Published";
+    }
+
+    @PrePersist
+    protected void onCreate() {
+        if (this.status == null || this.status.isBlank()) {
+            this.status = "Published";
+        }
+        if (this.downloads == null) {
+            this.downloads = 0;
+        }
     }
 
     public Long getId() { return id; }
@@ -74,6 +89,9 @@ public class Resource {
 
     public Integer getDownloads() { return downloads; }
     public void setDownloads(Integer downloads) { this.downloads = downloads; }
+
+    public String getStatus() { return status; }
+    public void setStatus(String status) { this.status = status; }
 
     public String getDescription() { return description; }
     public void setDescription(String description) { this.description = description; }

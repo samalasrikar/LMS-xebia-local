@@ -91,7 +91,22 @@ export default function ContentLibraryGrid({
                     <span className="text-[13px] font-semibold text-slate-800 leading-snug">{c.title}</span>
                   </td>
                   <td className="px-5 py-4 max-w-[200px]">
-                    <span className="text-[12px] text-slate-400 font-medium line-clamp-1">{c.body || "No additional body details."}</span>
+                    <span className="text-[12px] text-slate-400 font-medium line-clamp-1">
+                      {(() => {
+                        const raw = c.content || c.videoUrl || c.pdfUrl || "";
+                        if (!raw) return "No description provided.";
+                        if (raw.startsWith("{") || raw.startsWith("[")) {
+                          try {
+                            const parsed = JSON.parse(raw);
+                            if (Array.isArray(parsed)) return `${parsed.length} quiz question${parsed.length === 1 ? "" : "s"}`;
+                            return parsed.instructions || parsed.caption || parsed.alt || parsed.language || c.blockType || "Structured content";
+                          } catch {
+                            return raw;
+                          }
+                        }
+                        return raw;
+                      })()}
+                    </span>
                   </td>
                   <td className="px-5 py-4">
                     <span className={`px-2 py-0.5 rounded text-[11px] font-semibold border ${subModuleName === "Unassigned" ? "bg-slate-50 text-slate-400 border-slate-200" : "bg-purple-50 text-[#6C1D5F] border-purple-100"}`}>

@@ -2,12 +2,15 @@ package com.lms.backend.learning.dashboard;
 
 import java.util.List;
 
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 
 import com.lms.backend.learning.category.CategoryRepository;
 import com.lms.backend.learning.content.ContentRepository;
+import com.lms.backend.learning.course.Course;
 import com.lms.backend.learning.course.CourseMapper;
 import com.lms.backend.learning.course.CourseRepository;
+import com.lms.backend.learning.course.CourseService;
 import com.lms.backend.learning.course.dto.CourseResponse;
 import com.lms.backend.learning.dashboard.dto.DashboardStatsResponse;
 import com.lms.backend.learning.dashboard.dto.EnrollmentAnalyticsResponse;
@@ -28,6 +31,7 @@ public class DashboardService {
     private final SubModuleRepository submoduleRepository;
     private final ContentRepository contentRepository;
     private final CourseMapper courseMapper;
+    private final ObjectProvider<CourseService> courseServiceProvider;
 
     public DashboardStatsResponse getDashboardStats() {
 
@@ -46,8 +50,12 @@ public class DashboardService {
     }
     public List<CourseResponse> getRecentCourses() {
 
-    return courseRepository
-            .findTop5ByOrderByIdDesc()
+    List<Course> recentCourses = courseRepository.findTop5ByOrderByIdDesc();
+    CourseService courseService = courseServiceProvider.getIfAvailable();
+    if (courseService != null) {
+        return courseService.toEnrichedResponses(recentCourses);
+    }
+    return recentCourses
             .stream()
             .map(courseMapper::toResponse)
             .toList();

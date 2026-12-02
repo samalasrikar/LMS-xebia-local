@@ -1,5 +1,6 @@
 package com.lms.backend.learning.course.dto;
 
+import java.time.LocalDateTime;
 import java.util.List;
 
 public class CourseResponse {
@@ -25,6 +26,13 @@ public class CourseResponse {
     private String teaserVideoUrl;
     private String prerequisites;
     private List<String> takeaways;
+    private int learners;
+    private int modulesCount;
+    private boolean active = true;
+    private boolean featured = false;
+    private Double rating;
+    private LocalDateTime createdAt;
+    private LocalDateTime updatedAt;
 
     public CourseResponse() {
     }
@@ -71,6 +79,78 @@ public class CourseResponse {
         this.teaserVideoUrl = teaserVideoUrl;
         this.prerequisites = prerequisites;
         this.takeaways = takeaways;
+    }
+
+    public CourseResponse(
+            Long id,
+            String title,
+            String description,
+            String thumbnail,
+            String curriculum,
+            String difficulty,
+            String duration,
+            Long categoryId,
+            String categoryName,
+            String status,
+            String slug,
+            String language,
+            String targetAudience,
+            boolean hasCertificate,
+            String currency,
+            String price,
+            String courseCode,
+            String teaserVideoUrl,
+            String prerequisites,
+            List<String> takeaways,
+            int learners,
+            int modulesCount) {
+
+        this(id, title, description, thumbnail, curriculum, difficulty, duration,
+                categoryId, categoryName, status, slug, language, targetAudience,
+                hasCertificate, currency, price, courseCode, teaserVideoUrl,
+                prerequisites, takeaways);
+        this.learners = learners;
+        this.modulesCount = modulesCount;
+    }
+
+    public CourseResponse(
+            Long id,
+            String title,
+            String description,
+            String thumbnail,
+            String curriculum,
+            String difficulty,
+            String duration,
+            Long categoryId,
+            String categoryName,
+            String status,
+            String slug,
+            String language,
+            String targetAudience,
+            boolean hasCertificate,
+            String currency,
+            String price,
+            String courseCode,
+            String teaserVideoUrl,
+            String prerequisites,
+            List<String> takeaways,
+            int learners,
+            int modulesCount,
+            boolean active,
+            boolean featured,
+            Double rating,
+            LocalDateTime createdAt,
+            LocalDateTime updatedAt) {
+
+        this(id, title, description, thumbnail, curriculum, difficulty, duration,
+                categoryId, categoryName, status, slug, language, targetAudience,
+                hasCertificate, currency, price, courseCode, teaserVideoUrl,
+                prerequisites, takeaways, learners, modulesCount);
+        this.active = active;
+        this.featured = featured;
+        this.rating = rating;
+        this.createdAt = createdAt;
+        this.updatedAt = updatedAt;
     }
 
     public Long getId() {
@@ -231,5 +311,61 @@ public class CourseResponse {
 
     public void setTakeaways(List<String> takeaways) {
         this.takeaways = takeaways;
+    }
+
+    public int getLearners() {
+        return learners;
+    }
+
+    public void setLearners(int learners) {
+        this.learners = learners;
+    }
+
+    public int getModulesCount() {
+        return modulesCount;
+    }
+
+    public void setModulesCount(int modulesCount) {
+        this.modulesCount = modulesCount;
+    }
+
+    public boolean isActive() {
+        return active;
+    }
+
+    public void setActive(boolean active) {
+        this.active = active;
+    }
+
+    public boolean isFeatured() {
+        return featured;
+    }
+
+    public void setFeatured(boolean featured) {
+        this.featured = featured;
+    }
+
+    public Double getRating() {
+        return rating;
+    }
+
+    public void setRating(Double rating) {
+        this.rating = rating;
+    }
+
+    public LocalDateTime getCreatedAt() {
+        return createdAt;
+    }
+
+    public void setCreatedAt(LocalDateTime createdAt) {
+        this.createdAt = createdAt;
+    }
+
+    public LocalDateTime getUpdatedAt() {
+        return updatedAt;
+    }
+
+    public void setUpdatedAt(LocalDateTime updatedAt) {
+        this.updatedAt = updatedAt;
     }
 }

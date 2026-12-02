@@ -19,9 +19,12 @@ import { Card, CardContent } from "@/shared/components/ui/card";
 import { Progress } from "@/shared/components/ui/progress";
 import { Button } from "@/shared/components/ui/button";
 import api from "@/shared/services/api";
+import { useAuth } from "@/features/auth/context/AuthContext";
 
 export default function StudentDashboard() {
   const navigate = useNavigate();
+  const { user } = useAuth();
+  const activeStudentId = user?.userId || user?.id || "s4";
   const [courses, setCourses] = useState([]);
   const [activities, setActivities] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -41,7 +44,7 @@ export default function StudentDashboard() {
     const fetchActivities = async () => {
       try {
         const res = await api.get("/notifications", {
-          params: { role: "student", userId: "s4", page: 0, size: 4 }
+          params: { role: user?.role || "student", userId: activeStudentId, page: 0, size: 4 }
         });
         if (res.data && res.data.data) {
           const content = Array.isArray(res.data.data)
@@ -56,7 +59,7 @@ export default function StudentDashboard() {
 
     fetchCourses();
     fetchActivities();
-  }, []);
+  }, [activeStudentId, user?.role]);
 
   const formatRelativeTime = (dateString) => {
     if (!dateString) return "";

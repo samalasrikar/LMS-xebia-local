@@ -73,7 +73,8 @@ const PATH_METADATA = {
 export default function TrainerTopbar({ onOpenMobileMenu }) {
   const location = useLocation();
   const navigate = useNavigate();
-  const { logout } = useAuth();
+  const { user, logout } = useAuth();
+  const activeTrainerId = user?.userId || user?.id || "t1";
   const [scrolled, setScrolled] = useState(false);
 
   const [searchFocused, setSearchFocused] = useState(false);
@@ -97,8 +98,8 @@ export default function TrainerTopbar({ onOpenMobileMenu }) {
   const fetchNotificationsData = useCallback(async () => {
     try {
       const [countRes, listRes] = await Promise.all([
-        api.get("/notifications/unread-count", { params: { role: "trainer", userId: "t1" } }),
-        api.get("/notifications", { params: { role: "trainer", userId: "t1", page: 0, size: 5 } }),
+        api.get("/notifications/unread-count", { params: { role: user?.role || "trainer", userId: activeTrainerId } }),
+        api.get("/notifications", { params: { role: user?.role || "trainer", userId: activeTrainerId, page: 0, size: 5 } }),
       ]);
       setUnreadCount(countRes.data?.data || 0);
       if (listRes.data && listRes.data.data) {
@@ -110,7 +111,7 @@ export default function TrainerTopbar({ onOpenMobileMenu }) {
     } catch {
       /* backend offline */
     }
-  }, []);
+  }, [activeTrainerId, user?.role]);
 
   useEffect(() => {
     fetchNotificationsData();
@@ -126,7 +127,7 @@ export default function TrainerTopbar({ onOpenMobileMenu }) {
       setShowSearchDropdown(false);
       setMobileSearchOpen(false);
     }
-  }, []);
+  }, [activeTrainerId, user?.role]);
 
   useEffect(() => {
     document.addEventListener("keydown", handleKeyDown);
@@ -141,7 +142,7 @@ export default function TrainerTopbar({ onOpenMobileMenu }) {
     }
     document.addEventListener("mousedown", handleClickOutside);
     return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, []);
+  }, [activeTrainerId, user?.role]);
 
   useEffect(() => {
     if (searchQuery.trim().length < 2) {
@@ -248,7 +249,7 @@ export default function TrainerTopbar({ onOpenMobileMenu }) {
     const handler = () => setScrolled(main.scrollTop > 2);
     main.addEventListener("scroll", handler, { passive: true });
     return () => main.removeEventListener("scroll", handler);
-  }, []);
+  }, [activeTrainerId, user?.role]);
 
   const handleLogout = () => {
     logout();

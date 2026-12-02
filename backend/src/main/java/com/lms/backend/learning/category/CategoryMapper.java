@@ -30,9 +30,6 @@ public class CategoryMapper {
         category.setFeatured(request.getFeatured() != null ? request.getFeatured() : false);
         category.setAllowEnroll(request.getAllowEnroll() != null ? request.getAllowEnroll() : true);
         category.setShowNav(request.getShowNav() != null ? request.getShowNav() : false);
-        category.setMetaTitle(request.getMetaTitle());
-        category.setMetaDesc(request.getMetaDesc());
-        category.setFocusKeyword(request.getFocusKeyword());
         category.setTags(request.getTags());
 
         return category;
@@ -60,9 +57,6 @@ public class CategoryMapper {
             category.isFeatured(),
             category.isAllowEnroll(),
             category.isShowNav(),
-            category.getMetaTitle(),
-            category.getMetaDesc(),
-            category.getFocusKeyword(),
             category.getTags() != null ? new java.util.ArrayList<>(category.getTags()) : null,
             category.getCreatedAt(),
             category.getUpdatedAt()
@@ -83,9 +77,6 @@ public class CategoryMapper {
         if (request.getFeatured() != null) category.setFeatured(request.getFeatured());
         if (request.getAllowEnroll() != null) category.setAllowEnroll(request.getAllowEnroll());
         if (request.getShowNav() != null) category.setShowNav(request.getShowNav());
-        category.setMetaTitle(request.getMetaTitle());
-        category.setMetaDesc(request.getMetaDesc());
-        category.setFocusKeyword(request.getFocusKeyword());
         category.setTags(request.getTags());
 
         // Only overwrite image if a new file was uploaded

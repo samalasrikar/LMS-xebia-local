@@ -1,25 +1,38 @@
 package com.lms.backend.assignment;
 
+import com.lms.backend.exception.BadRequestException;
 import com.lms.backend.student.Student;
 import com.lms.backend.student.StudentRepository;
 import com.lms.backend.submission.Submission;
 import com.lms.backend.submission.SubmissionRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.Pageable;
+import org.springframework.lang.NonNull;
+import org.springframework.lang.Nullable;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
-import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
-import java.util.stream.Collectors;
 
 @Service
-@SuppressWarnings("null")
+@Transactional(readOnly = true)
 public class AssignmentService {
+
+    private static final Logger log = LoggerFactory.getLogger(AssignmentService.class);
 
     @Autowired
     private AssignmentRepository assignmentRepository;
@@ -34,90 +47,54 @@ public class AssignmentService {
     private com.lms.backend.notification.NotificationService notificationService;
 
     public List<Assignment> getAllAssignments() {
-
-        List<Assignment> assignments =
-                assignmentRepository.findAll();
-
-        // Auto-update assignment statuses
+        List<Assignment> assignments = assignmentRepository.findAll();
         assignments.forEach(this::updateAssignmentStatusBasedOnDueDate);
-
         return assignments;
     }
 
-    public List<Assignment> getAssignmentsForStudent(String studentId) {
-        Optional<Student> studentOpt = studentRepository.findById(studentId);
-        if (!studentOpt.isPresent()) {
+    public List<Assignment> getAssignmentsForStudent(@NonNull String studentId) {
+        if (studentId == null || studentId.isBlank()) {
             return Collections.emptyList();
         }
-        
-        Student student = studentOpt.get();
-        List<Assignment> allAssignments = assignmentRepository.findAll();
-        
-        List<Assignment> assigned = allAssignments.stream()
-                .filter(assignment -> {
-                    String scope = assignment.getScope();
-                    if (scope == null || scope.trim().isEmpty() || scope.equalsIgnoreCase("Entire Course")) {
-                        return true;
-                    }
-                    
-                    String batchField = assignment.getBatch();
-                    if (batchField == null || batchField.trim().isEmpty()) {
-                        return false;
-                    }
-                    
-                    List<String> items = Arrays.stream(batchField.split(","))
-                            .map(String::trim)
-                            .collect(Collectors.toList());
-                    
-                    if (scope.equalsIgnoreCase("Specific Batches")) {
-                        return items.stream().anyMatch(b -> b.equalsIgnoreCase(student.getBatch()));
-                    } else if (scope.equalsIgnoreCase("Individual Students")) {
-                        return items.stream().anyMatch(name -> name.equalsIgnoreCase(student.getName()));
-                    }
-                    
-                    return false;
-                })
-                .collect(Collectors.toList());
+        Optional<Student> studentOpt = studentRepository.findById(studentId);
+        if (studentOpt.isEmpty()) {
+            return Collections.emptyList();
+        }
 
+        Student student = studentOpt.get();
+        List<Assignment> assigned = assignmentRepository.findAll().stream()
+                .filter(assignment -> !"Draft".equalsIgnoreCase(assignment.getStatus()))
+                .filter(assignment -> isAssignmentVisibleToStudent(assignment, student))
+                .toList();
+
+        if (assigned.isEmpty()) {
+            return List.of();
+        }
+
+        Map<String, Submission> submissionsByAssignmentId = new HashMap<>();
+        for (Submission sub : submissionRepository.findByStudentId(studentId)) {
+            if (sub.getAssignmentId() != null) {
+                submissionsByAssignmentId.putIfAbsent(sub.getAssignmentId(), sub);
+            }
+        }
+
+        LocalDateTime now = LocalDateTime.now();
         for (Assignment a : assigned) {
-            Optional<Submission> subOpt = submissionRepository.findByStudentIdAndAssignmentId(studentId, a.getId());
-            if (subOpt.isPresent()) {
-                Submission sub = subOpt.get();
+            Submission sub = submissionsByAssignmentId.get(a.getId());
+            if (sub != null) {
                 a.setSubmissionId(sub.getId());
                 if ("Graded".equalsIgnoreCase(sub.getStatus())) {
                     a.setDisplayStatus("Reviewed");
                     a.setScore(sub.getScore());
                 } else if ("Late Submitted".equalsIgnoreCase(sub.getStatus())) {
                     a.setDisplayStatus("Late Submitted");
-                } else if ("Submitted".equalsIgnoreCase(sub.getStatus())) {
-                    a.setDisplayStatus("Submitted");
                 } else if ("Revision Needed".equalsIgnoreCase(sub.getStatus())) {
                     a.setDisplayStatus("Needs Revision");
                 } else {
                     a.setDisplayStatus("Submitted");
                 }
             } else {
-                boolean isOverdue = false;
-                if (a.getDueDate() != null && !a.getDueDate().isEmpty()) {
-                    try {
-                        String dueDateString = a.getDueDate();
-                        LocalDateTime dueDateTime;
-                        if (dueDateString.contains("T")) {
-                            dueDateTime = Instant.parse(dueDateString)
-                                    .atZone(ZoneId.systemDefault())
-                                    .toLocalDateTime();
-                        } else {
-                            LocalDate dueDate = LocalDate.parse(dueDateString);
-                            dueDateTime = dueDate.atTime(23, 59, 59, 999);
-                        }
-                        if (LocalDateTime.now().isAfter(dueDateTime)) {
-                            isOverdue = true;
-                        }
-                    } catch (Exception e) {
-                        e.printStackTrace();
-                    }
-                }
-
+                boolean isOverdue = isPastDue(a.getDueDate(), now);
                 if (isOverdue || "a5".equalsIgnoreCase(a.getId())) {
                     a.setDisplayStatus("Overdue");
                 } else if ("Active".equalsIgnoreCase(a.getStatus()) || "Pending".equalsIgnoreCase(a.getStatus())) {
@@ -128,242 +105,170 @@ public class AssignmentService {
             }
         }
 
-        return assigned.stream()
-                .filter(a -> !"Draft".equalsIgnoreCase(a.getStatus()))
-                .collect(Collectors.toList());
+        return assigned;
     }
 
-    public Optional<Assignment> getAssignmentById(String id) {
+    private static boolean isAssignmentVisibleToStudent(Assignment assignment, Student student) {
+        String scope = assignment.getScope();
+        if (scope == null || scope.trim().isEmpty() || scope.equalsIgnoreCase("Entire Course")) {
+            return true;
+        }
+        String batchField = assignment.getBatch();
+        if (batchField == null || batchField.trim().isEmpty()) {
+            return false;
+        }
+        String[] items = batchField.split(",");
+        if (scope.equalsIgnoreCase("Specific Batches")) {
+            for (String item : items) {
+                if (item.trim().equalsIgnoreCase(student.getBatch())) {
+                    return true;
+                }
+            }
+            return false;
+        }
+        if (scope.equalsIgnoreCase("Individual Students")) {
+            for (String item : items) {
+                if (item.trim().equalsIgnoreCase(student.getName())) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
 
-        Optional<Assignment> assignmentOptional =
-                assignmentRepository.findById(id);
+    private static boolean isPastDue(@Nullable String dueDateString, LocalDateTime now) {
+        if (dueDateString == null || dueDateString.isEmpty()) {
+            return false;
+        }
+        try {
+            LocalDateTime dueDateTime = parseDueDateTime(dueDateString, true);
+            return now.isAfter(dueDateTime);
+        } catch (Exception e) {
+            log.warn("Unable to parse assignment due date '{}': {}", dueDateString, e.getMessage());
+            return false;
+        }
+    }
 
-        assignmentOptional.ifPresent(
-                this::updateAssignmentStatusBasedOnDueDate
-        );
+    private static LocalDateTime parseDueDateTime(String dueDateString, boolean includeSubSecond) {
+        if (dueDateString.contains("T")) {
+            return Instant.parse(dueDateString)
+                    .atZone(ZoneId.systemDefault())
+                    .toLocalDateTime();
+        }
+        LocalDate dueDate = LocalDate.parse(dueDateString);
+        return includeSubSecond ? dueDate.atTime(23, 59, 59, 999) : dueDate.atTime(23, 59);
+    }
 
+    public Optional<Assignment> getAssignmentById(@NonNull String id) {
+        if (id == null || id.isBlank()) {
+            return Optional.empty();
+        }
+        Optional<Assignment> assignmentOptional = assignmentRepository.findById(id);
+        assignmentOptional.ifPresent(this::updateAssignmentStatusBasedOnDueDate);
         return assignmentOptional;
     }
 
-    public Assignment createAssignment(Assignment assignment) {
-
-        if (assignment.getId() == null ||
-                assignment.getId().trim().isEmpty()) {
-
-            assignment.setId(
-                    "a_" + System.currentTimeMillis()
-            );
+    @Transactional
+    public Assignment createAssignment(@Nullable Assignment assignment) {
+        if (assignment == null) {
+            throw new BadRequestException("Assignment payload is required");
         }
-
-        // Default status handling
-        if (assignment.getStatus() == null ||
-                assignment.getStatus().trim().isEmpty()) {
-
+        if (assignment.getId() == null || assignment.getId().trim().isEmpty()) {
+            assignment.setId("a_" + System.currentTimeMillis());
+        }
+        if (assignment.getStatus() == null || assignment.getStatus().trim().isEmpty()) {
             assignment.setStatus("Active");
         }
-
-        // Auto-update status from due date
-        updateAssignmentStatusBasedOnDueDate(
-                assignment
-        );
+        updateAssignmentStatusBasedOnDueDate(assignment);
 
         Assignment saved = assignmentRepository.save(assignment);
         try {
-            notificationService.createNotification("s4", "student", "reminder", "ClipboardList", "New Assignment Assigned", "Assignment '" + saved.getTitle() + "' has been published. Due date: " + saved.getDueDate());
-        } catch (Exception e) {
+            notificationService.createNotification(
+                    "s4", "student", "reminder", "ClipboardList",
+                    "New Assignment Assigned",
+                    "Assignment '" + saved.getTitle() + "' has been published. Due date: " + saved.getDueDate());
+        } catch (Exception ignored) {
             // Suppress exception during tests or if seeding
         }
         return saved;
     }
 
-    public Optional<Assignment> updateAssignment(
-            String id,
-            Assignment updatedAssignment
-    ) {
-
-        return assignmentRepository.findById(id)
-                .map(existing -> {
-
-                    if (updatedAssignment.getTitle() != null)
-                        existing.setTitle(
-                                updatedAssignment.getTitle()
-                        );
-
-                    if (updatedAssignment.getCourse() != null)
-                        existing.setCourse(
-                                updatedAssignment.getCourse()
-                        );
-
-                    if (updatedAssignment.getCourseId() != null)
-                        existing.setCourseId(
-                                updatedAssignment.getCourseId()
-                        );
-
-                    if (updatedAssignment.getBatch() != null)
-                        existing.setBatch(
-                                updatedAssignment.getBatch()
-                        );
-
-                    if (updatedAssignment.getBatchId() != null)
-                        existing.setBatchId(
-                                updatedAssignment.getBatchId()
-                        );
-
-                    if (updatedAssignment.getScope() != null)
-                        existing.setScope(
-                                updatedAssignment.getScope()
-                        );
-
-                    if (updatedAssignment.getDueDate() != null)
-                        existing.setDueDate(
-                                updatedAssignment.getDueDate()
-                        );
-
-                    // Allow updating to any valid status (Draft, Active, etc.)
-                    if (updatedAssignment.getStatus() != null &&
-                            !updatedAssignment.getStatus().isBlank()) {
-                        existing.setStatus(updatedAssignment.getStatus());
-                    }
-
-                    if (updatedAssignment.getMaxMarks() != null)
-                        existing.setMaxMarks(
-                                updatedAssignment.getMaxMarks()
-                        );
-
-                    if (updatedAssignment.getWeightage() != null)
-                        existing.setWeightage(
-                                updatedAssignment.getWeightage()
-                        );
-
-                    if (updatedAssignment.getAttemptsAllowed() != null)
-                        existing.setAttemptsAllowed(
-                                updatedAssignment.getAttemptsAllowed()
-                        );
-
-                    if (updatedAssignment.getDescription() != null)
-                        existing.setDescription(
-                                updatedAssignment.getDescription()
-                        );
-
-                    if (updatedAssignment.getInstructions() != null)
-                        existing.setInstructions(
-                                updatedAssignment.getInstructions()
-                        );
-
-                    if (updatedAssignment.getAttachments() != null)
-                        existing.setAttachments(
-                                updatedAssignment.getAttachments()
-                        );
-
-                    existing.setSubmissionFormats(
-                            updatedAssignment.getSubmissionFormats()
-                    );
-
-                    // Auto-update based on due date
-                    updateAssignmentStatusBasedOnDueDate(
-                            existing
-                    );
-
-                    return assignmentRepository.save(
-                            existing
-                    );
-                });
-    }
-
-    public boolean deleteAssignment(String id) {
-
-        if (assignmentRepository.existsById(id)) {
-
-            assignmentRepository.deleteById(id);
-
-            return true;
+    @Transactional
+    public Optional<Assignment> updateAssignment(@NonNull String id, @Nullable Assignment updatedAssignment) {
+        if (id == null || id.isBlank()) {
+            return Optional.empty();
+        }
+        if (updatedAssignment == null) {
+            throw new BadRequestException("Assignment update payload is required");
+        }
+        Assignment existing = assignmentRepository.findById(id).orElse(null);
+        if (existing == null) {
+            return Optional.empty();
         }
 
+        if (updatedAssignment.getTitle() != null) existing.setTitle(updatedAssignment.getTitle());
+        if (updatedAssignment.getCourse() != null) existing.setCourse(updatedAssignment.getCourse());
+        if (updatedAssignment.getCourseId() != null) existing.setCourseId(updatedAssignment.getCourseId());
+        if (updatedAssignment.getBatch() != null) existing.setBatch(updatedAssignment.getBatch());
+        if (updatedAssignment.getBatchId() != null) existing.setBatchId(updatedAssignment.getBatchId());
+        if (updatedAssignment.getScope() != null) existing.setScope(updatedAssignment.getScope());
+        if (updatedAssignment.getDueDate() != null) existing.setDueDate(updatedAssignment.getDueDate());
+        if (updatedAssignment.getStatus() != null && !updatedAssignment.getStatus().isBlank()) {
+            existing.setStatus(updatedAssignment.getStatus());
+        }
+        if (updatedAssignment.getMaxMarks() != null) existing.setMaxMarks(updatedAssignment.getMaxMarks());
+        if (updatedAssignment.getWeightage() != null) existing.setWeightage(updatedAssignment.getWeightage());
+        if (updatedAssignment.getAttemptsAllowed() != null) existing.setAttemptsAllowed(updatedAssignment.getAttemptsAllowed());
+        if (updatedAssignment.getDescription() != null) existing.setDescription(updatedAssignment.getDescription());
+        if (updatedAssignment.getInstructions() != null) existing.setInstructions(updatedAssignment.getInstructions());
+        if (updatedAssignment.getAttachments() != null) existing.setAttachments(updatedAssignment.getAttachments());
+        existing.setSubmissionFormats(updatedAssignment.getSubmissionFormats());
+
+        updateAssignmentStatusBasedOnDueDate(existing);
+        return Optional.of(assignmentRepository.save(existing));
+    }
+
+    @Transactional
+    public boolean deleteAssignment(@NonNull String id) {
+        if (id == null || id.isBlank()) {
+            return false;
+        }
+        if (assignmentRepository.existsById(id)) {
+            assignmentRepository.deleteById(id);
+            return true;
+        }
         return false;
     }
 
-    // -----------------------------
-    // Assignment Status Logic
-    // -----------------------------
-    private void updateAssignmentStatusBasedOnDueDate(
-            Assignment assignment
-    ) {
-
+    private void updateAssignmentStatusBasedOnDueDate(Assignment assignment) {
         try {
-
-            // Draft remains draft
-            if ("Draft".equalsIgnoreCase(
-                    assignment.getStatus()
-            )) {
+            if ("Draft".equalsIgnoreCase(assignment.getStatus())) {
                 return;
             }
-
-            if (assignment.getDueDate() == null ||
-                    assignment.getDueDate().isEmpty()) {
-
+            if (assignment.getDueDate() == null || assignment.getDueDate().isEmpty()) {
                 assignment.setStatus("Active");
-
                 return;
             }
-
-            String dueDateString =
-                    assignment.getDueDate();
-
-            LocalDateTime dueDateTime;
-
-            // ISO datetime
-            if (dueDateString.contains("T")) {
-
-                dueDateTime =
-                        Instant.parse(dueDateString)
-                                .atZone(
-                                        ZoneId.systemDefault()
-                                )
-                                .toLocalDateTime();
-
-            } else {
-
-                // yyyy-MM-dd
-                LocalDate dueDate =
-                        LocalDate.parse(dueDateString);
-
-                dueDateTime =
-                        dueDate.atTime(23, 59);
-            }
-
-            LocalDateTime now =
-                    LocalDateTime.now();
-
-            // Deadline passed
-            if (now.isAfter(dueDateTime)) {
-
-                assignment.setStatus(
-                        "Completed"
-                );
-
-            } else {
-
-                assignment.setStatus(
-                        "Active"
-                );
-            }
-
+            LocalDateTime dueDateTime = parseDueDateTime(assignment.getDueDate(), false);
+            assignment.setStatus(LocalDateTime.now().isAfter(dueDateTime) ? "Completed" : "Active");
         } catch (Exception e) {
-
-            e.printStackTrace();
-
+            log.warn("Unable to parse assignment due date '{}': {}", assignment.getDueDate(), e.getMessage());
             assignment.setStatus("Active");
         }
     }
 
-    public org.springframework.data.domain.Page<Assignment> getAssignmentsForStudentPaginated(String studentId, String query, String status, org.springframework.data.domain.Pageable pageable) {
+    public Page<Assignment> getAssignmentsForStudentPaginated(
+            @NonNull String studentId,
+            @Nullable String query,
+            @Nullable String status,
+            @NonNull Pageable pageable) {
         List<Assignment> list = getAssignmentsForStudent(studentId);
         if (query != null && !query.trim().isEmpty()) {
-            String qLower = query.trim().toLowerCase();
-            list = list.stream().filter(a -> 
-                (a.getTitle() != null && a.getTitle().toLowerCase().contains(qLower)) ||
-                (a.getCourse() != null && a.getCourse().toLowerCase().contains(qLower))
-            ).collect(Collectors.toList());
+            String qLower = query.trim().toLowerCase(Locale.ROOT);
+            list = list.stream()
+                    .filter(a -> (a.getTitle() != null && a.getTitle().toLowerCase(Locale.ROOT).contains(qLower))
+                            || (a.getCourse() != null && a.getCourse().toLowerCase(Locale.ROOT).contains(qLower)))
+                    .toList();
         }
         if (status != null && !"All".equalsIgnoreCase(status)) {
             list = list.stream().filter(a -> {
@@ -378,11 +283,11 @@ public class AssignmentService {
                     return "Overdue".equalsIgnoreCase(disp);
                 }
                 return true;
-            }).collect(Collectors.toList());
+            }).toList();
         }
         int start = (int) pageable.getOffset();
-        int end = Math.min((start + pageable.getPageSize()), list.size());
+        int end = Math.min(start + pageable.getPageSize(), list.size());
         List<Assignment> subList = (start <= end && start < list.size()) ? list.subList(start, end) : Collections.emptyList();
-        return new org.springframework.data.domain.PageImpl<>(subList, pageable, list.size());
+        return new PageImpl<>(Objects.requireNonNull(subList), pageable, list.size());
     }
 }

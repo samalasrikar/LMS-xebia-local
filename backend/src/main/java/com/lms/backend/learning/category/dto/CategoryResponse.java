@@ -22,9 +22,6 @@ public class CategoryResponse {
     private boolean featured;
     private boolean allowEnroll;
     private boolean showNav;
-    private String metaTitle;
-    private String metaDesc;
-    private String focusKeyword;
     private List<String> tags;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
@@ -47,9 +44,6 @@ public class CategoryResponse {
                             boolean featured,
                             boolean allowEnroll,
                             boolean showNav,
-                            String metaTitle,
-                            String metaDesc,
-                            String focusKeyword,
                             List<String> tags,
                             LocalDateTime createdAt,
                             LocalDateTime updatedAt) {
@@ -71,9 +65,6 @@ public class CategoryResponse {
         this.featured = featured;
         this.allowEnroll = allowEnroll;
         this.showNav = showNav;
-        this.metaTitle = metaTitle;
-        this.metaDesc = metaDesc;
-        this.focusKeyword = focusKeyword;
         this.tags = tags;
         this.createdAt = createdAt;
         this.updatedAt = updatedAt;
@@ -195,30 +186,6 @@ public class CategoryResponse {
 
     public void setShowNav(boolean showNav) {
         this.showNav = showNav;
-    }
-
-    public String getMetaTitle() {
-        return metaTitle;
-    }
-
-    public void setMetaTitle(String metaTitle) {
-        this.metaTitle = metaTitle;
-    }
-
-    public String getMetaDesc() {
-        return metaDesc;
-    }
-
-    public void setMetaDesc(String metaDesc) {
-        this.metaDesc = metaDesc;
-    }
-
-    public String getFocusKeyword() {
-        return focusKeyword;
-    }
-
-    public void setFocusKeyword(String focusKeyword) {
-        this.focusKeyword = focusKeyword;
     }
 
     public List<String> getTags() {

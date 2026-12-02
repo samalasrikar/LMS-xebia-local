@@ -108,10 +108,28 @@ export default function CoursesFilterBar({
           >
             <ArrowUpDown size={12} className="text-slate-400 shrink-0" />
             <span>Sort: {
-              sortBy === "newest" ? "Newest" :
-              sortBy === "title-asc" ? "Title A-Z" :
-              sortBy === "title-desc" ? "Title Z-A" :
-              sortBy === "learners-desc" ? "Popularity" : "Newest"
+              {
+                newest: "Newest",
+                "id-asc": "ID Asc",
+                "title-asc": "Title A-Z",
+                "title-desc": "Title Z-A",
+                "learners-desc": "Popularity",
+                "learners-asc": "Learners Asc",
+                "category-asc": "Category A-Z",
+                "category-desc": "Category Z-A",
+                "difficulty-asc": "Difficulty A-Z",
+                "difficulty-desc": "Difficulty Z-A",
+                "duration-desc": "Longest Duration",
+                "duration-asc": "Shortest Duration",
+                "status-asc": "Status A-Z",
+                "status-desc": "Status Z-A",
+                "active-desc": "Active First",
+                "active-asc": "Inactive First",
+                "featured-desc": "Featured First",
+                "featured-asc": "Non-Featured First",
+                "updated-desc": "Recently Updated",
+                "updated-asc": "Oldest Updated",
+              }[sortBy] || "Newest"
             }</span>
             <ChevronDown size={11} className="opacity-50" />
           </Button>

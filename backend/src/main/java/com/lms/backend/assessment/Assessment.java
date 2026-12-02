@@ -1,5 +1,6 @@
 package com.lms.backend.assessment;
 
+import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -19,6 +20,9 @@ public class Assessment {
     private String duration;
     private String passScore;
     private String status;
+
+    @Column(name = "created_by")
+    private String createdBy;
 
     public Assessment() {}
 
@@ -51,4 +55,7 @@ public class Assessment {
 
     public String getStatus() { return status; }
     public void setStatus(String status) { this.status = status; }
+
+    public String getCreatedBy() { return createdBy; }
+    public void setCreatedBy(String createdBy) { this.createdBy = createdBy; }
 }

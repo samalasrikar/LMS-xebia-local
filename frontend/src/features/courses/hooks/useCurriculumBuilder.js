@@ -5,6 +5,7 @@ import moduleService from "@/features/courses/services/moduleService";
 import subModuleService from "@/features/courses/services/subModuleService";
 import contentService from "@/features/content-library/services/contentService";
 import categoryService from "@/features/categories/services/categoryService";
+import { publishDataSync, subscribeDataSync } from "@/shared/utils/dataSync";
 
 export default function useCurriculumBuilder() {
   const { id } = useParams();
@@ -260,6 +261,7 @@ export default function useCurriculumBuilder() {
       });
       showToast("Course created!");
       setCourseDialogOpen(false);
+      publishDataSync(["courses", "curriculum", "categories"]);
       await handleSelectCourse(created);
     } catch (err) {
       console.error(err);
@@ -471,6 +473,15 @@ export default function useCurriculumBuilder() {
     initLoad();
   }, [id, preselectedModuleId, preselectedSubModuleId, showToast]);
 
+  useEffect(() => {
+    return subscribeDataSync(["courses", "curriculum"], () => {
+      if (loadedCourses.length > 0) {
+        reloadAllLoadedCourses(loadedCourses);
+      }
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loadedCourses]);
+
 
 
   /* ── Module Actions ── */
@@ -515,6 +526,7 @@ export default function useCurriculumBuilder() {
       }
       setIsModuleModalOpen(false);
       await reloadAllLoadedCourses();
+      publishDataSync(["courses", "curriculum"]);
     } catch (err) {
       console.error(err);
       showToast(err.response?.data?.message || "Failed to save module.", "error");
@@ -561,6 +573,7 @@ export default function useCurriculumBuilder() {
       }
       setIsDrawerOpen(false);
       await reloadAllLoadedCourses();
+      publishDataSync(["courses", "curriculum"]);
       setSaveStatus("saved");
     } catch (err) {
       console.error(err);
@@ -587,6 +600,7 @@ export default function useCurriculumBuilder() {
       await moduleService.reorderModules(reorderList);
       showToast(`Module moved ${direction}!`);
       await reloadAllLoadedCourses();
+      publishDataSync(["courses", "curriculum"]);
     } catch (err) {
       console.error(err);
       showToast("Failed to reorder modules.", "error");
@@ -611,6 +625,7 @@ export default function useCurriculumBuilder() {
       await subModuleService.reorderSubModules(reorderList);
       showToast(`Block moved ${direction}!`);
       await reloadAllLoadedCourses();
+      publishDataSync(["courses", "curriculum"]);
     } catch (err) {
       console.error(err);
       showToast("Failed to reorder blocks.", "error");
@@ -839,6 +854,7 @@ export default function useCurriculumBuilder() {
       setBlockConfigOpen(false);
       setEditingBlock(null);
       await reloadAllLoadedCourses();
+      publishDataSync(["courses", "curriculum"]);
       setSaveStatus("saved");
     } catch (err) {
       console.error(err);
@@ -865,17 +881,42 @@ export default function useCurriculumBuilder() {
         if (activeBlock?.id === deleteTarget.id) setActiveBlock(null);
       }
       await reloadAllLoadedCourses();
+      publishDataSync(["courses", "curriculum"]);
     } catch (err) { console.error(err); showToast("Deletion failed.", "error"); }
     finally { setDeleteTarget(null); }
   };
+
+  const buildCourseStatusPayload = (targetCourse, nextStatus) => ({
+    title: targetCourse.title,
+    description: targetCourse.description,
+    thumbnail: targetCourse.thumbnail,
+    curriculum: targetCourse.curriculum,
+    difficulty: targetCourse.difficulty,
+    duration: targetCourse.duration,
+    categoryId: targetCourse.categoryId,
+    status: nextStatus,
+    active: targetCourse.active,
+    featured: targetCourse.featured,
+    slug: targetCourse.slug,
+    language: targetCourse.language,
+    targetAudience: targetCourse.targetAudience,
+    hasCertificate: targetCourse.hasCertificate,
+    currency: targetCourse.currency,
+    price: targetCourse.price,
+    courseCode: targetCourse.courseCode,
+    teaserVideoUrl: targetCourse.teaserVideoUrl,
+    prerequisites: targetCourse.prerequisites,
+    takeaways: targetCourse.takeaways,
+  });
 
   const handlePublishCourse = async () => {
     if (!course) return;
     setSaveStatus("saving");
     try {
-      await courseService.updateCourse(course.id, { ...course, status: "Published" });
+      await courseService.updateCourse(course.id, buildCourseStatusPayload(course, "Published"));
       showToast("Course published!");
       await reloadAllLoadedCourses();
+      publishDataSync(["courses", "curriculum", "categories"]);
       setSaveStatus("saved");
     } catch (err) {
       console.error(err);
@@ -888,9 +929,10 @@ export default function useCurriculumBuilder() {
     if (!course) return;
     setSaveStatus("saving");
     try {
-      await courseService.updateCourse(course.id, { ...course, status: "Draft" });
+      await courseService.updateCourse(course.id, buildCourseStatusPayload(course, "Draft"));
       showToast("Draft saved successfully!");
       await reloadAllLoadedCourses();
+      publishDataSync(["courses", "curriculum", "categories"]);
       setSaveStatus("saved");
     } catch (err) {
       console.error(err);
@@ -902,51 +944,14 @@ export default function useCurriculumBuilder() {
   const handleDuplicateCourse = async (c) => {
     try {
       showToast("Duplicating course...");
-      const duplicatedCourse = await courseService.createCourse({
-        title: `${c.title} (Copy)`,
-        description: c.description || "",
-        category: c.category || "",
-        status: "Draft",
-      });
-
-      const courseModules = await moduleService.getModulesByCourseId(c.id);
-
-      for (const mod of (courseModules || [])) {
-        const duplicatedMod = await moduleService.createModule({
-          courseId: duplicatedCourse.id,
-          title: mod.title,
-          description: mod.description || "",
-        });
-
-        const modSubModules = await subModuleService.getSubModulesByModuleId(mod.id);
-        for (const sub of (modSubModules || [])) {
-          const duplicatedSub = await subModuleService.createSubModule({
-            moduleId: duplicatedMod.id,
-            title: sub.title,
-            description: sub.description || "",
-          });
-
-          const subContents = await contentService.getContentsBySubModuleId(sub.id);
-          for (const subContent of (subContents || [])) {
-            await contentService.createContent({
-              subModuleId: duplicatedSub.id,
-              blockType: subContent.blockType,
-              content: subContent.content || "",
-              videoUrl: subContent.videoUrl || "",
-              pdfUrl: subContent.pdfUrl || "",
-              imageUrl: subContent.imageUrl || "",
-              title: subContent.title || `${sub.title} Content`
-            });
-          }
-        }
-      }
-
+      const duplicatedCourse = await courseService.duplicateCourse(c.id);
       showToast("Course duplicated successfully!");
       await loadAllCourses();
+      publishDataSync(["courses", "curriculum", "categories"]);
       await handleSelectCourse(duplicatedCourse);
     } catch (err) {
       console.error(err);
-      showToast("Failed to duplicate course.", "error");
+      showToast(err.response?.data?.message || "Failed to duplicate course.", "error");
     }
   };
 
@@ -988,6 +993,7 @@ export default function useCurriculumBuilder() {
 
       showToast("Module duplicated successfully!");
       await reloadAllLoadedCourses();
+      publishDataSync(["courses", "curriculum"]);
     } catch (err) {
       console.error(err);
       showToast("Failed to duplicate module.", "error");
@@ -1019,6 +1025,7 @@ export default function useCurriculumBuilder() {
 
       showToast("Sub-module duplicated successfully!");
       await reloadAllLoadedCourses();
+      publishDataSync(["courses", "curriculum"]);
     } catch (err) {
       console.error(err);
       showToast("Failed to duplicate sub-module.", "error");
@@ -1039,6 +1046,7 @@ export default function useCurriculumBuilder() {
       });
       showToast("Block duplicated successfully!");
       await reloadAllLoadedCourses();
+      publishDataSync(["courses", "curriculum"]);
     } catch (err) {
       console.error(err);
       showToast("Failed to duplicate block.", "error");

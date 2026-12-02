@@ -12,6 +12,7 @@ import {
   ChevronRight,
 } from "lucide-react";
 import courseService from "@/features/courses/services/courseService";
+import { formatModuleCount } from "@/shared/utils/courseFormatters";
 import { toast } from "sonner";
 
 export default function StudentCourses() {
@@ -210,8 +211,8 @@ export default function StudentCourses() {
                 <div className={`h-36 bg-gradient-to-tr ${gradient} relative flex items-end p-5 text-white`}>
                   <div className="absolute inset-0 bg-black/10" />
                   <div className="relative z-10 space-y-1">
-                    <span className="inline-block text-[9.5px] font-black uppercase tracking-wider bg-white/20 backdrop-blur-md px-2 py-0.5 rounded border border-white/10">
-                      {c.category || "General"}
+                      <span className="inline-block text-[9.5px] font-black uppercase tracking-wider bg-white/20 backdrop-blur-md px-2 py-0.5 rounded border border-white/10">
+                      {c.categoryName || "General"}
                     </span>
                   </div>
                 </div>
@@ -230,7 +231,7 @@ export default function StudentCourses() {
                       <span className="w-1.5 h-1.5 rounded-full bg-slate-200" />
                       <span className="flex items-center gap-1">
                         <Clock size={13} />
-                        {c.modules?.length || 5} modules
+                        {formatModuleCount(c.modulesCount ?? 0)}
                       </span>
                     </div>
                   </div>

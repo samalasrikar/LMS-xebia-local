@@ -1,12 +1,13 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { FolderOpen, Edit, Search, Filter, Grid, List, ChevronLeft, ChevronRight } from "lucide-react";
 import categoryService from "@/features/categories/services/categoryService";
+import courseService from "@/features/courses/services/courseService";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/shared/components/ui/dialog";
 import EmptyState from "@/shared/components/EmptyState";
 import { toast } from "sonner";
+import { publishDataSync, subscribeDataSync } from "@/shared/utils/dataSync";
 
 export default function CategoriesManagement() {
-  const navigate = useNavigate();
   const [viewType, setViewType] = useState("grid");
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("All");
@@ -16,28 +17,57 @@ export default function CategoriesManagement() {
   const [currentPage, setCurrentPage] = useState(1);
   const itemsPerPage = 6;
 
-  const loadCategories = () => {
-    setLoading(true);
-    categoryService.getAllCategories().then(data => {
+  const loadCategories = useCallback(async ({ silent = false } = {}) => {
+    if (!silent) {
+      setLoading(true);
+    }
+    try {
+      const [data, coursesData] = await Promise.all([
+        categoryService.getAllCategories(),
+        courseService.getAllCourses().catch(() => []),
+      ]);
+      const allCourses = Array.isArray(coursesData) ? coursesData : [];
       if (data && Array.isArray(data)) {
-        setCategories(data.map(c => ({
-          id: c.id,
-          name: c.name,
-          desc: c.description || "Comprehensive educational track.",
-          courses: c.coursesCount || 10,
-          learners: c.learnersCount || "400",
-          status: c.status || "Active",
-          image: c.imageUrl || "https://images.unsplash.com/photo-1498050108023-c5249f4df085?w=400&fit=crop"
-        })));
+        setCategories(data.map(c => {
+          const catCourses = allCourses.filter(course => Number(course.categoryId) === Number(c.id));
+          const learners = catCourses.reduce((sum, course) => sum + (course.learners || 0), 0);
+          return {
+            id: c.id,
+            name: c.name,
+            desc: c.description || "No description provided.",
+            courses: catCourses.length,
+            learners,
+            status: c.status || "Active",
+            publishState: c.publishState || "Published",
+            slug: c.slug || "",
+            parentCat: c.parentCat || "",
+            emoji: c.emoji || "",
+            accentColor: c.accentColor || "",
+            longDesc: c.longDesc || "",
+            visibleCatalog: c.visibleCatalog !== false,
+            featured: Boolean(c.featured),
+            allowEnroll: c.allowEnroll !== false,
+            showNav: Boolean(c.showNav),
+            tags: c.tags || [],
+            image: c.image || "https://images.unsplash.com/photo-1498050108023-c5249f4df085?w=400&fit=crop"
+          };
+        }));
       }
-    }).catch(() => {
+    } catch {
       toast.error("Failed to load categories");
-    }).finally(() => setLoading(false));
-  };
+    } finally {
+      if (!silent) {
+        setLoading(false);
+      }
+    }
+  }, []);
 
   useEffect(() => {
     loadCategories();
-  }, []);
+    return subscribeDataSync(["categories", "courses", "curriculum"], () => {
+      loadCategories({ silent: true });
+    });
+  }, [loadCategories]);
 
   const handleSaveCategory = (e) => {
     e.preventDefault();
@@ -45,9 +75,23 @@ export default function CategoriesManagement() {
     formData.append("name", editingCategory.name);
     formData.append("description", editingCategory.desc);
     formData.append("status", editingCategory.status || "Active");
+    formData.append("publishState", editingCategory.publishState || "Published");
+    formData.append("slug", editingCategory.slug || "");
+    formData.append("parentCat", editingCategory.parentCat || "");
+    formData.append("emoji", editingCategory.emoji || "");
+    formData.append("accentColor", editingCategory.accentColor || "");
+    formData.append("longDesc", editingCategory.longDesc || "");
+    formData.append("visibleCatalog", String(editingCategory.visibleCatalog));
+    formData.append("featured", String(editingCategory.featured));
+    formData.append("allowEnroll", String(editingCategory.allowEnroll));
+    formData.append("showNav", String(editingCategory.showNav));
+    if (editingCategory.tags?.length) {
+      editingCategory.tags.forEach(t => formData.append("tags", t));
+    }
 
     categoryService.updateCategory(editingCategory.id, formData).then(() => {
       toast.success("Category updated");
+      publishDataSync(["categories", "courses"]);
       loadCategories();
       setEditingCategory(null);
     }).catch(() => {
