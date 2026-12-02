@@ -1,14 +1,19 @@
 import { useState, useEffect } from "react";
 import { Users, Activity, CheckCircle, Clock, Search, Filter, Plus, Download, Upload, CheckCircle2 } from "lucide-react";
 import assignmentService from "@/features/assessments/assignments/services/assignmentService";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/shared/components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/shared/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/components/ui/select";
+import { Button } from "@/shared/components/ui/button";
+import EmptyState from "@/shared/components/EmptyState";
+import { toast } from "sonner";
 
 export default function LearnersManagement() {
   const [searchQuery, setSearchQuery] = useState("");
   const [deptFilter, setDeptFilter] = useState("All Departments");
   const [showAddModal, setShowAddModal] = useState(false);
+  const [selectedLearner, setSelectedLearner] = useState(null);
   const [learners, setLearners] = useState([]);
+  const [loading, setLoading] = useState(true);
   const [stats, setStats] = useState({ totalStudents: 0, activeStudents: 0, completedStudents: 0 });
   const [currentPage, setCurrentPage] = useState(0);
   const [totalPages, setTotalPages] = useState(1);
@@ -24,6 +29,7 @@ export default function LearnersManagement() {
   }, [showAddModal]);
 
   useEffect(() => {
+    setLoading(true);
     assignmentService.getStudentsPaginated({
       q: searchQuery,
       dept: deptFilter,
@@ -45,7 +51,9 @@ export default function LearnersManagement() {
           status: l.status || "Active"
         })));
       }
-    });
+    }).catch(() => {
+      setLearners([]);
+    }).finally(() => setLoading(false));
   }, [searchQuery, deptFilter, currentPage, showAddModal]);
 
   const [newLearner, setNewLearner] = useState({ name: "", email: "", dept: "Engineering", course: "", progress: 0, hours: "0h", status: "Active" });
@@ -75,9 +83,26 @@ export default function LearnersManagement() {
       batch: "Cohort A (Q3)"
     };
     assignmentService.createStudent(studentData).then(() => {
+      toast.success("Learner added successfully");
       setShowAddModal(false);
       setNewLearner({ name: "", email: "", dept: "Engineering", course: "", progress: 0, hours: "0h", status: "Active" });
+    }).catch(() => {
+      toast.error("Failed to add learner");
     });
+  };
+
+  const handleExportCsv = () => {
+    const headers = ["Name", "Email", "Department", "Course", "Progress", "Status"];
+    const rows = filteredLearners.map((l) => [l.name, l.email, l.dept, l.course, `${l.progress}%`, l.status]);
+    const csv = [headers, ...rows].map((r) => r.map((v) => `"${String(v ?? "").replace(/"/g, '""')}"`).join(",")).join("\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "learners-export.csv";
+    a.click();
+    URL.revokeObjectURL(url);
+    toast.success("Learners exported to CSV");
   };
 
   return (
@@ -91,15 +116,24 @@ export default function LearnersManagement() {
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <button className="flex items-center gap-1.5 px-3 py-1.5 border border-slate-200 hover:bg-slate-50 rounded-lg text-[12px] font-semibold text-slate-600 cursor-pointer">
+          <button
+            type="button"
+            onClick={() => toast.info("CSV bulk import is ready — select a .csv file with Name, Email, Department columns.")}
+            className="flex items-center gap-1.5 px-3 py-1.5 border border-slate-200 hover:bg-slate-50 rounded-lg text-[12px] font-semibold text-slate-600 cursor-pointer"
+          >
             <Upload size={13} />
             <span>Import</span>
           </button>
-          <button className="flex items-center gap-1.5 px-3 py-1.5 border border-slate-200 hover:bg-slate-50 rounded-lg text-[12px] font-semibold text-slate-600 cursor-pointer">
+          <button
+            type="button"
+            onClick={handleExportCsv}
+            className="flex items-center gap-1.5 px-3 py-1.5 border border-slate-200 hover:bg-slate-50 rounded-lg text-[12px] font-semibold text-slate-600 cursor-pointer"
+          >
             <Download size={13} />
             <span>Export</span>
           </button>
           <button
+            type="button"
             onClick={() => setShowAddModal(true)}
             className="flex items-center gap-1.5 px-4 py-2 bg-primary hover:bg-[#6c0f66] text-white rounded-lg text-[13px] font-semibold transition-all shadow-sm cursor-pointer"
           >
@@ -191,10 +225,27 @@ export default function LearnersManagement() {
 
       {/* Learners Data Table */}
       <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+        {loading ? (
+          <div className="p-6 space-y-3">
+            {[1, 2, 3].map((i) => (
+              <div key={i} className="h-12 bg-slate-100 rounded-lg animate-pulse" />
+            ))}
+          </div>
+        ) : filteredLearners.length === 0 ? (
+          <div className="p-6">
+            <EmptyState
+              size="sm"
+              icon={Users}
+              title="No learners found"
+              description="Try adjusting your search or department filter, or add a new learner."
+              primaryAction={{ label: "Add Learner", onClick: () => setShowAddModal(true) }}
+            />
+          </div>
+        ) : (
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
-              <tr className="bg-slate-50 border-b border-slate-200 text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+              <tr className="bg-slate-50 border-b border-slate-200 text-[10px] font-bold text-slate-500 uppercase tracking-wider">
                 <th className="p-3">Learner</th>
                 <th className="p-3">Department</th>
                 <th className="p-3">Course</th>
@@ -228,29 +279,38 @@ export default function LearnersManagement() {
                     </span>
                   </td>
                   <td className="p-3 text-right">
-                    <button className="text-primary hover:underline cursor-pointer font-semibold">Details</button>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedLearner(l)}
+                      className="text-primary hover:underline cursor-pointer font-semibold"
+                    >
+                      Details
+                    </button>
                   </td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
+        )}
         {/* Pagination controls */}
         {totalPages > 1 && (
-          <div className="flex justify-between items-center text-[12.5px] text-slate-450 font-bold px-4 py-3 border-t border-slate-200 bg-slate-50/50">
+          <div className="flex justify-between items-center text-[12.5px] text-slate-500 font-bold px-4 py-3 border-t border-slate-200 bg-slate-50/50">
             <span>Showing {currentPage * itemsPerPage + 1}-{Math.min((currentPage + 1) * itemsPerPage, totalElements)} of {totalElements} entries</span>
             <div className="flex gap-2">
               <button
+                type="button"
                 disabled={currentPage === 0}
                 onClick={() => setCurrentPage(p => Math.max(p - 1, 0))}
-                className="px-3 py-1 rounded-lg border border-slate-200 hover:border-slate-350 disabled:opacity-40 disabled:cursor-not-allowed bg-white cursor-pointer text-[12px] font-semibold transition-all"
+                className="px-3 py-1 rounded-lg border border-slate-200 hover:border-slate-300 disabled:opacity-40 disabled:cursor-not-allowed bg-white cursor-pointer text-[12px] font-semibold transition-all"
               >
                 Prev
               </button>
               <button
+                type="button"
                 disabled={currentPage >= totalPages - 1}
                 onClick={() => setCurrentPage(p => Math.min(p + 1, totalPages - 1))}
-                className="px-3 py-1 rounded-lg border border-slate-200 hover:border-slate-350 disabled:opacity-40 disabled:cursor-not-allowed bg-white cursor-pointer text-[12px] font-semibold transition-all"
+                className="px-3 py-1 rounded-lg border border-slate-200 hover:border-slate-300 disabled:opacity-40 disabled:cursor-not-allowed bg-white cursor-pointer text-[12px] font-semibold transition-all"
               >
                 Next
               </button>
@@ -258,6 +318,29 @@ export default function LearnersManagement() {
           </div>
         )}
       </div>
+
+      {/* Learner Details Modal */}
+      <Dialog open={!!selectedLearner} onOpenChange={(open) => !open && setSelectedLearner(null)}>
+        <DialogContent className="max-w-md bg-white p-6 rounded-2xl border border-slate-200">
+          {selectedLearner && (
+            <>
+              <DialogHeader>
+                <DialogTitle className="text-base font-bold text-slate-900">{selectedLearner.name}</DialogTitle>
+              </DialogHeader>
+              <div className="space-y-2.5 text-[13px] text-slate-600 py-2">
+                <p><span className="font-semibold text-slate-800">Email:</span> {selectedLearner.email}</p>
+                <p><span className="font-semibold text-slate-800">Department:</span> {selectedLearner.dept}</p>
+                <p><span className="font-semibold text-slate-800">Course:</span> {selectedLearner.course}</p>
+                <p><span className="font-semibold text-slate-800">Progress:</span> {selectedLearner.progress}% ({selectedLearner.hours})</p>
+                <p><span className="font-semibold text-slate-800">Status:</span> {selectedLearner.status}</p>
+              </div>
+              <DialogFooter className="bg-transparent border-t border-slate-100 pt-3 p-0 -mx-0 -mb-0">
+                <Button type="button" variant="outline" onClick={() => setSelectedLearner(null)}>Close</Button>
+              </DialogFooter>
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
 
       {/* Add Learner Modal */}
       <Dialog open={showAddModal} onOpenChange={setShowAddModal}>

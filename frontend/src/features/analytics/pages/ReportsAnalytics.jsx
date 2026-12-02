@@ -1,21 +1,27 @@
 import { useState } from "react";
-import { FileText, Download, FileSpreadsheet, Calendar, AlertCircle, BarChart3, TrendingUp, RefreshCw, File } from "lucide-react";
+import { FileText, Download, FileSpreadsheet, Calendar, BarChart3, TrendingUp } from "lucide-react";
+import { toast } from "sonner";
 
 export default function ReportsAnalytics() {
   const [activeTab, setActiveTab] = useState("Overview");
-  const [exportMessage, setExportMessage] = useState("");
 
   const handleExport = (type) => {
-    setExportMessage(`Generating export for ${type}...`);
-    setTimeout(() => {
-      setExportMessage(`Successfully exported report as ${type}!`);
-      setTimeout(() => setExportMessage(""), 3000);
-    }, 1500);
+    const headers = ["Report Name", "Format", "Size", "Date", "Status"];
+    const rows = reports.map((r) => [r.name, r.format, r.size, r.date, r.status]);
+    const content = [headers, ...rows].map((r) => r.map((v) => `"${v}"`).join(",")).join("\n");
+    const blob = new Blob([content], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `xebia-lms-reports.${type.toLowerCase() === "csv" ? "csv" : "txt"}`;
+    a.click();
+    URL.revokeObjectURL(url);
+    toast.success(`Exported report as ${type}`);
   };
 
   const reports = [
     { name: "Monthly Learner Engagement", format: "PDF", size: "2.4 MB", date: "Jul 05, 2026", status: "Ready" },
-    { name: "Q2 Skills Matrix Matrix Analysis", format: "CSV", size: "512 KB", date: "Jun 30, 2026", status: "Ready" },
+    { name: "Q2 Skills Matrix Analysis", format: "CSV", size: "512 KB", date: "Jun 30, 2026", status: "Ready" },
     { name: "Executive Platform Budgeting", format: "PDF", size: "4.1 MB", date: "Jun 15, 2026", status: "Ready" },
     { name: "Fresher Journey Onboarding Log", format: "CSV", size: "1.2 MB", date: "May 28, 2026", status: "Archived" }
   ];
@@ -46,24 +52,17 @@ export default function ReportsAnalytics() {
         </div>
       </div>
 
-      {/* Export Notifications */}
-      {exportMessage && (
-        <div className="p-3 bg-purple-50 text-primary border border-primary/10 rounded-lg text-[12px] font-bold flex items-center gap-2 animate-pulse">
-          <RefreshCw size={14} className="animate-spin" />
-          <span>{exportMessage}</span>
-        </div>
-      )}
-
       {/* Tabs */}
-      <div className="flex gap-6 border-b border-slate-200">
+      <div className="flex gap-6 border-b border-slate-200 overflow-x-auto hide-scrollbar">
         {["Overview", "Course Activity", "Learner Performance", "Financials"].map((tab) => (
           <button
             key={tab}
+            type="button"
             onClick={() => setActiveTab(tab)}
-            className={`pb-2.5 px-1 text-[13px] font-semibold border-b-2 transition-all ${
+            className={`pb-2.5 px-1 text-[13px] font-semibold border-b-2 transition-all cursor-pointer whitespace-nowrap ${
               activeTab === tab
                 ? "text-primary border-primary font-bold"
-                : "text-slate-450 border-transparent hover:text-primary"
+                : "text-slate-500 border-transparent hover:text-primary"
             }`}
           >
             {tab}
@@ -111,7 +110,7 @@ export default function ReportsAnalytics() {
             <div className="p-2 bg-red-50 text-red-500 rounded-lg">
               <Calendar size={18} />
             </div>
-            <span className="text-[10px] font-bold text-red-650 bg-red-50 px-1.5 py-0.5 rounded">-2.1%</span>
+            <span className="text-[10px] font-bold text-red-600 bg-red-50 px-1.5 py-0.5 rounded">-2.1%</span>
           </div>
           <p className="text-slate-500 text-[12px] mb-1 font-semibold">Scheduled Reports</p>
           <h3 className="text-[22px] font-extrabold text-slate-800">156</h3>

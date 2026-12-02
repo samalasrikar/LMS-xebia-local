@@ -1,6 +1,14 @@
 import api from "@/shared/services/api";
 
 const studentService = {
+  getStudents: async (params, config) => {
+    const response = await api.get("/students", { ...config, params });
+    return response.data;
+  },
+  createStudent: async (studentData, config) => {
+    const response = await api.post("/students", studentData, config);
+    return response.data;
+  },
   getGradesPaginated: async (params, config) => {
     const response = await api.get("/grades", { ...config, params });
     return response.data;

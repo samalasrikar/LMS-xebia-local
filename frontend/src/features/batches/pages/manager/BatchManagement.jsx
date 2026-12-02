@@ -1,12 +1,17 @@
 import { useState, useEffect } from "react";
-import { PlayCircle, Calendar, CheckCircle2, AlertCircle, Plus, Search, Filter, Download } from "lucide-react";
+import { PlayCircle, Calendar, CheckCircle2, AlertCircle, Plus, Search, Layers } from "lucide-react";
 import assignmentService from "@/features/assessments/assignments/services/assignmentService";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/shared/components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/shared/components/ui/dialog";
+import { Button } from "@/shared/components/ui/button";
+import EmptyState from "@/shared/components/EmptyState";
+import { toast } from "sonner";
 
 export default function BatchManagement() {
   const [searchQuery, setSearchQuery] = useState("");
   const [showCreateModal, setShowCreateModal] = useState(false);
+  const [selectedBatch, setSelectedBatch] = useState(null);
   const [batches, setBatches] = useState([]);
+  const [loading, setLoading] = useState(true);
   const [stats, setStats] = useState({ totalBatches: 0, activeBatches: 0, upcomingBatches: 0, completedBatches: 0 });
   const [currentPage, setCurrentPage] = useState(0);
   const [totalPages, setTotalPages] = useState(1);
@@ -22,6 +27,7 @@ export default function BatchManagement() {
   }, [showCreateModal]);
 
   useEffect(() => {
+    setLoading(true);
     assignmentService.getBatchesPaginated({
       q: searchQuery,
       page: currentPage,
@@ -42,7 +48,9 @@ export default function BatchManagement() {
         }));
         setBatches(mapped);
       }
-    });
+    }).catch(() => {
+      setBatches([]);
+    }).finally(() => setLoading(false));
   }, [searchQuery, currentPage, showCreateModal]);
 
   const [newBatch, setNewBatch] = useState({ name: "", course: "", trainer: "", learners: 0, timeline: "", status: "Active" });
@@ -75,8 +83,11 @@ export default function BatchManagement() {
     };
 
     assignmentService.createBatch(batchData).then(() => {
+      toast.success("Cohort created successfully");
       setShowCreateModal(false);
       setNewBatch({ name: "", course: "", trainer: "", learners: 0, timeline: "", status: "Active" });
+    }).catch(() => {
+      toast.error("Failed to create cohort");
     });
   };
 
@@ -160,10 +171,27 @@ export default function BatchManagement() {
 
       {/* Batches Table */}
       <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+        {loading ? (
+          <div className="p-6 space-y-3">
+            {[1, 2, 3].map((i) => (
+              <div key={i} className="h-12 bg-slate-100 rounded-lg animate-pulse" />
+            ))}
+          </div>
+        ) : filteredBatches.length === 0 ? (
+          <div className="p-6">
+            <EmptyState
+              size="sm"
+              icon={Layers}
+              title="No batches found"
+              description="Try adjusting your search or create a new cohort."
+              primaryAction={{ label: "Create Batch", onClick: () => setShowCreateModal(true) }}
+            />
+          </div>
+        ) : (
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
-              <tr className="bg-slate-50 border-b border-slate-200 text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+              <tr className="bg-slate-50 border-b border-slate-200 text-[10px] font-bold text-slate-500 uppercase tracking-wider">
                 <th className="p-3">Batch Name</th>
                 <th className="p-3">Course</th>
                 <th className="p-3">Trainer</th>
@@ -189,29 +217,38 @@ export default function BatchManagement() {
                     </span>
                   </td>
                   <td className="p-3 text-right">
-                    <button className="text-primary hover:underline cursor-pointer font-semibold">Details</button>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedBatch(b)}
+                      className="text-primary hover:underline cursor-pointer font-semibold"
+                    >
+                      Details
+                    </button>
                   </td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
+        )}
         {/* Pagination controls */}
         {totalPages > 1 && (
-          <div className="flex justify-between items-center text-[12.5px] text-slate-450 font-bold px-4 py-3 border-t border-slate-200 bg-slate-50/50">
+          <div className="flex justify-between items-center text-[12.5px] text-slate-500 font-bold px-4 py-3 border-t border-slate-200 bg-slate-50/50">
             <span>Showing {currentPage * itemsPerPage + 1}-{Math.min((currentPage + 1) * itemsPerPage, totalElements)} of {totalElements} entries</span>
             <div className="flex gap-2">
               <button
+                type="button"
                 disabled={currentPage === 0}
                 onClick={() => setCurrentPage(p => Math.max(p - 1, 0))}
-                className="px-3 py-1 rounded-lg border border-slate-200 hover:border-slate-350 disabled:opacity-40 disabled:cursor-not-allowed bg-white cursor-pointer text-[12px] font-semibold transition-all"
+                className="px-3 py-1 rounded-lg border border-slate-200 hover:border-slate-300 disabled:opacity-40 disabled:cursor-not-allowed bg-white cursor-pointer text-[12px] font-semibold transition-all"
               >
                 Prev
               </button>
               <button
+                type="button"
                 disabled={currentPage >= totalPages - 1}
                 onClick={() => setCurrentPage(p => Math.min(p + 1, totalPages - 1))}
-                className="px-3 py-1 rounded-lg border border-slate-200 hover:border-slate-350 disabled:opacity-40 disabled:cursor-not-allowed bg-white cursor-pointer text-[12px] font-semibold transition-all"
+                className="px-3 py-1 rounded-lg border border-slate-200 hover:border-slate-300 disabled:opacity-40 disabled:cursor-not-allowed bg-white cursor-pointer text-[12px] font-semibold transition-all"
               >
                 Next
               </button>
@@ -219,6 +256,29 @@ export default function BatchManagement() {
           </div>
         )}
       </div>
+
+      {/* Batch Details Modal */}
+      <Dialog open={!!selectedBatch} onOpenChange={(open) => !open && setSelectedBatch(null)}>
+        <DialogContent className="max-w-md bg-white p-6 rounded-2xl border border-slate-200">
+          {selectedBatch && (
+            <>
+              <DialogHeader>
+                <DialogTitle className="text-base font-bold text-slate-900">{selectedBatch.name}</DialogTitle>
+              </DialogHeader>
+              <div className="space-y-2.5 text-[13px] text-slate-600 py-2">
+                <p><span className="font-semibold text-slate-800">Course:</span> {selectedBatch.course}</p>
+                <p><span className="font-semibold text-slate-800">Trainer:</span> {selectedBatch.trainer}</p>
+                <p><span className="font-semibold text-slate-800">Enrolled Learners:</span> {selectedBatch.learners}</p>
+                <p><span className="font-semibold text-slate-800">Timeline:</span> {selectedBatch.timeline}</p>
+                <p><span className="font-semibold text-slate-800">Status:</span> {selectedBatch.status}</p>
+              </div>
+              <DialogFooter className="bg-transparent border-t border-slate-100 pt-3 p-0 -mx-0 -mb-0">
+                <Button type="button" variant="outline" onClick={() => setSelectedBatch(null)}>Close</Button>
+              </DialogFooter>
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
 
       {/* Create Batch Modal */}
       <Dialog open={showCreateModal} onOpenChange={setShowCreateModal}>

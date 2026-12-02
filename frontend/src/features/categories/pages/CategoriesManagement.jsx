@@ -1,15 +1,23 @@
 import { useState, useEffect } from "react";
-import { useNavigate } from "react-router-dom";
-import { FolderOpen, Users, Edit, Search, Filter, Grid, List, ChevronLeft, ChevronRight, Play } from "lucide-react";
+import { FolderOpen, Edit, Search, Filter, Grid, List, ChevronLeft, ChevronRight } from "lucide-react";
 import categoryService from "@/features/categories/services/categoryService";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/shared/components/ui/dialog";
+import EmptyState from "@/shared/components/EmptyState";
+import { toast } from "sonner";
 
 export default function CategoriesManagement() {
   const navigate = useNavigate();
   const [viewType, setViewType] = useState("grid");
   const [searchQuery, setSearchQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState("All");
+  const [editingCategory, setEditingCategory] = useState(null);
   const [categories, setCategories] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [currentPage, setCurrentPage] = useState(1);
+  const itemsPerPage = 6;
 
   const loadCategories = () => {
+    setLoading(true);
     categoryService.getAllCategories().then(data => {
       if (data && Array.isArray(data)) {
         setCategories(data.map(c => ({
@@ -22,17 +30,42 @@ export default function CategoriesManagement() {
           image: c.imageUrl || "https://images.unsplash.com/photo-1498050108023-c5249f4df085?w=400&fit=crop"
         })));
       }
-    }).catch(() => {});
+    }).catch(() => {
+      toast.error("Failed to load categories");
+    }).finally(() => setLoading(false));
   };
 
   useEffect(() => {
     loadCategories();
   }, []);
 
-  const filteredCategories = categories.filter(c =>
-    c.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    c.desc.toLowerCase().includes(searchQuery.toLowerCase())
-  );
+  const handleSaveCategory = (e) => {
+    e.preventDefault();
+    const formData = new FormData();
+    formData.append("name", editingCategory.name);
+    formData.append("description", editingCategory.desc);
+    formData.append("status", editingCategory.status || "Active");
+
+    categoryService.updateCategory(editingCategory.id, formData).then(() => {
+      toast.success("Category updated");
+      loadCategories();
+      setEditingCategory(null);
+    }).catch(() => {
+      toast.error("Failed to update category");
+    });
+  };
+
+  const filteredCategories = categories.filter(c => {
+    const matchesSearch =
+      c.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      c.desc.toLowerCase().includes(searchQuery.toLowerCase());
+    const matchesStatus = statusFilter === "All" || c.status === statusFilter;
+    return matchesSearch && matchesStatus;
+  });
+
+  const totalPages = Math.max(1, Math.ceil(filteredCategories.length / itemsPerPage));
+  const safePage = Math.min(currentPage, totalPages);
+  const paginatedCategories = filteredCategories.slice((safePage - 1) * itemsPerPage, safePage * itemsPerPage);
 
   return (
     <div className="space-y-6">
@@ -72,31 +105,63 @@ export default function CategoriesManagement() {
 
       {/* Control Bar */}
       <div className="flex flex-wrap items-center justify-between gap-4 bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
-        <div className="flex flex-1 items-center gap-3 min-w-[300px]">
-          <div className="relative flex-1">
+        <div className="flex flex-1 flex-wrap items-center gap-3 min-w-0 w-full sm:w-auto">
+          <div className="relative flex-1 min-w-[200px]">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={14} />
             <input
               type="text"
+              aria-label="Search categories"
               value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
+              onChange={(e) => {
+                setSearchQuery(e.target.value);
+                setCurrentPage(1);
+              }}
               className="w-full bg-white border border-slate-200 rounded-lg py-2 pl-9 pr-4 text-[12px] text-slate-700 focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary"
               placeholder="Search categories..."
             />
           </div>
-          <button className="flex items-center gap-1.5 px-3 py-2 bg-white border border-slate-200 text-slate-700 rounded-lg text-[12px] font-semibold hover:bg-slate-50 transition-colors">
-            <Filter size={14} className="text-slate-450" />
-            <span>Filters</span>
+          <button
+            type="button"
+            onClick={() => {
+              const next = statusFilter === "All" ? "Active" : statusFilter === "Active" ? "Inactive" : "All";
+              setStatusFilter(next);
+              setCurrentPage(1);
+            }}
+            className="flex items-center gap-1.5 px-3 py-2 bg-white border border-slate-200 text-slate-700 rounded-lg text-[12px] font-semibold hover:bg-slate-50 transition-colors cursor-pointer"
+          >
+            <Filter size={14} className="text-slate-400" />
+            <span>Status: {statusFilter}</span>
           </button>
         </div>
         <div className="flex items-center gap-4 text-[12px] text-slate-500 font-medium">
-          <span>Showing {filteredCategories.length} of 24 Categories</span>
+          <span>Showing {paginatedCategories.length} of {filteredCategories.length} Categories</span>
         </div>
       </div>
 
-      {/* Grid View */}
-      {viewType === "grid" && (
+      {/* Loading / Empty / Views */}
+      {loading ? (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {filteredCategories.map((c) => (
+          {[1, 2, 3].map((i) => (
+            <div key={i} className="h-72 bg-white border border-slate-200 rounded-xl animate-pulse" />
+          ))}
+        </div>
+      ) : filteredCategories.length === 0 ? (
+        <EmptyState
+          size="sm"
+          icon={FolderOpen}
+          title="No categories found"
+          description="Try adjusting your search query or status filter."
+          primaryAction={{
+            label: "Reset Filters",
+            onClick: () => {
+              setSearchQuery("");
+              setStatusFilter("All");
+            },
+          }}
+        />
+      ) : viewType === "grid" ? (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+          {paginatedCategories.map((c) => (
             <div key={c.id} className="group bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden hover:shadow-md transition-all">
               <div className="relative h-40">
                 <img className="w-full h-full object-cover" src={c.image} alt={c.name} />
@@ -118,16 +183,18 @@ export default function CategoriesManagement() {
                   <div className="flex gap-4 text-[11px] text-slate-500 font-bold">
                     <div>
                       <p className="text-[9px] text-slate-400 uppercase tracking-widest leading-none">Courses</p>
-                      <p className="text-[13px] font-black text-slate-805 mt-1">{c.courses}</p>
+                      <p className="text-[13px] font-black text-slate-800 mt-1">{c.courses}</p>
                     </div>
                     <div>
                       <p className="text-[9px] text-slate-400 uppercase tracking-widest leading-none">Learners</p>
-                      <p className="text-[13px] font-black text-slate-805 mt-1">{c.learners}</p>
+                      <p className="text-[13px] font-black text-slate-800 mt-1">{c.learners}</p>
                     </div>
                   </div>
                   <button
-                    onClick={() => navigate(`/categories/${c.id}/edit`)}
-                    className="text-primary hover:bg-purple-50 p-2 rounded-lg transition-colors border border-transparent hover:border-primary/10"
+                    type="button"
+                    aria-label={`Edit ${c.name}`}
+                    onClick={() => setEditingCategory(c)}
+                    className="text-primary hover:bg-purple-50 p-2 rounded-lg transition-colors border border-transparent hover:border-primary/10 cursor-pointer"
                   >
                     <Edit size={14} />
                   </button>
@@ -136,28 +203,25 @@ export default function CategoriesManagement() {
             </div>
           ))}
         </div>
-      )}
-
-      {/* Table View */}
-      {viewType === "table" && (
+      ) : (
         <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="bg-slate-50 border-b border-slate-200">
-                  <th className="p-3 text-[10px] font-bold text-slate-450 uppercase tracking-wider">Category</th>
-                  <th className="p-3 text-[10px] font-bold text-slate-450 uppercase tracking-wider">Description</th>
-                  <th className="p-3 text-[10px] font-bold text-slate-450 uppercase tracking-wider text-center">Courses</th>
-                  <th className="p-3 text-[10px] font-bold text-slate-450 uppercase tracking-wider text-center">Learners</th>
-                  <th className="p-3 text-[10px] font-bold text-slate-450 uppercase tracking-wider">Status</th>
-                  <th className="p-3 text-[10px] font-bold text-slate-450 uppercase tracking-wider text-right">Actions</th>
+                  <th className="p-3 text-[10px] font-bold text-slate-500 uppercase tracking-wider">Category</th>
+                  <th className="p-3 text-[10px] font-bold text-slate-500 uppercase tracking-wider">Description</th>
+                  <th className="p-3 text-[10px] font-bold text-slate-500 uppercase tracking-wider text-center">Courses</th>
+                  <th className="p-3 text-[10px] font-bold text-slate-500 uppercase tracking-wider text-center">Learners</th>
+                  <th className="p-3 text-[10px] font-bold text-slate-500 uppercase tracking-wider">Status</th>
+                  <th className="p-3 text-[10px] font-bold text-slate-500 uppercase tracking-wider text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {filteredCategories.map((c) => (
+                {paginatedCategories.map((c) => (
                   <tr key={c.id} className="hover:bg-slate-50/50 transition-colors">
                     <td className="p-3">
-                      <span className="text-[12px] font-semibold text-slate-850">{c.name}</span>
+                      <span className="text-[12px] font-semibold text-slate-800">{c.name}</span>
                     </td>
                     <td className="p-3 text-[12px] text-slate-500 max-w-[320px] truncate">{c.desc}</td>
                     <td className="p-3 text-[12px] font-bold text-slate-800 text-center">{c.courses}</td>
@@ -169,8 +233,10 @@ export default function CategoriesManagement() {
                     </td>
                     <td className="p-3 text-right">
                       <button
-                        onClick={() => navigate(`/categories/${c.id}/edit`)}
-                        className="text-primary hover:bg-purple-50 p-1.5 rounded transition-all inline-block border border-transparent hover:border-primary/10"
+                        type="button"
+                        aria-label={`Edit ${c.name}`}
+                        onClick={() => setEditingCategory(c)}
+                        className="text-primary hover:bg-purple-50 p-1.5 rounded transition-all inline-block border border-transparent hover:border-primary/10 cursor-pointer"
                       >
                         <Edit size={13} />
                       </button>
@@ -184,19 +250,31 @@ export default function CategoriesManagement() {
       )}
 
       {/* Pagination */}
-      <div className="flex items-center justify-between border-t border-slate-200 pt-4 text-[12px] text-slate-500 font-medium">
-        <span>Showing {filteredCategories.length} of 24 Categories</span>
-        <div className="flex items-center gap-1.5">
-          <button className="w-7 h-7 flex items-center justify-center border border-slate-250 rounded hover:bg-slate-100 transition-colors text-slate-450 disabled:opacity-40" disabled>
-            <ChevronLeft size={14} />
-          </button>
-          <button className="w-7 h-7 flex items-center justify-center border border-primary bg-primary text-white rounded text-[11px] font-bold">1</button>
-          <button className="w-7 h-7 flex items-center justify-center border border-slate-250 rounded hover:bg-slate-100 transition-colors text-[11px] text-slate-650">2</button>
-          <button className="w-7 h-7 flex items-center justify-center border border-slate-250 rounded hover:bg-slate-100 transition-colors text-slate-450">
-            <ChevronRight size={14} />
-          </button>
+      {totalPages > 1 && (
+        <div className="flex items-center justify-between border-t border-slate-200 pt-4 text-[12px] text-slate-500 font-medium">
+          <span>Page {safePage} of {totalPages}</span>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              aria-label="Previous page"
+              onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+              disabled={safePage === 1}
+              className="w-7 h-7 flex items-center justify-center border border-slate-200 rounded hover:bg-slate-100 transition-colors text-slate-500 disabled:opacity-40 cursor-pointer"
+            >
+              <ChevronLeft size={14} />
+            </button>
+            <button
+              type="button"
+              aria-label="Next page"
+              onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+              disabled={safePage === totalPages}
+              className="w-7 h-7 flex items-center justify-center border border-slate-200 rounded hover:bg-slate-100 transition-colors text-slate-500 disabled:opacity-40 cursor-pointer"
+            >
+              <ChevronRight size={14} />
+            </button>
+          </div>
         </div>
-      </div>
+      )}
 
     </div>
   );

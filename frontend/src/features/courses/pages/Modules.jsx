@@ -9,6 +9,7 @@ import ModulesPane from "@/features/courses/components/modules/ModulesPane";
 import SubModulesPane from "@/features/courses/components/modules/SubModulesPane";
 import ModulesDialogs from "@/features/courses/components/modules/ModulesDialogs";
 import EmptyState from "@/shared/components/EmptyState";
+import DeleteDialog from "@/shared/components/DeleteDialog";
 import {
   Dialog,
   DialogContent,
@@ -56,6 +57,10 @@ export default function Modules() {
     handleOpenSubModuleModal,
     handleSaveSubModule,
     handleDeleteSubModule,
+    deleteTarget,
+    setDeleteTarget,
+    deleting,
+    confirmDelete,
     openContentLibraryDialog,
     handleConfirmOpenContentLibrary,
   } = useModules();
@@ -197,6 +202,15 @@ export default function Modules() {
         </div>
       )}
 
+      <DeleteDialog
+        show={!!deleteTarget}
+        title={deleteTarget?.type === "module" ? "Delete Module" : "Delete Submodule"}
+        message="This action cannot be undone."
+        itemName={deleteTarget?.label}
+        deleting={deleting}
+        onCancel={() => setDeleteTarget(null)}
+        onConfirm={confirmDelete}
+      />
     </AppLayout>
   );
 }

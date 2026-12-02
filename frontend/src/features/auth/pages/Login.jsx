@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import {
   GraduationCap,
   ArrowLeft,
@@ -14,7 +14,19 @@ import {
   BookOpen,
   CheckCircle2,
   Sparkles,
+  KeyRound,
 } from "lucide-react";
+import { toast } from "sonner";
+import { useAuth, isPathAllowedForRole } from "@/features/auth/context/AuthContext";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
+} from "@/shared/components/ui/dialog";
+import { Button } from "@/shared/components/ui/button";
 
 /* ─── Demo credentials (unchanged) ─── */
 const DEMO_CREDS = {
@@ -25,14 +37,17 @@ const DEMO_CREDS = {
 };
 
 const CARD_META = [
-  { key: "admin",   icon: Shield,    color: "#84117C", bg: "rgba(108,29,95,0.08)",  border: "rgba(108,29,95,0.2)" },
-  { key: "trainer", icon: BookOpen,  color: "#84117C", bg: "rgba(108,29,95,0.08)",  border: "rgba(108,29,95,0.2)" },
-  { key: "manager", icon: Briefcase, color: "#84117C", bg: "rgba(132,17,124,0.08)", border: "rgba(132,17,124,0.2)" },
-  { key: "student", icon: Users,     color: "#01ac9f", bg: "rgba(1,172,159,0.08)",  border: "rgba(1,172,159,0.2)" },
+  { key: "admin",   icon: Shield,    accentClass: "text-[#6C1D5F] bg-[#6C1D5F]/10 border-[#6C1D5F]/20", activeClass: "bg-[#6C1D5F]/10 border-[#6C1D5F]/40" },
+  { key: "trainer", icon: BookOpen,  accentClass: "text-[#84117C] bg-[#84117C]/10 border-[#84117C]/20", activeClass: "bg-[#84117C]/10 border-[#84117C]/40" },
+  { key: "manager", icon: Briefcase, accentClass: "text-[#84117C] bg-[#84117C]/10 border-[#84117C]/20", activeClass: "bg-[#84117C]/10 border-[#84117C]/40" },
+  { key: "student", icon: Users,     accentClass: "text-[#01ac9f] bg-[#01ac9f]/10 border-[#01ac9f]/25", activeClass: "bg-[#01ac9f]/10 border-[#01ac9f]/40" },
 ];
 
 export default function Login() {
   const navigate = useNavigate();
+  const location = useLocation();
+  const { login } = useAuth();
+
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [role, setRole] = useState("student");
@@ -40,16 +55,24 @@ export default function Login() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [activeCard, setActiveCard] = useState(null);
-  const [hoveredCard, setHoveredCard] = useState(null);
 
-  /* ── Handlers (unchanged logic) ── */
-  const doLogin = (route) => {
+  // Forgot password dialog
+  const [forgotOpen, setForgotOpen] = useState(false);
+  const [resetEmail, setResetEmail] = useState("");
+  const [resetSending, setResetSending] = useState(false);
+
+  const fromPath = location.state?.from;
+
+  const doLogin = (roleKey, defaultRoute) => {
     setLoading(true);
     setError("");
     setTimeout(() => {
+      login(roleKey);
       setLoading(false);
-      navigate(route);
-    }, 900);
+      const target = fromPath && isPathAllowedForRole(fromPath, roleKey) ? fromPath : defaultRoute;
+      toast.success(`Signed in to ${DEMO_CREDS[roleKey].label}`);
+      navigate(target, { replace: true });
+    }, 450);
   };
 
   const handleQuickLogin = (type) => {
@@ -58,175 +81,150 @@ export default function Login() {
     setEmail(cred.email);
     setPassword(cred.password);
     setRole(cred.role);
-    doLogin(cred.route);
+    doLogin(cred.role, cred.route);
   };
 
   const handleSubmit = (e) => {
     e.preventDefault();
     setError("");
-    const adminCred = DEMO_CREDS.admin;
-    const trainerCred = DEMO_CREDS.trainer;
-    const studentCred = DEMO_CREDS.student;
-    const managerCred = DEMO_CREDS.manager;
+    const normalizedEmail = email.trim().toLowerCase();
 
-    if (email === adminCred.email && password === adminCred.password) {
-      doLogin(adminCred.route);
-    } else if (email === trainerCred.email && password === trainerCred.password) {
-      doLogin(trainerCred.route);
-    } else if (email === studentCred.email && password === studentCred.password) {
-      doLogin(studentCred.route);
-    } else if (email === managerCred.email && password === managerCred.password) {
-      doLogin(managerCred.route);
+    const matchedEntry = Object.values(DEMO_CREDS).find(
+      (cred) => cred.email === normalizedEmail && cred.password === password
+    );
+
+    if (matchedEntry) {
+      doLogin(matchedEntry.role, matchedEntry.route);
     } else {
       setError("Invalid credentials. Please check your email and password.");
     }
   };
 
-  /* ── Render ── */
+  const handleResetPassword = (e) => {
+    e.preventDefault();
+    if (!resetEmail.trim()) return;
+    setResetSending(true);
+    setTimeout(() => {
+      setResetSending(false);
+      setForgotOpen(false);
+      toast.success(`Password reset instructions sent to ${resetEmail.trim()}`);
+      setResetEmail("");
+    }, 500);
+  };
+
+  const submitGradient =
+    role === "admin"
+      ? "bg-gradient-to-r from-[#6C1D5F] to-[#84117C] shadow-[#6C1D5F]/25"
+      : role === "manager" || role === "trainer"
+      ? "bg-gradient-to-r from-[#84117C] to-[#a8249f] shadow-[#84117C]/20"
+      : "bg-gradient-to-r from-[#009e92] to-[#01ac9f] shadow-[#01ac9f]/20";
+
   return (
-    <div style={{ minHeight: "100vh", display: "flex", fontFamily: "'Geist Variable', sans-serif", background: "#ffffff", color: "#1b1c1c", overflow: "hidden" }}>
+    <div className="min-h-screen flex flex-col md:flex-row bg-white text-slate-900">
+      {/* ════════════════ LEFT PANEL (Desktop & Tablet) ════════════════ */}
+      <aside className="hidden md:flex flex-col justify-between p-10 lg:p-12 w-[45%] min-w-[340px] max-w-[580px] bg-gradient-to-br from-[#f8f7fa] via-[#f0ecf4] to-[#e8e0ec] border-r border-slate-200/80 relative overflow-hidden shrink-0">
+        <div
+          aria-hidden="true"
+          className="absolute -top-20 -right-20 w-80 h-80 rounded-full pointer-events-none"
+          style={{ background: "radial-gradient(circle, rgba(132,17,124,0.1) 0%, transparent 70%)" }}
+        />
+        <div
+          aria-hidden="true"
+          className="absolute -bottom-16 -left-16 w-64 h-64 rounded-full pointer-events-none"
+          style={{ background: "radial-gradient(circle, rgba(1,172,159,0.08) 0%, transparent 70%)" }}
+        />
 
-      {/* ════════════════ LEFT PANEL ════════════════ */}
-      <div
-        className="hidden-mobile"
-        style={{
-          display: "flex",
-          flexDirection: "column",
-          justifyContent: "space-between",
-          padding: "48px 48px",
-          width: "45%",
-          minWidth: "380px",
-          background: "linear-gradient(160deg, #f8f7fa 0%, #f0ecf4 40%, #e8e0ec 100%)",
-          borderRight: "1px solid rgba(0,0,0,0.08)",
-          position: "relative",
-          overflow: "hidden",
-          flexShrink: 0,
-        }}
-      >
-        {/* Decorative glows */}
-        <div style={{ position: "absolute", top: "-80px", right: "-80px", width: "320px", height: "320px", background: "radial-gradient(circle, rgba(132,17,124,0.1) 0%, transparent 70%)", borderRadius: "50%", pointerEvents: "none" }} />
-        <div style={{ position: "absolute", bottom: "-60px", left: "-60px", width: "260px", height: "260px", background: "radial-gradient(circle, rgba(1,172,159,0.08) 0%, transparent 70%)", borderRadius: "50%", pointerEvents: "none" }} />
-
-        {/* Grid pattern overlay */}
-        <div style={{
-          position: "absolute", inset: 0, pointerEvents: "none", opacity: 0.03,
-          backgroundImage: "linear-gradient(rgba(108,29,95,0.3) 1px, transparent 1px), linear-gradient(90deg, rgba(108,29,95,0.3) 1px, transparent 1px)",
-          backgroundSize: "60px 60px",
-        }} />
-
-        {/* Top: back link */}
-        <Link to="/" style={{ display: "inline-flex", alignItems: "center", gap: "6px", color: "rgba(27,28,28,0.55)", fontSize: "13px", fontWeight: 600, textDecoration: "none", transition: "color 0.2s", position: "relative" }}
-          onMouseEnter={e => e.currentTarget.style.color = "#1b1c1c"}
-          onMouseLeave={e => e.currentTarget.style.color = "rgba(27,28,28,0.55)"}
+        <Link
+          to="/"
+          className="inline-flex items-center gap-1.5 text-slate-600 hover:text-slate-900 text-[13px] font-semibold transition-colors relative w-fit"
         >
           <ArrowLeft size={15} /> Back to Home
         </Link>
 
-        {/* Middle: branding + text */}
-        <div style={{ position: "relative" }}>
-          <div style={{
-            width: "56px", height: "56px", borderRadius: "16px",
-            background: "linear-gradient(135deg, #6C1D5F, #84117C)",
-            display: "flex", alignItems: "center", justifyContent: "center",
-            marginBottom: "28px",
-            boxShadow: "0 8px 24px rgba(108,29,95,0.25)",
-          }}>
-            <GraduationCap size={26} color="#fff" />
+        <div className="relative my-auto py-8">
+          <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-[#6C1D5F] to-[#84117C] flex items-center justify-center mb-7 shadow-lg shadow-[#6C1D5F]/25">
+            <GraduationCap size={26} className="text-white" />
           </div>
-          <h2 style={{ fontSize: "clamp(22px, 2.5vw, 32px)", fontWeight: 800, color: "#1b1c1c", lineHeight: 1.2, letterSpacing: "-0.02em", marginBottom: "16px" }}>
+          <h2 className="text-2xl lg:text-3xl font-extrabold text-slate-900 leading-tight tracking-tight mb-4">
             Elevating Capabilities<br />Across Engineering Teams
           </h2>
-          <p style={{ fontSize: "14px", color: "rgba(27,28,28,0.6)", lineHeight: 1.7, maxWidth: "340px" }}>
+          <p className="text-sm text-slate-600 leading-relaxed max-w-sm">
             Access personalized training tracks, monitor learning investments, and manage corporate capabilities from one powerful hub.
           </p>
 
-          {/* Feature chips */}
-          <div style={{ display: "flex", flexDirection: "column", gap: "10px", marginTop: "32px" }}>
-            {["AI-Powered Learning Paths", "Real-Time Skill Analytics", "Certification Management"].map((f, i) => (
-              <div key={i} style={{ display: "flex", alignItems: "center", gap: "10px", fontSize: "13px", color: "rgba(27,28,28,0.75)" }}>
-                <div style={{ width: "22px", height: "22px", borderRadius: "6px", background: "rgba(1,172,159,0.1)", border: "1px solid rgba(1,172,159,0.25)", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
-                  <CheckCircle2 size={13} color="#01ac9f" />
-                </div>
+          <ul className="flex flex-col gap-2.5 mt-8">
+            {["AI-Powered Learning Paths", "Real-Time Skill Analytics", "Certification Management"].map((f) => (
+              <li key={f} className="flex items-center gap-2.5 text-[13px] text-slate-700 font-medium">
+                <span className="w-5 h-5 rounded-md bg-[#01ac9f]/10 border border-[#01ac9f]/25 flex items-center justify-center shrink-0">
+                  <CheckCircle2 size={13} className="text-[#01ac9f]" />
+                </span>
                 {f}
-              </div>
+              </li>
             ))}
-          </div>
+          </ul>
         </div>
 
-        {/* Bottom: copyright */}
-        <div style={{ fontSize: "11px", color: "rgba(27,28,28,0.4)", position: "relative" }}>
+        <p className="text-[11px] text-slate-500 relative">
           © {new Date().getFullYear()} Xebia Learning System. All rights reserved.
-        </div>
-      </div>
+        </p>
+      </aside>
 
       {/* ════════════════ RIGHT PANEL ════════════════ */}
-      <div style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", padding: "40px 24px", background: "#ffffff", position: "relative", overflow: "auto" }}>
-        {/* Subtle background pattern */}
-        <div style={{ position: "absolute", inset: 0, background: "radial-gradient(ellipse at 70% 30%, rgba(108,29,95,0.04), transparent 60%)", pointerEvents: "none" }} />
+      <main className="flex-1 flex items-center justify-center px-5 py-8 sm:px-8 bg-white relative overflow-y-auto">
+        <div className="w-full max-w-[440px] relative">
+          {/* Mobile back link */}
+          <div className="flex items-center justify-between md:hidden mb-6">
+            <Link
+              to="/"
+              className="inline-flex items-center gap-1.5 text-slate-600 hover:text-slate-900 text-[13px] font-semibold"
+            >
+              <ArrowLeft size={15} /> Back to Home
+            </Link>
+          </div>
 
-        <div style={{ width: "100%", maxWidth: "440px", position: "relative" }}>
-          {/* Mobile brand */}
-          <div style={{ display: "flex", alignItems: "center", gap: "10px", marginBottom: "32px" }}>
-            <div style={{ width: "34px", height: "34px", borderRadius: "10px", background: "linear-gradient(135deg, #6C1D5F, #84117C)", display: "flex", alignItems: "center", justifyContent: "center" }}>
-              <GraduationCap size={17} color="#fff" />
+          {/* Brand */}
+          <div className="flex items-center gap-2.5 mb-7">
+            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#6C1D5F] to-[#84117C] flex items-center justify-center shrink-0">
+              <GraduationCap size={18} className="text-white" />
             </div>
             <div>
-              <div style={{ fontSize: "15px", fontWeight: 800, color: "#1b1c1c", lineHeight: 1 }}>Xebia LMS</div>
-              <div style={{ fontSize: "9px", fontWeight: 700, color: "#84117C", textTransform: "uppercase", letterSpacing: "0.08em", marginTop: "2px" }}>Enterprise Suite</div>
+              <div className="text-[15px] font-extrabold text-slate-900 leading-none">Xebia LMS</div>
+              <div className="text-[9.5px] font-bold text-[#84117C] uppercase tracking-widest mt-1">
+                Enterprise Suite
+              </div>
             </div>
           </div>
 
-          <h1 style={{ fontSize: "24px", fontWeight: 800, color: "#1b1c1c", letterSpacing: "-0.02em", marginBottom: "6px" }}>Welcome Back</h1>
-          <p style={{ fontSize: "13px", color: "rgba(27,28,28,0.5)", marginBottom: "28px" }}>Sign in to access your learning portal</p>
+          <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight mb-1.5">Welcome Back</h1>
+          <p className="text-[13px] text-slate-500 mb-6">Sign in to access your learning portal</p>
 
           {/* ── Quick Access Cards ── */}
-          <div style={{ marginBottom: "24px" }}>
-            <div style={{ display: "flex", alignItems: "center", gap: "6px", fontSize: "11px", fontWeight: 700, color: "rgba(27,28,28,0.45)", textTransform: "uppercase", letterSpacing: "0.08em", marginBottom: "10px" }}>
-              <Sparkles size={12} />
+          <div className="mb-6">
+            <div className="flex items-center gap-1.5 text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-2.5">
+              <Sparkles size={12} className="text-[#84117C]" />
               Quick Access
             </div>
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px" }}>
-              {CARD_META.map(({ key, icon: Icon, color, bg, border }) => {
+            <div className="grid grid-cols-1 xs:grid-cols-2 sm:grid-cols-2 gap-2.5">
+              {CARD_META.map(({ key, icon: Icon, accentClass, activeClass }) => {
                 const cred = DEMO_CREDS[key];
                 const isActive = activeCard === key;
-                const isHovered = hoveredCard === key;
                 return (
                   <button
                     key={key}
                     type="button"
+                    disabled={loading}
                     onClick={() => handleQuickLogin(key)}
-                    onMouseEnter={() => setHoveredCard(key)}
-                    onMouseLeave={() => setHoveredCard(null)}
-                    style={{
-                      padding: "12px 8px",
-                      borderRadius: "12px",
-                      background: isActive ? bg : isHovered ? "#ffffff" : "#f8f7fa",
-                      border: isActive ? `1.5px solid ${border}` : isHovered ? "1.5px solid rgba(108,29,95,0.25)" : "1.5px solid rgba(0,0,0,0.08)",
-                      cursor: "pointer",
-                      textAlign: "left",
-                      transition: "all 0.25s cubic-bezier(0.4,0,0.2,1)",
-                      boxShadow: isHovered
-                        ? "0 8px 24px rgba(0,0,0,0.06), 0 2px 8px rgba(0,0,0,0.04)"
-                        : "0 1px 2px rgba(0,0,0,0.03)",
-                      transform: isHovered ? "translateY(-2px)" : "none",
-                    }}
+                    className={`p-3 rounded-xl border text-left transition-all cursor-pointer disabled:opacity-60 ${
+                      isActive
+                        ? activeClass
+                        : "bg-slate-50/80 border-slate-200 hover:bg-white hover:border-[#6C1D5F]/30 hover:shadow-sm"
+                    }`}
                   >
-                    <div style={{
-                      width: "30px", height: "30px", borderRadius: "8px",
-                      background: bg, border: `1px solid ${border}`,
-                      display: "flex", alignItems: "center", justifyContent: "center",
-                      marginBottom: "10px",
-                      transition: "transform 0.2s",
-                      transform: isHovered ? "scale(1.05)" : "scale(1)",
-                    }}>
-                      <Icon size={15} color={color} />
+                    <div className={`w-8 h-8 rounded-lg border flex items-center justify-center mb-2.5 ${accentClass}`}>
+                      <Icon size={15} />
                     </div>
-                    <div style={{ fontSize: "11px", fontWeight: 700, color: "#1b1c1c", marginBottom: "3px", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-                      {cred.label}
-                    </div>
-                    <div style={{ fontSize: "9px", color: "rgba(27,28,28,0.45)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-                      {cred.email}
-                    </div>
+                    <div className="text-[12px] font-bold text-slate-900 truncate">{cred.label}</div>
+                    <div className="text-[11px] text-slate-500 truncate mt-0.5">{cred.email}</div>
                   </button>
                 );
               })}
@@ -234,43 +232,52 @@ export default function Login() {
           </div>
 
           {/* Divider */}
-          <div style={{ display: "flex", alignItems: "center", gap: "12px", marginBottom: "24px" }}>
-            <div style={{ flex: 1, height: "1px", background: "rgba(0,0,0,0.08)" }} />
-            <span style={{ fontSize: "11px", color: "rgba(27,28,28,0.4)", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.06em", flexShrink: 0 }}>Or sign in manually</span>
-            <div style={{ flex: 1, height: "1px", background: "rgba(0,0,0,0.08)" }} />
+          <div className="flex items-center gap-3 mb-5">
+            <div className="flex-1 h-px bg-slate-200" />
+            <span className="text-[11px] text-slate-500 font-bold uppercase tracking-wider shrink-0">
+              Or sign in manually
+            </span>
+            <div className="flex-1 h-px bg-slate-200" />
           </div>
 
           {/* ── Form ── */}
-          <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
-            {/* Role toggle */}
+          <form onSubmit={handleSubmit} className="flex flex-col gap-4" noValidate>
+            {/* Role selector */}
             <div>
-              <label style={{ fontSize: "11px", fontWeight: 700, color: "rgba(27,28,28,0.45)", textTransform: "uppercase", letterSpacing: "0.06em", display: "block", marginBottom: "8px" }}>Login Profile</label>
-              <div style={{ display: "flex", gap: "4px", background: "#f8f7fa", border: "1px solid rgba(0,0,0,0.08)", borderRadius: "10px", padding: "4px", flexWrap: "wrap" }}>
-                {["student", "trainer", "manager", "admin"].map(r => {
-                  let activeBg = "#01ac9f"; // student
-                  if (r === "admin") activeBg = "#6C1D5F";
-                  if (r === "manager") activeBg = "#84117C";
-                  if (r === "trainer") activeBg = "#84117C";
+              <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block mb-2">
+                Login Profile
+              </span>
+              <div
+                role="radiogroup"
+                aria-label="Login Profile"
+                className="grid grid-cols-2 sm:grid-cols-4 gap-1 bg-slate-100 border border-slate-200 rounded-xl p-1"
+              >
+                {["student", "trainer", "manager", "admin"].map((r) => {
                   const isSelected = role === r;
-
+                  const activeBg =
+                    r === "student"
+                      ? "bg-[#01ac9f] text-white shadow-sm"
+                      : r === "admin"
+                      ? "bg-[#6C1D5F] text-white shadow-sm"
+                      : "bg-[#84117C] text-white shadow-sm";
+                  const label = r.charAt(0).toUpperCase() + r.slice(1);
                   return (
-                    <button key={r} type="button" onClick={() => { setRole(r); setEmail(DEMO_CREDS[r].email); setPassword(DEMO_CREDS[r].password); }}
-                      style={{
-                        flex: "1 1 calc(50% - 4px)",
-                        minWidth: "75px",
-                        padding: "7px 0",
-                        borderRadius: "7px",
-                        fontSize: "12px",
-                        fontWeight: 700,
-                        cursor: "pointer",
-                        border: "none",
-                        transition: "all 0.2s cubic-bezier(0.4,0,0.2,1)",
-                        background: isSelected ? activeBg : "transparent",
-                        color: isSelected ? "#fff" : "rgba(27,28,28,0.45)",
-                        boxShadow: isSelected ? `0 2px 8px ${r === "student" ? "rgba(1,172,159,0.25)" : "rgba(108,29,95,0.25)"}` : "none",
+                    <button
+                      key={r}
+                      type="button"
+                      role="radio"
+                      aria-checked={isSelected}
+                      onClick={() => {
+                        setRole(r);
+                        setEmail(DEMO_CREDS[r].email);
+                        setPassword(DEMO_CREDS[r].password);
+                        setError("");
                       }}
+                      className={`py-2 px-2 rounded-lg text-[12px] font-bold transition-all cursor-pointer ${
+                        isSelected ? activeBg : "bg-transparent text-slate-600 hover:text-slate-900"
+                      }`}
                     >
-                      {r === "student" ? "Student" : r === "trainer" ? "Trainer" : r === "manager" ? "Manager" : "Admin"}
+                      {label}
                     </button>
                   );
                 })}
@@ -279,34 +286,71 @@ export default function Login() {
 
             {/* Email */}
             <div>
-              <label style={{ fontSize: "11px", fontWeight: 700, color: "rgba(27,28,28,0.45)", textTransform: "uppercase", letterSpacing: "0.06em", display: "block", marginBottom: "8px" }}>Email Address</label>
-              <div style={{ position: "relative" }}>
-                <Mail size={15} style={{ position: "absolute", left: "14px", top: "50%", transform: "translateY(-50%)", color: "rgba(27,28,28,0.35)", pointerEvents: "none" }} />
-                <input type="email" required value={email} onChange={e => setEmail(e.target.value)}
+              <label
+                htmlFor="login-email"
+                className="text-[11px] font-bold text-slate-600 uppercase tracking-wider block mb-1.5"
+              >
+                Email Address
+              </label>
+              <div className="relative">
+                <Mail
+                  size={15}
+                  className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"
+                />
+                <input
+                  id="login-email"
+                  type="email"
+                  required
+                  autoComplete="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
                   placeholder={DEMO_CREDS[role]?.email}
-                  style={{ width: "100%", paddingLeft: "40px", paddingRight: "14px", paddingTop: "11px", paddingBottom: "11px", background: "#ffffff", border: "1px solid rgba(0,0,0,0.12)", borderRadius: "10px", fontSize: "13px", color: "#1b1c1c", outline: "none", boxSizing: "border-box", fontFamily: "inherit", transition: "all 0.2s" }}
-                  onFocus={e => { e.target.style.borderColor = "rgba(108,29,95,0.5)"; e.target.style.boxShadow = "0 0 0 3px rgba(108,29,95,0.06)"; }}
-                  onBlur={e => { e.target.style.borderColor = "rgba(0,0,0,0.12)"; e.target.style.boxShadow = "none"; }}
+                  className="w-full pl-10 pr-3.5 py-2.5 bg-white border border-slate-300 rounded-xl text-[13px] text-slate-900 placeholder:text-slate-400 focus:border-[#6C1D5F] focus:ring-2 focus:ring-[#6C1D5F]/15 transition-all"
                 />
               </div>
             </div>
 
             {/* Password */}
             <div>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
-                <label style={{ fontSize: "11px", fontWeight: 700, color: "rgba(27,28,28,0.45)", textTransform: "uppercase", letterSpacing: "0.06em" }}>Password</label>
-                <a href="#" style={{ fontSize: "11px", fontWeight: 600, color: "#84117C", textDecoration: "none" }}>Forgot password?</a>
+              <div className="flex justify-between items-center mb-1.5">
+                <label
+                  htmlFor="login-password"
+                  className="text-[11px] font-bold text-slate-600 uppercase tracking-wider"
+                >
+                  Password
+                </label>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setResetEmail(email);
+                    setForgotOpen(true);
+                  }}
+                  className="text-[11.5px] font-semibold text-[#84117C] hover:underline bg-transparent border-none p-0 cursor-pointer"
+                >
+                  Forgot password?
+                </button>
               </div>
-              <div style={{ position: "relative" }}>
-                <Lock size={15} style={{ position: "absolute", left: "14px", top: "50%", transform: "translateY(-50%)", color: "rgba(27,28,28,0.35)", pointerEvents: "none" }} />
-                <input type={showPassword ? "text" : "password"} required value={password} onChange={e => setPassword(e.target.value)}
-                  placeholder="••••••••"
-                  style={{ width: "100%", paddingLeft: "40px", paddingRight: "44px", paddingTop: "11px", paddingBottom: "11px", background: "#ffffff", border: "1px solid rgba(0,0,0,0.12)", borderRadius: "10px", fontSize: "13px", color: "#1b1c1c", outline: "none", boxSizing: "border-box", fontFamily: "inherit", transition: "all 0.2s" }}
-                  onFocus={e => { e.target.style.borderColor = "rgba(108,29,95,0.5)"; e.target.style.boxShadow = "0 0 0 3px rgba(108,29,95,0.06)"; }}
-                  onBlur={e => { e.target.style.borderColor = "rgba(0,0,0,0.12)"; e.target.style.boxShadow = "none"; }}
+              <div className="relative">
+                <Lock
+                  size={15}
+                  className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"
                 />
-                <button type="button" onClick={() => setShowPassword(!showPassword)}
-                  style={{ position: "absolute", right: "14px", top: "50%", transform: "translateY(-50%)", background: "none", border: "none", cursor: "pointer", color: "rgba(27,28,28,0.4)", padding: 0, display: "flex" }}>
+                <input
+                  id="login-password"
+                  type={showPassword ? "text" : "password"}
+                  required
+                  autoComplete="current-password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="••••••••"
+                  className="w-full pl-10 pr-11 py-2.5 bg-white border border-slate-300 rounded-xl text-[13px] text-slate-900 placeholder:text-slate-400 focus:border-[#6C1D5F] focus:ring-2 focus:ring-[#6C1D5F]/15 transition-all"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword(!showPassword)}
+                  aria-label={showPassword ? "Hide password" : "Show password"}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 p-1 rounded-md text-slate-500 hover:text-slate-800 bg-transparent border-none cursor-pointer"
+                >
                   {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
                 </button>
               </div>
@@ -314,44 +358,79 @@ export default function Login() {
 
             {/* Error */}
             {error && (
-              <div style={{ fontSize: "12px", color: "#dc2626", background: "rgba(220,38,38,0.06)", border: "1px solid rgba(220,38,38,0.15)", borderRadius: "8px", padding: "10px 12px" }}>
+              <div
+                role="alert"
+                className="text-[12.5px] text-red-700 bg-red-50 border border-red-200 rounded-lg px-3.5 py-2.5 font-medium"
+              >
                 {error}
               </div>
             )}
 
             {/* Submit */}
-            <button type="submit" disabled={loading}
-              style={{
-                width: "100%", padding: "13px", borderRadius: "10px", fontSize: "13px", fontWeight: 700, color: "#fff",
-                cursor: loading ? "not-allowed" : "pointer", border: "none",
-                display: "flex", alignItems: "center", justifyContent: "center", gap: "8px",
-                transition: "all 0.25s cubic-bezier(0.4,0,0.2,1)",
-                background: role === "admin" ? "linear-gradient(to right, #6C1D5F, #84117C)" : role === "manager" || role === "trainer" ? "linear-gradient(to right, #84117C, #a8249f)" : "linear-gradient(to right, #009e92, #01ac9f)",
-                boxShadow: role === "admin" ? "0 6px 20px rgba(108,29,95,0.25)" : role === "manager" || role === "trainer" ? "0 6px 20px rgba(132,17,124,0.2)" : "0 6px 20px rgba(1,172,159,0.2)",
-                opacity: loading ? 0.7 : 1,
-                transform: "translateY(0)",
-              }}
-              onMouseEnter={e => { if (!loading) e.currentTarget.style.transform = "translateY(-1px)"; }}
-              onMouseLeave={e => { if (!loading) e.currentTarget.style.transform = "translateY(0)"; }}
+            <button
+              type="submit"
+              disabled={loading}
+              className={`w-full py-3 px-4 rounded-xl text-[13px] font-bold text-white shadow-lg flex items-center justify-center gap-2 transition-all cursor-pointer disabled:opacity-70 disabled:cursor-not-allowed ${submitGradient}`}
             >
               {loading ? (
                 <>
-                  <span style={{ width: "16px", height: "16px", border: "2px solid rgba(255,255,255,0.3)", borderTop: "2px solid #fff", borderRadius: "50%", display: "inline-block", animation: "spin 0.7s linear infinite" }} />
+                  <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
                   Authenticating...
                 </>
               ) : (
-                <>Access Account <ArrowRight size={15} /></>
+                <>
+                  Access Account <ArrowRight size={15} />
+                </>
               )}
             </button>
           </form>
-
         </div>
-      </div>
+      </main>
 
-      <style>{`
-        @keyframes spin { to { transform: rotate(360deg); } }
-        @media (max-width: 768px) { .hidden-mobile { display: none !important; } }
-      `}</style>
+      {/* Forgot Password Modal */}
+      <Dialog open={forgotOpen} onOpenChange={setForgotOpen}>
+        <DialogContent className="max-w-[420px] bg-white rounded-2xl border border-slate-200 p-6">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2.5 text-base font-bold text-slate-900">
+              <div className="w-9 h-9 rounded-lg bg-[#6C1D5F]/10 text-[#6C1D5F] flex items-center justify-center shrink-0">
+                <KeyRound size={18} />
+              </div>
+              <span>Reset Your Password</span>
+            </DialogTitle>
+            <DialogDescription className="text-[12.5px] text-slate-500 pt-1">
+              Enter your registered Xebia LMS email address and we will send password recovery instructions.
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={handleResetPassword} className="space-y-4 pt-2">
+            <div>
+              <label htmlFor="reset-email" className="text-[11px] font-bold text-slate-600 uppercase tracking-wider block mb-1.5">
+                Work Email
+              </label>
+              <input
+                id="reset-email"
+                type="email"
+                required
+                value={resetEmail}
+                onChange={(e) => setResetEmail(e.target.value)}
+                placeholder="name@xebia.com"
+                className="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl text-[13px] text-slate-900 focus:border-[#6C1D5F] focus:ring-2 focus:ring-[#6C1D5F]/15"
+              />
+            </div>
+            <DialogFooter className="bg-transparent border-t border-slate-100 pt-4 -mx-0 -mb-0 p-0">
+              <Button type="button" variant="outline" onClick={() => setForgotOpen(false)}>
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                disabled={resetSending}
+                className="bg-[#6C1D5F] hover:bg-[#4A1E47] text-white"
+              >
+                {resetSending ? "Sending..." : "Send Reset Link"}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

@@ -1,9 +1,15 @@
-import { useState } from "react";
-import { Settings as SettingsIcon, Building2, Palette, Shield, Users, Lock, Upload, Save, CheckCircle2 } from "lucide-react";
+import { useState, useRef } from "react";
+import { Building2, Palette, Shield, Users, Upload, Save, CheckCircle2 } from "lucide-react";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/shared/components/ui/dialog";
+import { Button } from "@/shared/components/ui/button";
+import { toast } from "sonner";
 
 export default function Settings() {
   const [activeTab, setActiveTab] = useState("general"); // general | branding | security | roles
   const [showSavedToast, setShowSavedToast] = useState(false);
+  const [logoPreview, setLogoPreview] = useState(null);
+  const [selectedRole, setSelectedRole] = useState(null);
+  const logoInputRef = useRef(null);
 
   // Form states
   const [orgDetails, setOrgDetails] = useState({
@@ -125,13 +131,33 @@ export default function Settings() {
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                   <div className="space-y-2">
                     <label className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Platform Logo</label>
-                    <div className="border-2 border-dashed border-slate-200 rounded-xl p-6 flex flex-col items-center justify-center bg-slate-50 hover:bg-slate-100/70 transition-colors cursor-pointer group">
-                      <div className="w-12 h-12 bg-purple-50 rounded-full flex items-center justify-center mb-3 group-hover:scale-105 transition-transform text-primary">
-                        <Upload size={18} />
-                      </div>
-                      <p className="text-[12px] font-bold text-slate-700">Upload new logo</p>
+                    <input
+                      ref={logoInputRef}
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        if (!file) return;
+                        setLogoPreview(URL.createObjectURL(file));
+                        toast.success("Logo preview updated");
+                      }}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => logoInputRef.current?.click()}
+                      className="w-full border-2 border-dashed border-slate-200 rounded-xl p-6 flex flex-col items-center justify-center bg-slate-50 hover:bg-slate-100/70 transition-colors cursor-pointer group"
+                    >
+                      {logoPreview ? (
+                        <img src={logoPreview} alt="Platform logo preview" className="max-h-20 object-contain mb-2" />
+                      ) : (
+                        <div className="w-12 h-12 bg-purple-50 rounded-full flex items-center justify-center mb-3 group-hover:scale-105 transition-transform text-primary">
+                          <Upload size={18} />
+                        </div>
+                      )}
+                      <p className="text-[12px] font-bold text-slate-700">{logoPreview ? "Change logo" : "Upload new logo"}</p>
                       <p className="text-[10px] text-slate-400 mt-0.5">Recommended: SVG or PNG (512x512px)</p>
-                    </div>
+                    </button>
                   </div>
 
                   <div className="space-y-4">
@@ -245,7 +271,7 @@ export default function Settings() {
                         <td className="p-3">All Permissions</td>
                         <td className="p-3 text-center font-semibold">12</td>
                         <td className="p-3 text-right">
-                          <button type="button" className="text-primary hover:underline cursor-pointer font-semibold">View Details</button>
+                          <button type="button" onClick={() => setSelectedRole({ name: "Super Administrator", perms: "Full platform administration, user management, billing, and security controls.", users: 12 })} className="text-primary hover:underline cursor-pointer font-semibold">View Details</button>
                         </td>
                       </tr>
                       <tr>
@@ -253,7 +279,7 @@ export default function Settings() {
                         <td className="p-3">Manage Curriculums, Categories</td>
                         <td className="p-3 text-center font-semibold">24</td>
                         <td className="p-3 text-right">
-                          <button type="button" className="text-primary hover:underline cursor-pointer font-semibold">View Details</button>
+                          <button type="button" onClick={() => setSelectedRole({ name: "L&D Director", perms: "Create and publish courses, manage categories, approve enrollments, and view analytics.", users: 24 })} className="text-primary hover:underline cursor-pointer font-semibold">View Details</button>
                         </td>
                       </tr>
                       <tr>
@@ -261,7 +287,7 @@ export default function Settings() {
                         <td className="p-3">Manage assigned cohorts, grades</td>
                         <td className="p-3 text-center font-semibold">98</td>
                         <td className="p-3 text-right">
-                          <button type="button" className="text-primary hover:underline cursor-pointer font-semibold">View Details</button>
+                          <button type="button" onClick={() => setSelectedRole({ name: "External Trainer", perms: "Manage assigned cohorts, grade assignments, publish quizzes, and view learner progress.", users: 98 })} className="text-primary hover:underline cursor-pointer font-semibold">View Details</button>
                         </td>
                       </tr>
                     </tbody>
@@ -286,6 +312,26 @@ export default function Settings() {
           </form>
         </div>
       </div>
+
+      {/* Role Details Modal */}
+      <Dialog open={!!selectedRole} onOpenChange={(open) => !open && setSelectedRole(null)}>
+        <DialogContent className="max-w-md bg-white p-6 rounded-2xl border border-slate-200">
+          {selectedRole && (
+            <>
+              <DialogHeader>
+                <DialogTitle className="text-base font-bold text-slate-900">{selectedRole.name}</DialogTitle>
+              </DialogHeader>
+              <div className="space-y-2.5 text-[13px] text-slate-600 py-2">
+                <p><span className="font-semibold text-slate-800">Active Users:</span> {selectedRole.users}</p>
+                <p><span className="font-semibold text-slate-800">Permissions:</span> {selectedRole.perms}</p>
+              </div>
+              <DialogFooter className="bg-transparent border-t border-slate-100 pt-3 p-0 -mx-0 -mb-0">
+                <Button type="button" variant="outline" onClick={() => setSelectedRole(null)}>Close</Button>
+              </DialogFooter>
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
 
       {/* Save Success Toast */}
       {showSavedToast && (

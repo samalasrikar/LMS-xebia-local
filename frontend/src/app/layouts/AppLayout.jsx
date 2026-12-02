@@ -13,6 +13,8 @@ export default function AppLayout({ children }) {
   const isAnalytics = location.pathname.startsWith("/analytics");
   const isTrainer = location.pathname.startsWith("/trainer");
 
+  const [mobileOpen, setMobileOpen] = useState(false);
+
   const [trainerCollapsed, setTrainerCollapsed] = useState(() => {
     try {
       return JSON.parse(localStorage.getItem(TRAINER_STORAGE_KEY)) ?? false;
@@ -52,12 +54,32 @@ export default function AppLayout({ children }) {
 
   return (
     <div className="min-h-screen bg-slate-50 flex">
-      {!isAnalytics && !isTrainer && <Sidebar collapsed={adminCollapsed} setCollapsed={setAdminCollapsed} />}
-      {isTrainer && <TrainerSidebar collapsed={trainerCollapsed} setCollapsed={setTrainerCollapsed} />}
+      {!isAnalytics && !isTrainer && (
+        <Sidebar
+          collapsed={adminCollapsed}
+          setCollapsed={setAdminCollapsed}
+          mobileOpen={mobileOpen}
+          setMobileOpen={setMobileOpen}
+        />
+      )}
+      {isTrainer && (
+        <TrainerSidebar
+          collapsed={trainerCollapsed}
+          setCollapsed={setTrainerCollapsed}
+          mobileOpen={mobileOpen}
+          setMobileOpen={setMobileOpen}
+        />
+      )}
 
       <div className={`${marginLeft} flex flex-col flex-1 min-w-0 transition-all duration-300 ease-in-out`}>
-        {!isTrainer && <Topbar />}
-        {isTrainer && <TrainerTopbar />}
+        {!isTrainer && (
+          <Topbar
+            onOpenMobileMenu={!isAnalytics ? () => setMobileOpen(true) : undefined}
+          />
+        )}
+        {isTrainer && (
+          <TrainerTopbar onOpenMobileMenu={() => setMobileOpen(true)} />
+        )}
 
         <main className={isAnalytics ? "flex-1 flex overflow-hidden" : "flex-1 overflow-y-auto p-4 md:p-6 lg:p-8"}>
           {children}

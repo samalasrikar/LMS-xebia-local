@@ -34,7 +34,7 @@ export default function EmptyState({
         "flex flex-col items-center justify-center text-center animate-[scaleUp_0.15s_ease-out_both] w-full",
         isCompact
           ? "py-8 px-4"
-          : "bg-gradient-to-b from-white to-slate-50/30 border border-slate-200 rounded-2xl p-8 md:p-16 shadow-sm sm:min-w-[400px] sm:max-w-[550px] mx-auto my-6",
+          : "bg-gradient-to-b from-white to-slate-50/30 border border-slate-200 rounded-2xl p-6 sm:p-10 md:p-16 shadow-sm max-w-[550px] mx-auto my-6",
         className
       )}
     >

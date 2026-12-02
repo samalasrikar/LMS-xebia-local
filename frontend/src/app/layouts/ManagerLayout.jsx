@@ -16,6 +16,7 @@ const STORAGE_KEY = "lms-manager-sidebar-collapsed";
 const DEMO_WARN_KEY = "lms-manager-demo-warned";
 
 export default function ManagerLayout() {
+  const [mobileOpen, setMobileOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(() => {
     try {
       return JSON.parse(localStorage.getItem(STORAGE_KEY)) ?? false;
@@ -54,11 +55,16 @@ export default function ManagerLayout() {
 
   return (
     <div className="min-h-screen bg-slate-50 flex">
-      <ManagerSidebar collapsed={collapsed} setCollapsed={setCollapsed} />
+      <ManagerSidebar
+        collapsed={collapsed}
+        setCollapsed={setCollapsed}
+        mobileOpen={mobileOpen}
+        setMobileOpen={setMobileOpen}
+      />
 
       <div className={`${marginLeft} flex flex-col flex-1 min-w-0 transition-all duration-300 ease-in-out`}>
-        <Topbar />
-        <main className="flex-1 overflow-y-auto p-7 xl:p-8">
+        <Topbar onOpenMobileMenu={() => setMobileOpen(true)} />
+        <main className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8">
           <Outlet />
         </main>
       </div>
@@ -95,4 +101,3 @@ export default function ManagerLayout() {
     </div>
   );
 }
-

@@ -138,8 +138,15 @@ export default function NotificationsPage({ role, userId }) {
     // Navigate to the target resource if exists
     const { targetType, targetId } = notification;
     if (targetType && targetId) {
-      const role = notification.recipientRole;
-      const base = role === "trainer" ? "/trainer" : role === "admin" ? "/admin" : "/student";
+      const recipientRole = notification.recipientRole || role;
+      const base =
+        recipientRole === "trainer"
+          ? "/trainer"
+          : recipientRole === "admin"
+          ? "/admin"
+          : recipientRole === "manager"
+          ? "/manager"
+          : "/student";
 
       switch (targetType.toLowerCase()) {
         case "assignment":

@@ -144,7 +144,7 @@ export default function TrainerDashboard() {
     <AppLayout>
       <div className="max-w-[1400px] mx-auto w-full space-y-6 pb-12 animate-fadeIn">
         {/* Header greeting */}
-        <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-[#6C1D5F] via-[#851C74] to-[#A01E89] p-8 text-white shadow-md">
+        <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-[#6C1D5F] via-[#851C74] to-[#A01E89] p-5 sm:p-8 text-white shadow-md">
           <div className="absolute right-0 top-0 translate-x-12 -translate-y-12 w-64 h-64 rounded-full bg-white/5 pointer-events-none" />
           <div className="absolute right-12 bottom-0 translate-y-24 w-48 h-48 rounded-full bg-white/5 pointer-events-none" />
           
@@ -201,7 +201,7 @@ export default function TrainerDashboard() {
         <div className="grid grid-cols-1 xl:grid-cols-3 gap-6 items-start">
           {/* Quick Actions Panel */}
           <div className="xl:col-span-1 space-y-4">
-            <h2 className="text-sm font-bold text-slate-800 tracking-tight uppercase tracking-wider text-slate-400 text-[11px]">
+            <h2 className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
               Shortcut Actions
             </h2>
             <div className="grid grid-cols-1 gap-3">
@@ -234,7 +234,7 @@ export default function TrainerDashboard() {
           {/* Pending Submissions / Tasks Panel */}
           <div className="xl:col-span-2 space-y-4">
             <div className="flex justify-between items-center">
-              <h2 className="text-sm font-bold text-slate-800 tracking-tight uppercase tracking-wider text-slate-400 text-[11px]">
+              <h2 className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
                 Pending Evaluations ({pendingSubmissions.length})
               </h2>
               {submissions.length > 0 && (

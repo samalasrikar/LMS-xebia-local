@@ -1,15 +1,20 @@
 import { useState, useEffect } from "react";
 import { Users, Activity, BookOpen, Star, Grid, List, Search, Filter, Plus, ChevronRight, CheckCircle2 } from "lucide-react";
 import api from "@/shared/services/api";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/shared/components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/shared/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/components/ui/select";
+import { Button } from "@/shared/components/ui/button";
+import EmptyState from "@/shared/components/EmptyState";
+import { toast } from "sonner";
 
 export default function TrainersManagement() {
   const [viewMode, setViewMode] = useState("grid"); // grid | table
   const [searchQuery, setSearchQuery] = useState("");
   const [showAddModal, setShowAddModal] = useState(false);
+  const [selectedTrainer, setSelectedTrainer] = useState(null);
   const [statusFilter, setStatusFilter] = useState("All");
   const [trainers, setTrainers] = useState([]);
+  const [loading, setLoading] = useState(true);
   const [stats, setStats] = useState({ totalTrainers: 0, activeTrainers: 0, totalCoursesAssigned: 0, averageRating: 0.0 });
   const [currentPage, setCurrentPage] = useState(0);
   const [totalPages, setTotalPages] = useState(1);
@@ -25,6 +30,7 @@ export default function TrainersManagement() {
   }, [showAddModal]);
 
   useEffect(() => {
+    setLoading(true);
     api.get("/trainers", {
       params: {
         q: searchQuery,
@@ -39,7 +45,9 @@ export default function TrainersManagement() {
         setTotalElements(pageData.totalElements || 0);
         setTrainers(pageData.content || []);
       }
-    }).catch(() => { });
+    }).catch(() => {
+      setTrainers([]);
+    }).finally(() => setLoading(false));
   }, [searchQuery, statusFilter, currentPage, showAddModal]);
 
   const [newTrainer, setNewTrainer] = useState({ name: "", email: "", role: "", dept: "", courses: 1, learners: 0, rating: 5.0, status: "Active" });
@@ -63,9 +71,12 @@ export default function TrainersManagement() {
       img: "https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?w=150"
     };
     api.post("/trainers", trainerData).then(() => {
+      toast.success("Trainer added successfully");
       setShowAddModal(false);
       setNewTrainer({ name: "", email: "", role: "", dept: "", courses: 1, learners: 0, rating: 5.0, status: "Active" });
-    }).catch(() => { });
+    }).catch(() => {
+      toast.error("Failed to add trainer");
+    });
   };
 
   return (
@@ -187,8 +198,22 @@ export default function TrainersManagement() {
         </div>
       </div>
 
-      {/* Grid view */}
-      {viewMode === "grid" ? (
+      {/* Grid / Table / Empty */}
+      {loading ? (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+          {[1, 2, 3, 4].map((i) => (
+            <div key={i} className="h-44 bg-white border border-slate-200 rounded-xl animate-pulse" />
+          ))}
+        </div>
+      ) : filteredTrainers.length === 0 ? (
+        <EmptyState
+          size="sm"
+          icon={Users}
+          title="No trainers found"
+          description="Try adjusting your search or status filter, or add a new trainer."
+          primaryAction={{ label: "Add Trainer", onClick: () => setShowAddModal(true) }}
+        />
+      ) : viewMode === "grid" ? (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
           {filteredTrainers.map((t) => (
             <div key={t.id} className="bg-white rounded-xl border border-slate-200 shadow-sm p-4 flex flex-col justify-between hover:shadow-md hover:border-slate-300 transition-all">
@@ -225,10 +250,14 @@ export default function TrainersManagement() {
 
               <div className="flex items-center justify-between text-[11px] font-semibold text-slate-400 border-t border-slate-100 pt-3">
                 <span>{t.dept}</span>
-                <span className="text-primary hover:underline cursor-pointer flex items-center gap-0.5">
+                <button
+                  type="button"
+                  onClick={() => setSelectedTrainer(t)}
+                  className="text-primary hover:underline cursor-pointer flex items-center gap-0.5 font-semibold"
+                >
                   <span>Details</span>
                   <ChevronRight size={11} />
-                </span>
+                </button>
               </div>
             </div>
           ))}
@@ -269,7 +298,13 @@ export default function TrainersManagement() {
                       </span>
                     </td>
                     <td className="p-3 text-right">
-                      <button className="text-primary hover:underline cursor-pointer font-semibold">Edit</button>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedTrainer(t)}
+                        className="text-primary hover:underline cursor-pointer font-semibold"
+                      >
+                        Details
+                      </button>
                     </td>
                   </tr>
                 ))}
@@ -301,6 +336,30 @@ export default function TrainersManagement() {
           </div>
         </div>
       )}
+
+      {/* Trainer Details Modal */}
+      <Dialog open={!!selectedTrainer} onOpenChange={(open) => !open && setSelectedTrainer(null)}>
+        <DialogContent className="max-w-md bg-white p-6 rounded-2xl border border-slate-200">
+          {selectedTrainer && (
+            <>
+              <DialogHeader>
+                <DialogTitle className="text-base font-bold text-slate-900">{selectedTrainer.name}</DialogTitle>
+              </DialogHeader>
+              <div className="space-y-2.5 text-[13px] text-slate-600 py-2">
+                <p><span className="font-semibold text-slate-800">Role:</span> {selectedTrainer.role}</p>
+                <p><span className="font-semibold text-slate-800">Email:</span> {selectedTrainer.email}</p>
+                <p><span className="font-semibold text-slate-800">Department:</span> {selectedTrainer.dept}</p>
+                <p><span className="font-semibold text-slate-800">Assigned Courses:</span> {selectedTrainer.courses}</p>
+                <p><span className="font-semibold text-slate-800">Active Learners:</span> {selectedTrainer.learners}</p>
+                <p><span className="font-semibold text-slate-800">Rating:</span> {selectedTrainer.rating} ★</p>
+              </div>
+              <DialogFooter className="bg-transparent border-t border-slate-100 pt-3 p-0 -mx-0 -mb-0">
+                <Button type="button" variant="outline" onClick={() => setSelectedTrainer(null)}>Close</Button>
+              </DialogFooter>
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
 
       {/* Add Trainer Modal */}
       <Dialog open={showAddModal} onOpenChange={setShowAddModal}>
