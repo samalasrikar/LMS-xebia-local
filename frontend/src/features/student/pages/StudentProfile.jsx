@@ -36,8 +36,7 @@ import {
   UserCheck,
   Layers,
   Plug,
-  Trophy,
-  Search
+  Trophy
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -196,7 +195,6 @@ export default function StudentProfile() {
       { label: "Users Registry", value: "1,200 Users", icon: Users, bg: "bg-[#6C1D5F]/5", text: "text-[#6C1D5F]", border: "border-[#6C1D5F]/10" },
       { label: "Integrations", value: "8 Connected", icon: Plug, bg: "bg-teal-50", text: "text-teal-600", border: "border-teal-100" },
       { label: "System Health", value: "99.9% Uptime", icon: ShieldCheck, bg: "bg-orange-50", text: "text-orange-600", border: "border-orange-100" },
-      { label: "SEO Configs", value: "Good (85/100)", icon: Search, bg: "bg-[#6C1D5F]/5", text: "text-[#6C1D5F]", border: "border-[#6C1D5F]/10" },
       { label: "Total Programs", value: "4 Flagship", icon: Trophy, bg: "bg-teal-50", text: "text-teal-600", border: "border-teal-100" },
       { label: "Audit Log Status", value: "Healthy", icon: FileText, bg: "bg-orange-50", text: "text-orange-600", border: "border-orange-100" },
     ];

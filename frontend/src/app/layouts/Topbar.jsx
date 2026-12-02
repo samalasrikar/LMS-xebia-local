@@ -119,13 +119,13 @@ function getBreadcrumb(pathname) {
 export default function Topbar({ onOpenMobileMenu }) {
   const location = useLocation();
   const navigate = useNavigate();
-  const { logout } = useAuth();
+  const { user, logout } = useAuth();
   const isManager = location.pathname.startsWith("/manager");
   const profileLink = isManager ? "/manager/profile" : "/admin/profile";
   const pageLabel = getBreadcrumb(location.pathname);
 
-  const userName = isManager ? "Manager" : "Admin";
-  const userEmail = isManager ? "manager@xebia.com" : "admin@xebia.com";
+  const userName = user?.name || (isManager ? "Manager" : "Admin");
+  const userEmail = user?.email || (isManager ? "manager@xebia.com" : "admin@xebia.com");
   const settingsLink = isManager ? "/manager/settings" : "/settings";
 
   const [searchFocused, setSearchFocused] = useState(false);
@@ -148,8 +148,8 @@ export default function Topbar({ onOpenMobileMenu }) {
 
   const fetchNotificationsData = useCallback(async () => {
     try {
-      const activeRole = isManager ? "manager" : "admin";
-      const activeId = isManager ? "m1" : "a1";
+      const activeRole = user?.role || (isManager ? "manager" : "admin");
+      const activeId = user?.userId || user?.id || (isManager ? "m1" : "a1");
 
       const [countRes, listRes] = await Promise.all([
         api.get("/notifications/unread-count", {
@@ -170,7 +170,7 @@ export default function Topbar({ onOpenMobileMenu }) {
     } catch {
       /* backend offline or unavailable */
     }
-  }, [isManager]);
+  }, [isManager, user?.id, user?.userId, user?.role]);
 
   useEffect(() => {
     fetchNotificationsData();

@@ -2,8 +2,13 @@ package com.lms.backend.trainer;
 
 import com.lms.backend.common.ApiResponse;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.lang.NonNull;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.Map;
@@ -24,16 +29,16 @@ public class TrainerController {
             @RequestParam(defaultValue = "name") String sortBy,
             @RequestParam(defaultValue = "asc") String sortDir,
             @RequestParam(defaultValue = "false") boolean all) {
-        
-        org.springframework.data.domain.Sort sort = sortDir.equalsIgnoreCase("desc")
-                ? org.springframework.data.domain.Sort.by(sortBy).descending()
-                : org.springframework.data.domain.Sort.by(sortBy).ascending();
-        
+
+        Sort sort = sortDir.equalsIgnoreCase("desc")
+                ? Sort.by(sortBy).descending()
+                : Sort.by(sortBy).ascending();
+
         if (all) {
             return new ApiResponse<>(trainerService.getTrainers(q, status, sort));
         }
-        
-        org.springframework.data.domain.Pageable pageable = org.springframework.data.domain.PageRequest.of(page, size, sort);
+
+        Pageable pageable = PageRequest.of(page, size, sort);
         return new ApiResponse<>(trainerService.getTrainersPaginated(q, status, pageable));
     }
 
@@ -43,27 +48,30 @@ public class TrainerController {
     }
 
     @GetMapping("/{id}")
-    public ResponseEntity<ApiResponse<Trainer>> getTrainerById(@PathVariable String id) {
+    public ResponseEntity<ApiResponse<Trainer>> getTrainerById(@PathVariable @NonNull String id) {
         return trainerService.getTrainerById(id)
                 .map(trainer -> ResponseEntity.ok(new ApiResponse<>(trainer)))
                 .orElse(ResponseEntity.status(HttpStatus.NOT_FOUND).build());
     }
 
     @PostMapping
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
     public ResponseEntity<ApiResponse<Trainer>> createTrainer(@RequestBody Trainer trainer) {
         Trainer created = trainerService.createTrainer(trainer);
         return ResponseEntity.status(HttpStatus.CREATED).body(new ApiResponse<>(created));
     }
 
     @PutMapping("/{id}")
-    public ResponseEntity<ApiResponse<Trainer>> updateTrainer(@PathVariable String id, @RequestBody Trainer trainer) {
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'TRAINER')")
+    public ResponseEntity<ApiResponse<Trainer>> updateTrainer(@PathVariable @NonNull String id, @RequestBody Trainer trainer) {
         return trainerService.updateTrainer(id, trainer)
                 .map(updated -> ResponseEntity.ok(new ApiResponse<>(updated)))
                 .orElse(ResponseEntity.status(HttpStatus.NOT_FOUND).build());
     }
 
     @DeleteMapping("/{id}")
-    public ResponseEntity<ApiResponse<Boolean>> deleteTrainer(@PathVariable String id) {
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
+    public ResponseEntity<ApiResponse<Boolean>> deleteTrainer(@PathVariable @NonNull String id) {
         boolean deleted = trainerService.deleteTrainer(id);
         if (deleted) {
             return ResponseEntity.ok(new ApiResponse<>(true));

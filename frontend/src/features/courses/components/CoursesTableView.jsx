@@ -8,23 +8,29 @@ import CoursesBulkBar from "./CoursesBulkBar";
 import EmptyState from "@/shared/components/EmptyState";
 
 const COLUMNS = [
-  ["ID",       "w-16"],
-  ["Course",   "min-w-[260px]"],
-  ["Category", ""],
-  ["Difficulty",""],
-  ["Duration", ""],
-  ["Published",""],
-  ["Active",   ""],
-  ["Featured", ""],
-  ["Learners", ""],
-  ["Updated",  ""],
-  ["",         "w-10"],
+  ["ID",         "w-16",          "id"],
+  ["Course",     "min-w-[260px]", "title"],
+  ["Category",   "",              "category"],
+  ["Difficulty", "",              "difficulty"],
+  ["Duration",   "",              "duration"],
+  ["Published",  "",              "status"],
+  ["Active",     "",              "active"],
+  ["Featured",   "",              "featured"],
+  ["Learners",   "",              "learners"],
+  ["Updated",    "",              "updated"],
+  ["",           "w-10",          null],
 ];
 
 export default function CoursesTableView({
   loading,
-  filtered,
+  paginated,
+  filteredCount,
   allCourses,
+  page,
+  totalPages,
+  pageSize,
+  onPageChange,
+  onSortColumn,
   selected,
   allSelected,
   someSelected,
@@ -45,6 +51,8 @@ export default function CoursesTableView({
   onDuplicate,
 }) {
   const navigate = useNavigate();
+  const startItem = filteredCount === 0 ? 0 : (page - 1) * pageSize + 1;
+  const endItem = Math.min(page * pageSize, filteredCount);
   return (
     <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
       {/* Bulk action bar */}
@@ -84,15 +92,19 @@ export default function CoursesTableView({
               </th>
 
               {/* Column headers */}
-              {COLUMNS.map(([h, cls]) => (
+              {COLUMNS.map(([h, cls, sortKey]) => (
                 <th
-                  key={h}
+                  key={h || "actions"}
                   className={`px-3.5 py-2.5 text-left text-[10px] font-bold text-slate-400 uppercase tracking-wide whitespace-nowrap ${cls}`}
                 >
                   {h && (
-                    <div className="flex items-center gap-1 cursor-pointer">
-                      {h} {h !== "" && <ChevronsUpDown size={10} className="text-slate-300" />}
-                    </div>
+                    <button
+                      type="button"
+                      onClick={() => sortKey && onSortColumn?.(sortKey)}
+                      className="flex items-center gap-1 cursor-pointer hover:text-slate-600 bg-transparent border-none p-0 text-[10px] font-bold uppercase tracking-wide text-slate-400"
+                    >
+                      {h} <ChevronsUpDown size={10} className="text-slate-300" />
+                    </button>
                   )}
                 </th>
               ))}
@@ -106,7 +118,7 @@ export default function CoursesTableView({
                   Loading courses…
                 </td>
               </tr>
-            ) : filtered.length === 0 ? (
+            ) : paginated.length === 0 ? (
               <tr>
                 <td colSpan={12} className="py-8 px-4 text-center">
                   <EmptyState
@@ -121,7 +133,7 @@ export default function CoursesTableView({
                 </td>
               </tr>
             ) : (
-              filtered.map((course) => (
+              paginated.map((course) => (
                 <CoursesTableRow
                   key={course.id}
                   course={course}
@@ -146,24 +158,46 @@ export default function CoursesTableView({
       <div className="flex items-center justify-between px-5 py-3 border-t border-slate-100 bg-slate-50">
         <span className="text-[12px] text-slate-400">
           Showing{" "}
-          <span className="font-semibold text-slate-700">1–{filtered.length}</span>{" "}
+          <span className="font-semibold text-slate-700">
+            {filteredCount === 0 ? "0" : `${startItem}–${endItem}`}
+          </span>{" "}
           of{" "}
-          <span className="font-semibold text-slate-700">{allCourses.length}</span>{" "}
-          courses
+          <span className="font-semibold text-slate-700">{filteredCount}</span>{" "}
+          {filteredCount === 1 ? "course" : "courses"}
+          {filteredCount !== allCourses.length && (
+            <span> ({allCourses.length} total)</span>
+          )}
         </span>
         <div className="flex items-center gap-1">
           <button
-            className="w-7 h-7 rounded-md border border-slate-200 bg-white flex items-center justify-center text-slate-400 hover:bg-slate-100 disabled:opacity-40"
-            disabled
+            type="button"
+            onClick={() => onPageChange(Math.max(1, page - 1))}
+            disabled={page <= 1}
+            className="w-7 h-7 rounded-md border border-slate-200 bg-white flex items-center justify-center text-slate-400 hover:bg-slate-100 disabled:opacity-40 cursor-pointer disabled:cursor-default"
+            aria-label="Previous page"
           >
             <ChevronLeft size={13} />
           </button>
-          <button className="w-7 h-7 rounded-md border border-[#6C1D5F] bg-[#6C1D5F] text-white text-[12px] font-semibold">
-            1
-          </button>
+          {Array.from({ length: totalPages }, (_, i) => i + 1).map((p) => (
+            <button
+              key={p}
+              type="button"
+              onClick={() => onPageChange(p)}
+              className={`w-7 h-7 rounded-md border text-[12px] font-semibold cursor-pointer ${
+                page === p
+                  ? "border-[#6C1D5F] bg-[#6C1D5F] text-white"
+                  : "border-slate-200 bg-white text-slate-600 hover:bg-slate-100"
+              }`}
+            >
+              {p}
+            </button>
+          ))}
           <button
-            className="w-7 h-7 rounded-md border border-slate-200 bg-white flex items-center justify-center text-slate-400 hover:bg-slate-100 disabled:opacity-40"
-            disabled
+            type="button"
+            onClick={() => onPageChange(Math.min(totalPages, page + 1))}
+            disabled={page >= totalPages}
+            className="w-7 h-7 rounded-md border border-slate-200 bg-white flex items-center justify-center text-slate-400 hover:bg-slate-100 disabled:opacity-40 cursor-pointer disabled:cursor-default"
+            aria-label="Next page"
           >
             <ChevronRight size={13} />
           </button>

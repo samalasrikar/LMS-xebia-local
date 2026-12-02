@@ -1,7 +1,9 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import categoryService from "@/features/categories/services/categoryService";
 import courseService from "@/features/courses/services/courseService";
+import { formatUpdatedLabel } from "@/shared/utils/courseFormatters";
+import { publishDataSync, subscribeDataSync } from "@/shared/utils/dataSync";
 
 export default function useCategories() {
   const navigate = useNavigate();
@@ -24,10 +26,7 @@ export default function useCategories() {
   const [newCatEmoji, setNewCatEmoji] = useState("");
   const [newCatAccentColor, setNewCatAccentColor] = useState("");
   const [newCatTags, setNewCatTags] = useState([]);
-  const [newCatFeatured, setNewCatFeatured] = useState(false);
-  const [newCatMetaTitle, setNewCatMetaTitle] = useState("");
-  const [newCatMetaDesc, setNewCatMetaDesc] = useState("");
-  const [newCatFocusKeyword, setNewCatFocusKeyword] = useState("");
+  const [featured, setNewCatFeatured] = useState(false);
   const [newCatLongDesc, setNewCatLongDesc] = useState("");
   const [newCatPublishState, setNewCatPublishState] = useState("Published");
   const [newCatSlug, setNewCatSlug] = useState("");
@@ -39,12 +38,10 @@ export default function useCategories() {
   const [deleteTarget, setDeleteTarget] = useState(null); // { dbId, name }
   const [deleting, setDeleting] = useState(false);
 
-  useEffect(() => {
-    fetchCategories();
-  }, []);
-
-  async function fetchCategories() {
-    setLoading(true);
+  const fetchCategories = useCallback(async ({ silent = false } = {}) => {
+    if (!silent) {
+      setLoading(true);
+    }
     try {
       const [categoriesData, coursesData] = await Promise.all([
         categoryService.getAllCategories(),
@@ -54,23 +51,22 @@ export default function useCategories() {
 
       if (categoriesData && categoriesData.length > 0) {
         const mapped = categoriesData.map((cat) => {
-          const count = coursesList.filter((c) => Number(c.categoryId) === Number(cat.id)).length;
+          const catCourses = coursesList.filter((c) => Number(c.categoryId) === Number(cat.id));
+          const learners = catCourses.reduce((sum, c) => sum + (c.learners || 0), 0);
           return {
             id: `CAT-${1000 + cat.id}`,
             dbId: cat.id,
             name: cat.name,
             description: cat.description || "No description provided.",
-            courses: count,
+            courses: catCourses.length,
+            learners,
             status: cat.status || "Active",
-            created: "Recently",
+            created: formatUpdatedLabel(cat.updatedAt || cat.createdAt),
             image: cat.image || null,
             emoji: cat.emoji || "",
             accentColor: cat.accentColor || "",
             tags: cat.tags || [],
             featured: cat.featured || false,
-            metaTitle: cat.metaTitle || "",
-            metaDesc: cat.metaDesc || "",
-            focusKeyword: cat.focusKeyword || "",
             longDesc: cat.longDesc || "",
             publishState: cat.publishState || "Published",
             slug: cat.slug || "",
@@ -83,11 +79,22 @@ export default function useCategories() {
       }
     } catch (err) {
       console.error("Failed to fetch categories:", err);
-      setCategories([]);
+      if (!silent) {
+        setCategories([]);
+      }
     } finally {
-      setLoading(false);
+      if (!silent) {
+        setLoading(false);
+      }
     }
-  }
+  }, []);
+
+  useEffect(() => {
+    fetchCategories();
+    return subscribeDataSync(["categories", "courses", "curriculum"], () => {
+      fetchCategories({ silent: true });
+    });
+  }, [fetchCategories]);
 
   const resetForm = () => {
     setNewCatName("");
@@ -99,9 +106,6 @@ export default function useCategories() {
     setNewCatAccentColor("");
     setNewCatTags([]);
     setNewCatFeatured(false);
-    setNewCatMetaTitle("");
-    setNewCatMetaDesc("");
-    setNewCatFocusKeyword("");
     setNewCatLongDesc("");
     setNewCatPublishState("Published");
     setNewCatSlug("");
@@ -155,10 +159,7 @@ export default function useCategories() {
       } else {
         formData.append("tags", "");
       }
-      formData.append("featured", newCatFeatured);
-      formData.append("metaTitle", newCatMetaTitle || "");
-      formData.append("metaDesc", newCatMetaDesc || "");
-      formData.append("focusKeyword", newCatFocusKeyword || "");
+      formData.append("featured", featured);
       formData.append("longDesc", newCatLongDesc || "");
       formData.append("publishState", newCatPublishState);
       formData.append("slug", newCatSlug || "");
@@ -171,7 +172,8 @@ export default function useCategories() {
       }
       resetForm();
       setShowModal(false);
-      fetchCategories();
+      await fetchCategories();
+      publishDataSync(["categories", "courses"]);
     } catch (err) {
       console.error(`Failed to ${modalMode} category:`, err);
       const serverMsg = err.response?.data?.message;
@@ -193,7 +195,8 @@ export default function useCategories() {
     try {
       await categoryService.deleteCategory(deleteTarget.dbId);
       setDeleteTarget(null);
-      fetchCategories();
+      await fetchCategories();
+      publishDataSync(["categories", "courses"]);
     } catch (err) {
       console.error("Failed to delete category:", err);
     } finally {
@@ -233,14 +236,8 @@ export default function useCategories() {
     setNewCatAccentColor,
     newCatTags,
     setNewCatTags,
-    newCatFeatured,
+    newCatFeatured: featured,
     setNewCatFeatured,
-    newCatMetaTitle,
-    setNewCatMetaTitle,
-    newCatMetaDesc,
-    setNewCatMetaDesc,
-    newCatFocusKeyword,
-    setNewCatFocusKeyword,
     newCatLongDesc,
     setNewCatLongDesc,
     newCatPublishState,

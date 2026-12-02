@@ -70,15 +70,6 @@ public class Category {
     @Column(name = "show_nav", nullable = false)
     private boolean showNav = false;
 
-    @Column(name = "meta_title", length = 200)
-    private String metaTitle;
-
-    @Column(name = "meta_description", length = 1000)
-    private String metaDesc;
-
-    @Column(name = "focus_keyword", length = 200)
-    private String focusKeyword;
-
     @ElementCollection
     @CollectionTable(name = "category_tags", joinColumns = @JoinColumn(name = "category_id"))
     @Column(name = "tag")
@@ -256,30 +247,6 @@ public class Category {
 
     public void setShowNav(boolean showNav) {
         this.showNav = showNav;
-    }
-
-    public String getMetaTitle() {
-        return metaTitle;
-    }
-
-    public void setMetaTitle(String metaTitle) {
-        this.metaTitle = metaTitle;
-    }
-
-    public String getMetaDesc() {
-        return metaDesc;
-    }
-
-    public void setMetaDesc(String metaDesc) {
-        this.metaDesc = metaDesc;
-    }
-
-    public String getFocusKeyword() {
-        return focusKeyword;
-    }
-
-    public void setFocusKeyword(String focusKeyword) {
-        this.focusKeyword = focusKeyword;
     }
 
     public List<String> getTags() {

@@ -17,6 +17,7 @@ import CoursesTableView from "@/features/courses/components/CoursesTableView";
 import CoursesGridView from "@/features/courses/components/CoursesGridView";
 
 import useCourses from "@/features/courses/hooks/useCourses";
+import { formatRating } from "@/shared/utils/courseFormatters";
 
 export default function Courses() {
   const {
@@ -42,6 +43,11 @@ export default function Courses() {
     deleting,
     toast,
     filtered,
+    paginated,
+    page,
+    setPage,
+    pageSize,
+    totalPages,
     toggleSelect,
     toggleAll,
     toggleFeatured,
@@ -51,6 +57,7 @@ export default function Courses() {
     handleBulkFeature,
     sortBy,
     setSortBy,
+    handleSortColumn,
     analyticsCourse,
     setAnalyticsCourse,
     duplicateCourse,
@@ -103,8 +110,13 @@ export default function Courses() {
         {viewMode === "grid" ? (
           <CoursesGridView
             loading={loading}
-            filtered={filtered}
+            paginated={paginated}
+            filteredCount={filtered.length}
             allCourses={courses}
+            page={page}
+            totalPages={totalPages}
+            pageSize={pageSize}
+            onPageChange={setPage}
             selected={selected}
             allSelected={allSelected}
             someSelected={someSelected}
@@ -127,8 +139,14 @@ export default function Courses() {
         ) : (
           <CoursesTableView
             loading={loading}
-            filtered={filtered}
+            paginated={paginated}
+            filteredCount={filtered.length}
             allCourses={courses}
+            page={page}
+            totalPages={totalPages}
+            pageSize={pageSize}
+            onPageChange={setPage}
+            onSortColumn={handleSortColumn}
             selected={selected}
             allSelected={allSelected}
             someSelected={someSelected}
@@ -196,15 +214,17 @@ export default function Courses() {
                 </div>
                 <div className="flex justify-between items-center text-[12.5px] border-b border-slate-50 pb-2">
                   <span className="text-slate-500 font-medium">Average Rating</span>
-                  <span className="font-semibold text-amber-500">4.5 ★</span>
+                  <span className="font-semibold text-amber-500">
+                    {analyticsCourse.rating != null ? `${formatRating(analyticsCourse.rating)} ★` : "Not rated"}
+                  </span>
                 </div>
                 <div className="flex justify-between items-center text-[12.5px] border-b border-slate-50 pb-2">
                   <span className="text-slate-500 font-medium">Course Completion Rate</span>
-                  <span className="font-semibold text-slate-800">76.5%</span>
+                  <span className="font-semibold text-slate-500">Not available</span>
                 </div>
                 <div className="flex justify-between items-center text-[12.5px]">
-                  <span className="text-slate-500 font-medium">Total Course Views</span>
-                  <span className="font-semibold text-slate-800">{analyticsCourse.learners * 3 + 47}</span>
+                  <span className="text-slate-500 font-medium">Total Modules</span>
+                  <span className="font-semibold text-slate-800">{analyticsCourse.modules ?? 0}</span>
                 </div>
               </div>
               <div className="flex justify-end gap-2 mt-4 pt-2 border-t border-slate-100">

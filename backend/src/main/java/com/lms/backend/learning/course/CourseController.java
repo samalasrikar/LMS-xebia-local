@@ -1,6 +1,7 @@
 package com.lms.backend.learning.course;
 
 import java.util.List;
+import java.util.Map;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -8,6 +9,7 @@ import org.springframework.lang.NonNull;
 import org.springframework.web.bind.annotation.CrossOrigin;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -82,6 +84,33 @@ public class CourseController {
                         "Course updated successfully",
                         service.updateCourse(id, request),
                         HttpStatus.OK.value()));
+    }
+
+    @Operation(summary = "Update course active/featured flags")
+    @PatchMapping("/{id}/flags")
+    public ResponseEntity<ApiResponse<CourseResponse>> updateCourseFlags(
+            @PathVariable @NonNull Long id,
+            @RequestBody Map<String, Boolean> flags) {
+
+        Boolean active = flags != null ? flags.get("active") : null;
+        Boolean featured = flags != null ? flags.get("featured") : null;
+        return ResponseEntity.ok(
+                ResponseBuilder.success(
+                        "Course flags updated successfully",
+                        service.updateCourseFlags(id, active, featured),
+                        HttpStatus.OK.value()));
+    }
+
+    @Operation(summary = "Duplicate course and its curriculum")
+    @PostMapping("/{id}/duplicate")
+    public ResponseEntity<ApiResponse<CourseResponse>> duplicateCourse(
+            @PathVariable @NonNull Long id) {
+
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(ResponseBuilder.success(
+                        "Course duplicated successfully",
+                        service.duplicateCourse(id),
+                        HttpStatus.CREATED.value()));
     }
 
     @Operation(summary = "Delete course")

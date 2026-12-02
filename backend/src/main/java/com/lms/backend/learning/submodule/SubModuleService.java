@@ -1,23 +1,32 @@
 package com.lms.backend.learning.submodule;
 
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.lang.NonNull;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import com.lms.backend.exception.ResourceAlreadyExistsException;
 import com.lms.backend.exception.ResourceNotFoundException;
+import com.lms.backend.learning.CurriculumVisibilityUtils;
+import com.lms.backend.learning.course.CourseRepository;
 import com.lms.backend.learning.module.Module;
 import com.lms.backend.learning.module.ModuleRepository;
 import com.lms.backend.learning.submodule.dto.SubModuleRequest;
 import com.lms.backend.learning.submodule.dto.SubModuleResponse;
-
-import org.springframework.transaction.annotation.Transactional;
+import com.lms.backend.security.AuthContextUtils;
 
 @Service
 @Transactional(readOnly = true)
@@ -28,21 +37,32 @@ public class SubModuleService {
     private final SubModuleRepository repository;
     private final ModuleRepository moduleRepository;
     private final SubModuleMapper mapper;
+    private final ObjectProvider<CourseRepository> courseRepositoryProvider;
 
     public SubModuleService(
             SubModuleRepository repository,
             ModuleRepository moduleRepository,
             SubModuleMapper mapper) {
+        this(repository, moduleRepository, mapper, null);
+    }
+
+    @Autowired
+    public SubModuleService(
+            SubModuleRepository repository,
+            ModuleRepository moduleRepository,
+            SubModuleMapper mapper,
+            ObjectProvider<CourseRepository> courseRepositoryProvider) {
 
         this.repository = repository;
         this.moduleRepository = moduleRepository;
         this.mapper = mapper;
+        this.courseRepositoryProvider = courseRepositoryProvider;
     }
 
-    // TODO: Add role-based visibility filtering once Spring Security auth is implemented.
     public List<SubModuleResponse> getAllSubModules() {
         return repository.findAll()
                 .stream()
+                .filter(this::isVisibleToCurrentUser)
                 .map(mapper::toResponse)
                 .collect(Collectors.toList());
     }
@@ -50,25 +70,27 @@ public class SubModuleService {
     public List<SubModuleResponse> getSubModulesByModuleId(Long moduleId) {
         return repository.findByModule_IdOrderBySortOrderAsc(moduleId)
                 .stream()
+                .filter(this::isVisibleToCurrentUser)
                 .map(mapper::toResponse)
                 .collect(Collectors.toList());
     }
 
     @Transactional
     public SubModuleResponse createSubModule(SubModuleRequest request) {
+        AuthContextUtils.requireAnyRoleIfAuthenticated("ADMIN", "MANAGER", "TRAINER");
 
         if (repository.existsByTitleAndModule_Id(request.getTitle(), request.getModuleId())) {
             throw new ResourceAlreadyExistsException("Submodule with this title already exists in this module");
         }
 
         Module module = moduleRepository.findById(Objects.requireNonNull(request.getModuleId()))
-                .orElseThrow(() ->
-                        new ResourceNotFoundException("Module not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("Module not found"));
 
         log.info("Creating submodule {}", request.getTitle());
 
         SubModule entity = mapper.toEntity(request, module);
         SubModule saved = repository.save(Objects.requireNonNull(entity));
+        touchModuleCourse(module);
 
         return mapper.toResponse(saved);
     }
@@ -77,38 +99,105 @@ public class SubModuleService {
     public SubModuleResponse updateSubModule(
             @NonNull Long id,
             SubModuleRequest request) {
+        AuthContextUtils.requireAnyRoleIfAuthenticated("ADMIN", "MANAGER", "TRAINER");
 
         SubModule existing = repository.findById(id)
-                .orElseThrow(() ->
-                        new ResourceNotFoundException("SubModule not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("SubModule not found"));
+        Long previousCourseId = resolveCourseId(existing.getModule());
 
         Module module = moduleRepository.findById(Objects.requireNonNull(request.getModuleId()))
-                .orElseThrow(() ->
-                        new ResourceNotFoundException("Module not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("Module not found"));
 
         mapper.updateEntity(existing, request, module);
 
         SubModule updated = repository.save(Objects.requireNonNull(existing));
+        touchCourse(previousCourseId);
+        Long newCourseId = resolveCourseId(module);
+        if (!Objects.equals(previousCourseId, newCourseId)) {
+            touchCourse(newCourseId);
+        }
         return mapper.toResponse(updated);
     }
 
     @Transactional
     public void deleteSubModule(@NonNull Long id) {
-        repository.deleteById(id);
+        AuthContextUtils.requireAnyRoleIfAuthenticated("ADMIN", "MANAGER", "TRAINER");
+        SubModule existing = repository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("SubModule not found"));
+        Long courseId = resolveCourseId(existing.getModule());
+        repository.delete(existing);
+        touchCourse(courseId);
     }
 
     @Transactional
     public void reorderSubModules(List<Map<String, Long>> reorderList) {
+        AuthContextUtils.requireAnyRoleIfAuthenticated("ADMIN", "MANAGER", "TRAINER");
+        if (reorderList == null || reorderList.isEmpty()) {
+            return;
+        }
+        Set<Long> subModuleIds = new LinkedHashSet<>();
         for (Map<String, Long> item : reorderList) {
+            if (item == null) continue;
+            Long subModuleId = item.get("id");
+            Long sortOrderLong = item.get("sortOrder");
+            if (subModuleId != null && sortOrderLong != null) {
+                subModuleIds.add(subModuleId);
+            }
+        }
+        if (subModuleIds.isEmpty()) {
+            return;
+        }
+
+        Map<Long, SubModule> subModulesById = new HashMap<>(subModuleIds.size() * 2);
+        for (SubModule subModule : repository.findAllById(subModuleIds)) {
+            if (subModule.getId() != null) {
+                subModulesById.put(subModule.getId(), subModule);
+            }
+        }
+
+        List<SubModule> toSave = new ArrayList<>(subModulesById.size());
+        Set<Long> touchedCourseIds = new LinkedHashSet<>();
+        for (Map<String, Long> item : reorderList) {
+            if (item == null) continue;
             Long subModuleId = item.get("id");
             Long sortOrderLong = item.get("sortOrder");
             if (subModuleId == null || sortOrderLong == null) continue;
 
-            SubModule subModule = repository.findById(subModuleId).orElse(null);
+            SubModule subModule = subModulesById.get(subModuleId);
             if (subModule != null) {
                 subModule.setSortOrder(sortOrderLong.intValue());
-                repository.save(subModule);
+                toSave.add(subModule);
+                Long courseId = resolveCourseId(subModule.getModule());
+                if (courseId != null) {
+                    touchedCourseIds.add(courseId);
+                }
             }
         }
+        if (!toSave.isEmpty()) {
+            repository.saveAll(toSave);
+        }
+        touchedCourseIds.forEach(this::touchCourse);
+    }
+
+    private void touchModuleCourse(Module module) {
+        touchCourse(resolveCourseId(module));
+    }
+
+    private Long resolveCourseId(Module module) {
+        return module != null && module.getCourse() != null ? module.getCourse().getId() : null;
+    }
+
+    private void touchCourse(Long courseId) {
+        CourseRepository courseRepository = courseRepositoryProvider != null
+                ? courseRepositoryProvider.getIfAvailable()
+                : null;
+        if (courseRepository != null && courseId != null) {
+            courseRepository.touchUpdatedAt(courseId, LocalDateTime.now());
+        }
+    }
+
+    private boolean isVisibleToCurrentUser(SubModule subModule) {
+        Module module = subModule.getModule();
+        return CurriculumVisibilityUtils.isCourseVisibleToCurrentUser(module != null ? module.getCourse() : null);
     }
 }

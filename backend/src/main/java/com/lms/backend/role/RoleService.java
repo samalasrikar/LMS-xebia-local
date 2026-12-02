@@ -4,10 +4,12 @@ import com.lms.backend.exception.ResourceAlreadyExistsException;
 import com.lms.backend.exception.ResourceNotFoundException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.lang.NonNull;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Objects;
 
 /**
  * Service layer for Role management.
@@ -23,7 +25,6 @@ import java.util.List;
  */
 @Service
 @Transactional(readOnly = true)
-@SuppressWarnings("null")
 public class RoleService {
 
     private static final Logger log = LoggerFactory.getLogger(RoleService.class);
@@ -55,7 +56,7 @@ public class RoleService {
      *
      * @throws ResourceNotFoundException when no role with the given id exists
      */
-    public RoleResponse getRoleById(Long id) {
+    public RoleResponse getRoleById(@NonNull Long id) {
         Role role = findByIdOrThrow(id);
         return roleMapper.toResponse(role);
     }
@@ -78,7 +79,7 @@ public class RoleService {
                     "Role with name '" + normalizedName + "' already exists");
         }
 
-        Role role = roleMapper.toEntity(request);
+        Role role = Objects.requireNonNull(roleMapper.toEntity(request));
         Role saved = roleRepository.save(role);
 
         log.info("Created role: id={}, name={}", saved.getId(), saved.getName());
@@ -92,7 +93,7 @@ public class RoleService {
      * @throws ResourceAlreadyExistsException when the new name conflicts with another role
      */
     @Transactional
-    public RoleResponse updateRole(Long id, RoleRequest request) {
+    public RoleResponse updateRole(@NonNull Long id, RoleRequest request) {
         Role existing = findByIdOrThrow(id);
 
         String normalizedName = request.getName().trim().toUpperCase();
@@ -117,9 +118,9 @@ public class RoleService {
      * @throws ResourceNotFoundException when the role is not found
      */
     @Transactional
-    public void deleteRole(Long id) {
+    public void deleteRole(@NonNull Long id) {
         Role role = findByIdOrThrow(id);
-        roleRepository.delete(role);
+        roleRepository.delete(Objects.requireNonNull(role));
         log.info("Deleted role: id={}, name={}", role.getId(), role.getName());
     }
 
@@ -127,7 +128,7 @@ public class RoleService {
     // Internal helpers
     // -----------------------------------------------------------------------
 
-    private Role findByIdOrThrow(Long id) {
+    private Role findByIdOrThrow(@NonNull Long id) {
         return roleRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException(
                         "Role not found with id: " + id));

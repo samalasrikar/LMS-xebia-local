@@ -1,16 +1,15 @@
 import React from "react";
-import { Info, Pencil, TrendingUp, Search, CheckCircle2, AlertCircle } from "lucide-react";
+import { Info, Pencil, TrendingUp } from "lucide-react";
 import { Card, CardHeader, CardContent } from "@/shared/components/ui/card";
 import { Badge } from "@/shared/components/ui/badge";
-import { Separator } from "@/shared/components/ui/separator";
+import { formatAbsoluteDate } from "@/shared/utils/courseFormatters";
 
 export default function CategoryDetailSidebar({
   cat,
   ACCENT,
   enrollTop,
   maxEnroll,
-  seoScore,
-  seoChecks,
+  navigate,
 }) {
   const currentAccent = cat.accentColor || ACCENT;
 
@@ -23,7 +22,11 @@ export default function CategoryDetailSidebar({
           <div className="flex items-center gap-2 text-[13.5px] font-semibold text-slate-800">
             <Info size={14} className="text-slate-400" /> Category Details
           </div>
-          <button className="flex items-center gap-1 text-[12.5px] font-medium text-[#6C1D5F] hover:text-[#4A1E47] cursor-pointer">
+          <button
+            type="button"
+            onClick={() => navigate?.(`/categories/${cat.id}/edit`)}
+            className="flex items-center gap-1 text-[12.5px] font-medium text-[#6C1D5F] hover:text-[#4A1E47] cursor-pointer"
+          >
             <Pencil size={11} /> Edit
           </button>
         </CardHeader>
@@ -52,8 +55,8 @@ export default function CategoryDetailSidebar({
                 <span className="text-[12px] font-bold text-slate-700">{currentAccent}</span>
               </div>
             )},
-            { lbl: "Created",  val: <span className="text-[12px] text-slate-500">Jan 10, 2024</span> },
-            { lbl: "Modified", val: <span className="text-[12px] text-slate-500">Jun 19, 2025</span> },
+            { lbl: "Created",  val: <span className="text-[12px] text-slate-500">{formatAbsoluteDate(cat.createdAt)}</span> },
+            { lbl: "Modified", val: <span className="text-[12px] text-slate-500">{formatAbsoluteDate(cat.updatedAt || cat.createdAt)}</span> },
             { lbl: "Featured", val: (
               <div className="flex items-center gap-1.5">
                 <div className={`w-7 h-4 rounded-full relative flex-shrink-0 transition-all ${cat.featured ? "bg-[#6C1D5F]" : "bg-slate-200"}`}>
@@ -98,53 +101,6 @@ export default function CategoryDetailSidebar({
                 );
               })
             )}
-          </div>
-        </CardContent>
-      </Card>
-
-      {/* SEO Health */}
-      <Card className="border-slate-200 overflow-hidden">
-        <CardHeader className="flex-row items-center justify-between py-3 px-4 border-b border-slate-200">
-          <div className="flex items-center gap-2 text-[13.5px] font-semibold text-slate-800">
-            <Search size={14} className="text-slate-400" /> SEO Health
-          </div>
-          <button className="text-[12.5px] font-medium text-[#6C1D5F] hover:text-[#4A1E47] cursor-pointer">Edit SEO</button>
-        </CardHeader>
-        <CardContent className="px-4 py-4">
-          <div className="flex items-center gap-4 mb-4">
-            {/* Score ring */}
-            <div
-              className="w-[60px] h-[60px] rounded-full flex items-center justify-center flex-col flex-shrink-0"
-              style={{ border: `4px solid ${currentAccent}` }}
-            >
-              <span className="text-[17px] font-bold text-slate-900 leading-none">{seoScore}</span>
-              <span className="text-[9.5px] text-slate-400">Score</span>
-            </div>
-            <div>
-              <div className="text-[13px] font-semibold text-slate-800">
-                {seoScore >= 90 ? "Excellent" : seoScore >= 70 ? "Good" : seoScore >= 50 ? "Average" : "Poor"}
-              </div>
-              <div className="text-[11.5px] text-slate-400 mt-0.5">
-                {seoScore >= 90 ? "SEO is fully optimized" : seoScore >= 70 ? "A few improvements possible" : "Critical SEO items missing"}
-              </div>
-              <div className="h-1 w-28 bg-slate-100 rounded-full mt-2 overflow-hidden">
-                <div className="h-full rounded-full" style={{ width: `${seoScore}%`, background: currentAccent }} />
-              </div>
-            </div>
-          </div>
-
-          <Separator className="mb-3" />
-
-          <div className="flex flex-col divide-y divide-slate-100">
-            {seoChecks.map((chk) => (
-              <div key={chk.label} className="flex items-center gap-2 py-2 text-[12.5px] text-slate-700">
-                {chk.ok
-                  ? <CheckCircle2 size={14} className="text-emerald-500 flex-shrink-0" />
-                  : <AlertCircle  size={14} className="text-amber-500 flex-shrink-0"  />
-                }
-                {chk.label}
-              </div>
-            ))}
           </div>
         </CardContent>
       </Card>

@@ -41,10 +41,12 @@ import {
 } from "@/shared/components/ui/table";
 
 import api from "@/shared/services/api";
+import { useAuth } from "@/features/auth/context/AuthContext";
 
 export default function StudentAssessments() {
   const navigate = useNavigate();
-  const studentId = "s4"; // Active student: Jane Doe
+  const { user } = useAuth();
+  const studentId = user?.userId || user?.id || "s4";
 
   const [loading, setLoading] = useState(true);
   const [assignments, setAssignments] = useState([]);

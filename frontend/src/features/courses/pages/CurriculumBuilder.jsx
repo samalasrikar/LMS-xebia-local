@@ -309,7 +309,7 @@ export default function CurriculumBuilder() {
           <div className="w-px h-4 bg-slate-200" />
 
           <button
-            onClick={() => course && navigate(`/courses/${course.id}/edit`)}
+            onClick={() => course && navigate(`/courses/${course.id}`)}
             disabled={!course}
             className="flex items-center gap-1.5 px-3 py-1.5 text-slate-600 hover:text-[#6C1D5F] hover:bg-slate-50 rounded-lg text-[12px] font-semibold transition-colors cursor-pointer bg-transparent border-none outline-none disabled:opacity-40 disabled:cursor-not-allowed"
           >

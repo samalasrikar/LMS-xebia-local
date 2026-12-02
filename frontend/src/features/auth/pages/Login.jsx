@@ -46,7 +46,7 @@ const CARD_META = [
 export default function Login() {
   const navigate = useNavigate();
   const location = useLocation();
-  const { login } = useAuth();
+  const { loginWithCredentials } = useAuth();
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -63,16 +63,26 @@ export default function Login() {
 
   const fromPath = location.state?.from;
 
-  const doLogin = (roleKey, defaultRoute) => {
+  const doLogin = async (loginEmail, loginPassword) => {
     setLoading(true);
     setError("");
-    setTimeout(() => {
-      login(roleKey);
-      setLoading(false);
+    try {
+      const sessionUser = await loginWithCredentials(loginEmail.trim().toLowerCase(), loginPassword);
+      const roleKey = sessionUser.role || "student";
+      const defaultRoute = sessionUser.homeRoute || DEMO_CREDS[roleKey]?.route || "/student";
       const target = fromPath && isPathAllowedForRole(fromPath, roleKey) ? fromPath : defaultRoute;
-      toast.success(`Signed in to ${DEMO_CREDS[roleKey].label}`);
+      toast.success(`Signed in to ${sessionUser.label || DEMO_CREDS[roleKey]?.label || "LMS"}`);
       navigate(target, { replace: true });
-    }, 450);
+    } catch (err) {
+      const msg =
+        err.response?.data?.message ||
+        (err.isBlockedOrNetwork
+          ? "Unable to reach authentication server. Please verify backend is running."
+          : "Invalid credentials. Please check your email and password.");
+      setError(msg);
+    } finally {
+      setLoading(false);
+    }
   };
 
   const handleQuickLogin = (type) => {
@@ -81,23 +91,16 @@ export default function Login() {
     setEmail(cred.email);
     setPassword(cred.password);
     setRole(cred.role);
-    doLogin(cred.role, cred.route);
+    doLogin(cred.email, cred.password);
   };
 
   const handleSubmit = (e) => {
     e.preventDefault();
-    setError("");
-    const normalizedEmail = email.trim().toLowerCase();
-
-    const matchedEntry = Object.values(DEMO_CREDS).find(
-      (cred) => cred.email === normalizedEmail && cred.password === password
-    );
-
-    if (matchedEntry) {
-      doLogin(matchedEntry.role, matchedEntry.route);
-    } else {
-      setError("Invalid credentials. Please check your email and password.");
+    if (!email.trim() || !password) {
+      setError("Please enter both email and password.");
+      return;
     }
+    doLogin(email, password);
   };
 
   const handleResetPassword = (e) => {

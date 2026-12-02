@@ -2,6 +2,7 @@ import React from "react";
 import { Link, Clock } from "lucide-react";
 import { Badge } from "@/shared/components/ui/badge";
 import CategoryIcon from "@/shared/components/CategoryIcon";
+import { formatUpdatedLabel } from "@/shared/utils/courseFormatters";
 
 export default function CategoryDetailHero({
   cat,
@@ -69,7 +70,7 @@ export default function CategoryDetailHero({
           </div>
           <div className="flex items-center gap-1.5 text-[12px] text-slate-400">
             <Clock size={12} />
-            Updated Recently
+            Updated {formatUpdatedLabel(cat.updatedAt || cat.createdAt)}
           </div>
         </div>
       </div>

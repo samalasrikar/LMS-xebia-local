@@ -1,67 +1,107 @@
 package com.lms.backend.trainer;
 
-import jakarta.annotation.PostConstruct;
+import com.lms.backend.exception.BadRequestException;
+import com.lms.backend.security.AuthContextUtils;
+import com.lms.backend.security.LmsUserDetails;
+import jakarta.persistence.criteria.Predicate;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.stereotype.Service;
-
-import java.util.List;
-import java.util.Map;
-import java.util.LinkedHashMap;
-import java.util.Optional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.lang.NonNull;
+import org.springframework.lang.Nullable;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
-// TODO: Add role-based visibility filtering once Spring Security auth is implemented.
-// Trainers should only see their own batches/students.
+import java.util.*;
+
 @Service
-@SuppressWarnings("null")
 public class TrainerService {
 
     @Autowired
     private TrainerRepository trainerRepository;
 
-    @PostConstruct
-    public void seedTrainers() {
-        // Seeding disabled to clean up dummy data
-    }
-
-    private org.springframework.data.jpa.domain.Specification<Trainer> getSpec(String query, String status) {
+    @NonNull
+    private Specification<Trainer> getSpec(@Nullable String query, @Nullable String status) {
         return (root, criteriaQuery, cb) -> {
-            java.util.List<jakarta.persistence.criteria.Predicate> predicates = new java.util.ArrayList<>();
-            
+            List<Predicate> predicates = new ArrayList<>();
+
+            Optional<LmsUserDetails> currentUser = AuthContextUtils.getCurrentUser();
+            if (currentUser.isPresent()) {
+                LmsUserDetails user = currentUser.get();
+                if (AuthContextUtils.isTrainer()) {
+                    List<Predicate> selfPredicates = new ArrayList<>();
+                    String userId = user.getId();
+                    if (userId != null) {
+                        selfPredicates.add(cb.equal(root.get("id"), userId));
+                    }
+                    String userEmail = user.getEmail();
+                    if (userEmail != null) {
+                        selfPredicates.add(cb.equal(cb.lower(root.get("email")), userEmail.trim().toLowerCase(Locale.ROOT)));
+                    }
+                    String userName = user.getName();
+                    if (userName != null) {
+                        selfPredicates.add(cb.equal(cb.lower(root.get("name")), userName.trim().toLowerCase(Locale.ROOT)));
+                    }
+                    predicates.add(selfPredicates.isEmpty() ? cb.disjunction() : cb.or(selfPredicates.toArray(Predicate[]::new)));
+                } else if (AuthContextUtils.isStudent()) {
+                    predicates.add(cb.equal(cb.lower(root.get("status")), "active"));
+                }
+            }
+
             if (query != null && !query.trim().isEmpty()) {
-                String searchPattern = "%" + query.trim().toLowerCase() + "%";
+                String searchPattern = "%" + query.trim().toLowerCase(Locale.ROOT) + "%";
                 predicates.add(cb.or(
-                    cb.like(cb.lower(root.get("name")), searchPattern),
-                    cb.like(cb.lower(root.get("dept")), searchPattern)
+                        cb.like(cb.lower(root.get("name")), searchPattern),
+                        cb.like(cb.lower(root.get("dept")), searchPattern)
                 ));
             }
-            
+
             if (status != null && !status.trim().isEmpty() && !"All".equalsIgnoreCase(status)) {
-                predicates.add(cb.equal(cb.lower(root.get("status")), status.trim().toLowerCase()));
+                predicates.add(cb.equal(cb.lower(root.get("status")), status.trim().toLowerCase(Locale.ROOT)));
             }
-            
-            return cb.and(predicates.toArray(new jakarta.persistence.criteria.Predicate[0]));
+
+            return predicates.isEmpty() ? cb.conjunction() : cb.and(predicates.toArray(Predicate[]::new));
         };
     }
 
-    public Page<Trainer> getTrainersPaginated(String query, String status, Pageable pageable) {
+    @Transactional(readOnly = true)
+    public Page<Trainer> getTrainersPaginated(@Nullable String query, @Nullable String status, @NonNull Pageable pageable) {
         return trainerRepository.findAll(getSpec(query, status), pageable);
     }
 
-    public List<Trainer> getTrainers(String query, String status, org.springframework.data.domain.Sort sort) {
+    @Transactional(readOnly = true)
+    public List<Trainer> getTrainers(@Nullable String query, @Nullable String status, @NonNull Sort sort) {
         return trainerRepository.findAll(getSpec(query, status), sort);
     }
 
+    @Transactional(readOnly = true)
     public List<Trainer> getAllTrainers() {
-        return trainerRepository.findAll();
+        return trainerRepository.findAll(getSpec(null, null));
     }
 
-    public Optional<Trainer> getTrainerById(String id) {
-        return trainerRepository.findById(id);
+    @Transactional(readOnly = true)
+    public Optional<Trainer> getTrainerById(@NonNull String id) {
+        if (id == null || id.isBlank()) {
+            return Optional.empty();
+        }
+        return trainerRepository.findById(id).map(trainer -> {
+            verifyCanView(trainer);
+            return trainer;
+        });
     }
 
-    public Trainer createTrainer(Trainer trainer) {
+    @Transactional
+    public Trainer createTrainer(@Nullable Trainer trainer) {
+        AuthContextUtils.requireAnyRoleIfAuthenticated("ADMIN", "MANAGER");
+        if (trainer == null) {
+            throw new BadRequestException("Trainer payload is required");
+        }
+        if (trainer.getName() == null || trainer.getName().isBlank()) {
+            throw new BadRequestException("Trainer name is required");
+        }
         if (trainer.getId() == null || trainer.getId().trim().isEmpty()) {
             trainer.setId("t_" + System.currentTimeMillis());
         }
@@ -83,22 +123,42 @@ public class TrainerService {
         return trainerRepository.save(trainer);
     }
 
-    public Optional<Trainer> updateTrainer(String id, Trainer updated) {
-        return trainerRepository.findById(id).map(existing -> {
-            if (updated.getName() != null) existing.setName(updated.getName());
-            if (updated.getEmail() != null) existing.setEmail(updated.getEmail());
-            if (updated.getRole() != null) existing.setRole(updated.getRole());
-            if (updated.getDept() != null) existing.setDept(updated.getDept());
+    @Transactional
+    public Optional<Trainer> updateTrainer(@NonNull String id, @Nullable Trainer updated) {
+        AuthContextUtils.requireAnyRoleIfAuthenticated("ADMIN", "MANAGER", "TRAINER");
+        if (id == null || id.isBlank()) {
+            return Optional.empty();
+        }
+        if (updated == null) {
+            throw new BadRequestException("Trainer update payload is required");
+        }
+        Trainer existing = trainerRepository.findById(id).orElse(null);
+        if (existing == null) {
+            return Optional.empty();
+        }
+        if (AuthContextUtils.isTrainer() && !isSelfTrainer(existing)) {
+            throw new AccessDeniedException("Trainers can only update their own profile");
+        }
+        if (updated.getName() != null) existing.setName(updated.getName());
+        if (updated.getEmail() != null) existing.setEmail(updated.getEmail());
+        if (updated.getRole() != null) existing.setRole(updated.getRole());
+        if (updated.getDept() != null) existing.setDept(updated.getDept());
+        if (updated.getImg() != null) existing.setImg(updated.getImg());
+        if (AuthContextUtils.isAdminOrManager() || !AuthContextUtils.isAuthenticated()) {
             if (updated.getCourses() != null) existing.setCourses(updated.getCourses());
             if (updated.getLearners() != null) existing.setLearners(updated.getLearners());
             if (updated.getRating() != null) existing.setRating(updated.getRating());
             if (updated.getStatus() != null) existing.setStatus(updated.getStatus());
-            if (updated.getImg() != null) existing.setImg(updated.getImg());
-            return trainerRepository.save(existing);
-        });
+        }
+        return Optional.of(trainerRepository.save(existing));
     }
 
-    public boolean deleteTrainer(String id) {
+    @Transactional
+    public boolean deleteTrainer(@NonNull String id) {
+        AuthContextUtils.requireAnyRoleIfAuthenticated("ADMIN", "MANAGER");
+        if (id == null || id.isBlank()) {
+            return false;
+        }
         if (trainerRepository.existsById(id)) {
             trainerRepository.deleteById(id);
             return true;
@@ -106,12 +166,60 @@ public class TrainerService {
         return false;
     }
 
+    @Transactional(readOnly = true)
     public Map<String, Object> getTrainerStats() {
+        List<Trainer> visible = trainerRepository.findAll(getSpec(null, null));
+        long total = visible.size();
+        long active = 0;
+        long totalCoursesAssigned = 0;
+        double ratingSum = 0.0;
+        int ratingCount = 0;
+        for (Trainer t : visible) {
+            if ("Active".equalsIgnoreCase(t.getStatus())) {
+                active++;
+            }
+            if (t.getCourses() != null) {
+                totalCoursesAssigned += t.getCourses();
+            }
+            if (t.getRating() != null) {
+                ratingSum += t.getRating();
+                ratingCount++;
+            }
+        }
+        double avgRating = ratingCount > 0 ? ratingSum / ratingCount : 0.0;
+
         Map<String, Object> stats = new LinkedHashMap<>();
-        stats.put("totalTrainers", trainerRepository.count());
-        stats.put("activeTrainers", trainerRepository.countByStatus("Active"));
-        stats.put("totalCoursesAssigned", trainerRepository.sumCourses());
-        stats.put("averageRating", Math.round(trainerRepository.avgRating() * 10.0) / 10.0);
+        stats.put("totalTrainers", total);
+        stats.put("activeTrainers", active);
+        stats.put("totalCoursesAssigned", totalCoursesAssigned);
+        stats.put("averageRating", Math.round(avgRating * 10.0) / 10.0);
         return stats;
+    }
+
+    private void verifyCanView(Trainer trainer) {
+        if (!AuthContextUtils.isAuthenticated() || AuthContextUtils.isAdminOrManager()) {
+            return;
+        }
+        if (AuthContextUtils.isTrainer() && !isSelfTrainer(trainer)) {
+            throw new AccessDeniedException("Trainers can only view their own trainer record");
+        }
+        if (AuthContextUtils.isStudent() && !"Active".equalsIgnoreCase(trainer.getStatus())) {
+            throw new AccessDeniedException("Students can only view active trainers");
+        }
+    }
+
+    private boolean isSelfTrainer(Trainer trainer) {
+        Optional<LmsUserDetails> currentUser = AuthContextUtils.getCurrentUser();
+        if (currentUser.isEmpty()) {
+            return false;
+        }
+        LmsUserDetails user = currentUser.get();
+        return equalsIgnoreCase(trainer.getId(), user.getId())
+                || equalsIgnoreCase(trainer.getEmail(), user.getEmail())
+                || equalsIgnoreCase(trainer.getName(), user.getName());
+    }
+
+    private static boolean equalsIgnoreCase(@Nullable String a, @Nullable String b) {
+        return a != null && b != null && a.trim().equalsIgnoreCase(b.trim());
     }
 }

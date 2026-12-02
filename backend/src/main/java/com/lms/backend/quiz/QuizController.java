@@ -7,6 +7,7 @@ import com.lms.backend.quiz.dto.QuizStatsDto;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.lang.NonNull;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -31,7 +32,7 @@ public class QuizController {
 
     @GetMapping("/paginated")
     public ApiResponse<org.springframework.data.domain.Page<Quiz>> getQuizzesPaginated(
-            @RequestParam String studentId,
+            @RequestParam @NonNull String studentId,
             @RequestParam(required = false) String q,
             @RequestParam(required = false) String status,
             @RequestParam(defaultValue = "0") int page,
@@ -46,7 +47,7 @@ public class QuizController {
     }
 
     @GetMapping("/student/{studentId}/stats")
-    public ApiResponse<java.util.Map<String, Object>> getStudentQuizStats(@PathVariable String studentId) {
+    public ApiResponse<java.util.Map<String, Object>> getStudentQuizStats(@PathVariable @NonNull String studentId) {
         List<Quiz> quizzes = quizService.getQuizzesForStudent(studentId);
         long assigned = quizzes.size();
         long completed = quizzes.stream().filter(q -> "Completed".equalsIgnoreCase(q.getAttemptStatus())).count();
@@ -73,14 +74,14 @@ public class QuizController {
     }
 
     @GetMapping("/{id}")
-    public ResponseEntity<ApiResponse<Quiz>> getQuizById(@PathVariable String id) {
+    public ResponseEntity<ApiResponse<Quiz>> getQuizById(@PathVariable @NonNull String id) {
         return quizService.getQuizById(id)
                 .map(quiz -> ResponseEntity.ok(new ApiResponse<>(quiz)))
                 .orElse(ResponseEntity.notFound().build());
     }
 
     @GetMapping("/{id}/questions")
-    public ResponseEntity<ApiResponse<List<QuizQuestionDto>>> getQuizQuestionsForStudent(@PathVariable String id) {
+    public ResponseEntity<ApiResponse<List<QuizQuestionDto>>> getQuizQuestionsForStudent(@PathVariable @NonNull String id) {
         return quizService.getQuizById(id)
                 .map(quiz -> {
                     List<QuizQuestionDto> questions = quiz.getQuestions().stream()
@@ -102,7 +103,7 @@ public class QuizController {
     }
 
     @PutMapping("/{id}")
-    public ResponseEntity<?> updateQuiz(@PathVariable String id, @RequestBody Quiz quiz) {
+    public ResponseEntity<?> updateQuiz(@PathVariable @NonNull String id, @RequestBody Quiz quiz) {
         try {
             return quizService.updateQuiz(id, quiz)
                     .map(updated -> ResponseEntity.ok(new ApiResponse<>(updated)))
@@ -113,7 +114,7 @@ public class QuizController {
     }
 
     @DeleteMapping("/{id}")
-    public ResponseEntity<ApiResponse<Boolean>> deleteQuiz(@PathVariable String id) {
+    public ResponseEntity<ApiResponse<Boolean>> deleteQuiz(@PathVariable @NonNull String id) {
         boolean deleted = quizService.deleteQuiz(id);
         if (deleted) {
             return ResponseEntity.ok(new ApiResponse<>(true));
@@ -123,7 +124,7 @@ public class QuizController {
     }
 
     @PostMapping("/{id}/submit")
-    public ResponseEntity<ApiResponse<QuizAttempt>> submitQuiz(@PathVariable String id, @RequestBody QuizSubmitRequest request) {
+    public ResponseEntity<ApiResponse<QuizAttempt>> submitQuiz(@PathVariable @NonNull String id, @RequestBody QuizSubmitRequest request) {
         try {
             QuizAttempt attempt = quizService.submitQuizAttempt(id, request);
             return ResponseEntity.ok(new ApiResponse<>(attempt));
@@ -145,7 +146,7 @@ public class QuizController {
     }
 
     @PostMapping("/{id}/import")
-    public ResponseEntity<ApiResponse<Quiz>> importQuestions(@PathVariable String id, @RequestBody List<QuizQuestion> questions) {
+    public ResponseEntity<ApiResponse<Quiz>> importQuestions(@PathVariable @NonNull String id, @RequestBody List<QuizQuestion> questions) {
         return quizService.getQuizById(id)
                 .map(quiz -> {
                     // Filter duplicates and validate questions

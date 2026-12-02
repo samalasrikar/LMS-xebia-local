@@ -1,5 +1,6 @@
+import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Plus, Pencil, TrendingUp } from "lucide-react";
+import { BarChart2 } from "lucide-react";
 import AppLayout from "@/app/layouts/AppLayout";
 import useCategoryDetail from "@/features/categories/hooks/useCategoryDetail";
 import CategoryDetailHeader from "@/features/categories/components/CategoryDetailHeader";
@@ -7,12 +8,25 @@ import CategoryDetailHero from "@/features/categories/components/CategoryDetailH
 import CategoryDetailStats from "@/features/categories/components/CategoryDetailStats";
 import CategoryDetailCourses from "@/features/categories/components/CategoryDetailCourses";
 import CategoryDetailSidebar from "@/features/categories/components/CategoryDetailSidebar";
+import DeleteDialog from "@/shared/components/DeleteDialog";
+import categoryService from "@/features/categories/services/categoryService";
+import { publishDataSync } from "@/shared/utils/dataSync";
 import { Button } from "@/shared/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+} from "@/shared/components/ui/dialog";
 
 const ACCENT = "#6C1D5F";
 
 export default function CategoryDetail() {
   const navigate = useNavigate();
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [showAnalytics, setShowAnalytics] = useState(false);
 
   const {
     id,
@@ -39,7 +53,22 @@ export default function CategoryDetail() {
     totalSubModules,
     enrollTop,
     maxEnroll,
+    load,
   } = useCategoryDetail();
+
+  const handleConfirmDelete = async () => {
+    setDeleting(true);
+    try {
+      await categoryService.deleteCategory(id);
+      publishDataSync(["categories", "courses"]);
+      navigate("/categories");
+    } catch (err) {
+      console.error("Failed to delete category:", err);
+    } finally {
+      setDeleting(false);
+      setShowDeleteConfirm(false);
+    }
+  };
 
   if (loading) {
     return (
@@ -65,8 +94,8 @@ export default function CategoryDetail() {
             <h3 className="text-md font-bold text-slate-800">Something went wrong</h3>
             <p className="text-xs text-slate-450 max-w-sm">{error}</p>
           </div>
-          <Button 
-            onClick={() => window.location.reload()} 
+          <Button
+            onClick={() => load()}
             className="bg-[#6C1D5F] text-white hover:bg-[#5A1850] text-xs font-semibold py-2 px-4 rounded-lg cursor-pointer"
           >
             Retry Loading
@@ -93,40 +122,16 @@ export default function CategoryDetail() {
 
   const cat = category;
 
-  // Generate dynamic activities based on related courses
-  const activities = courses.map((c, idx) => {
-    const types = ["add", "edit", "pub"];
-    const icons = [Plus, Pencil, TrendingUp];
-    const colors = ["bg-emerald-100 text-emerald-655", "bg-blue-105 text-blue-650", "bg-yellow-105 text-yellow-650"];
-    const typeIdx = idx % 3;
-    return {
-      type: types[typeIdx],
-      icon: icons[typeIdx],
-      color: colors[typeIdx],
-      title: typeIdx === 0 
-        ? `New course "${c.title}" added` 
-        : typeIdx === 1 
-          ? `Course "${c.title}" content updated` 
-          : `"${c.title}" published`,
-      meta: "By Instructor",
-      time: "Recently"
-    };
-  });
-
-  // Dynamic SEO checks
-  const seoChecks = [
-    { ok: !!cat.metaTitle, label: cat.metaTitle ? `Meta Title: "${cat.metaTitle}"` : "Meta Title not configured" },
-    { ok: !!cat.metaDesc, label: cat.metaDesc ? "Meta Description configured" : "Meta Description not configured" },
-    { ok: !!cat.focusKeyword, label: cat.focusKeyword ? `Focus Keyword: "${cat.focusKeyword}"` : "Focus Keyword not configured" },
-    { ok: !!cat.image, label: "OG Image configured" },
-    { ok: !!cat.slug, label: cat.slug ? `Slug: /categories/${cat.slug}` : "Slug not configured" },
-  ];
-  const seoScore = Math.round((seoChecks.filter(c => c.ok).length / seoChecks.length) * 100);
-
   return (
     <AppLayout>
       <div className="max-w-[1300px] mx-auto space-y-4">
-        <CategoryDetailHeader cat={cat} id={id} navigate={navigate} />
+        <CategoryDetailHeader
+          cat={cat}
+          id={id}
+          navigate={navigate}
+          onAnalytics={() => setShowAnalytics(true)}
+          onDelete={() => setShowDeleteConfirm(true)}
+        />
 
         <CategoryDetailHero cat={cat} ACCENT={ACCENT} />
 
@@ -153,7 +158,6 @@ export default function CategoryDetail() {
             filtered={filtered}
             totalPages={totalPages}
             paginated={paginated}
-            activities={activities}
             navigate={navigate}
             loading={loading}
           />
@@ -163,11 +167,55 @@ export default function CategoryDetail() {
             ACCENT={ACCENT}
             enrollTop={enrollTop}
             maxEnroll={maxEnroll}
-            seoScore={seoScore}
-            seoChecks={seoChecks}
+            navigate={navigate}
           />
         </div>
       </div>
+
+      <DeleteDialog
+        show={showDeleteConfirm}
+        title="Delete Category"
+        message="This will permanently remove the category and its associated courses. This action cannot be undone."
+        itemName={cat.name}
+        deleting={deleting}
+        onCancel={() => setShowDeleteConfirm(false)}
+        onConfirm={handleConfirmDelete}
+      />
+
+      <Dialog open={showAnalytics} onOpenChange={setShowAnalytics}>
+        <DialogContent className="max-w-md bg-white p-6 rounded-2xl shadow-xl border border-slate-200">
+          <DialogHeader className="flex flex-row items-center gap-3 border-b border-slate-100 pb-3">
+            <div className="w-10 h-10 rounded-lg bg-purple-50 text-[#6C1D5F] flex items-center justify-center">
+              <BarChart2 size={20} />
+            </div>
+            <div>
+              <DialogTitle className="text-[16px] font-black text-slate-800">Category Summary</DialogTitle>
+              <DialogDescription className="text-[11px] text-slate-400">{cat.name}</DialogDescription>
+            </div>
+          </DialogHeader>
+          <div className="space-y-3 my-4 text-[12.5px]">
+            <div className="flex justify-between border-b border-slate-50 pb-2">
+              <span className="text-slate-500">Total Courses</span>
+              <span className="font-bold text-slate-800">{courses.length}</span>
+            </div>
+            <div className="flex justify-between border-b border-slate-50 pb-2">
+              <span className="text-slate-500">Published / Draft</span>
+              <span className="font-semibold text-slate-800">{published} / {drafts}</span>
+            </div>
+            <div className="flex justify-between border-b border-slate-50 pb-2">
+              <span className="text-slate-500">Total Modules / Sub-modules</span>
+              <span className="font-semibold text-slate-800">{totalModules} / {totalSubModules}</span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-slate-500">Total Enrolled Learners</span>
+              <span className="font-bold text-slate-800">{totalLearners}</span>
+            </div>
+          </div>
+          <div className="flex justify-end">
+            <Button variant="outline" onClick={() => setShowAnalytics(false)}>Close</Button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </AppLayout>
   );
 }

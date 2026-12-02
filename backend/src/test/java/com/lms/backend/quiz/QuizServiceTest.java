@@ -1,11 +1,11 @@
 package com.lms.backend.quiz;
 
 import com.lms.backend.quiz.dto.QuizSubmitRequest;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
-import org.mockito.MockitoAnnotations;
+import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -15,6 +15,7 @@ import java.util.Optional;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+@ExtendWith(MockitoExtension.class)
 @SuppressWarnings("null")
 public class QuizServiceTest {
 
@@ -26,11 +27,6 @@ public class QuizServiceTest {
 
     @InjectMocks
     private QuizService quizService;
-
-    @BeforeEach
-    public void setup() {
-        MockitoAnnotations.openMocks(this);
-    }
 
     @Test
     public void testSubmitQuizAttempt_PassVerdict() {

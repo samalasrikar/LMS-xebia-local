@@ -1,36 +1,129 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback, useMemo } from "react";
 import courseService from "@/features/courses/services/courseService";
 import categoryService from "@/features/categories/services/categoryService";
 import { TABS, DEFAULT_THUMBNAIL } from "@/features/courses/components/courseConstants";
+import { formatUpdatedLabel } from "@/shared/utils/courseFormatters";
+import { publishDataSync, subscribeDataSync } from "@/shared/utils/dataSync";
+
+const DEFAULT_PAGE_SIZE = 8;
+
+function parseDurationHours(durationStr) {
+  if (!durationStr || durationStr === "—") return 0;
+  const numMatch = String(durationStr).match(/[\d.]+/);
+  if (!numMatch) return 0;
+  const val = parseFloat(numMatch[0]);
+  const lower = String(durationStr).toLowerCase();
+  if (lower.includes("week")) return val * 40;
+  if (lower.includes("day")) return val * 8;
+  return val;
+}
+
+function compareCourses(a, b, sortBy) {
+  switch (sortBy) {
+    case "id-asc":
+      return (a.id ?? 0) - (b.id ?? 0);
+    case "title-asc":
+      return (a.title || "").localeCompare(b.title || "");
+    case "title-desc":
+      return (b.title || "").localeCompare(a.title || "");
+    case "category-asc":
+      return (a.category || "").localeCompare(b.category || "");
+    case "category-desc":
+      return (b.category || "").localeCompare(a.category || "");
+    case "difficulty-asc":
+      return (a.difficulty || "").localeCompare(b.difficulty || "");
+    case "difficulty-desc":
+      return (b.difficulty || "").localeCompare(a.difficulty || "");
+    case "duration-asc":
+      return parseDurationHours(a.duration) - parseDurationHours(b.duration);
+    case "duration-desc":
+      return parseDurationHours(b.duration) - parseDurationHours(a.duration);
+    case "status-asc":
+      return (a.status || "").localeCompare(b.status || "");
+    case "status-desc":
+      return (b.status || "").localeCompare(a.status || "");
+    case "active-desc":
+      return Number(b.active) - Number(a.active);
+    case "active-asc":
+      return Number(a.active) - Number(b.active);
+    case "featured-desc":
+      return Number(b.featured) - Number(a.featured);
+    case "featured-asc":
+      return Number(a.featured) - Number(b.featured);
+    case "learners-desc":
+      return (b.learners || 0) - (a.learners || 0);
+    case "learners-asc":
+      return (a.learners || 0) - (b.learners || 0);
+    case "updated-asc": {
+      const ta = a.updatedAt ? new Date(a.updatedAt).getTime() : 0;
+      const tb = b.updatedAt ? new Date(b.updatedAt).getTime() : 0;
+      return ta - tb;
+    }
+    case "updated-desc": {
+      const ta = a.updatedAt ? new Date(a.updatedAt).getTime() : 0;
+      const tb = b.updatedAt ? new Date(b.updatedAt).getTime() : 0;
+      return tb - ta;
+    }
+    case "newest":
+    default:
+      return (b.id ?? 0) - (a.id ?? 0);
+  }
+}
+
+function mapCourseRecord(c) {
+  const updatedTimestamp = c.updatedAt || c.createdAt || null;
+  return {
+    id: c.id,
+    title: c.title || "",
+    courseCode: c.courseCode || "",
+    description: c.description || "",
+    curriculum: c.curriculum || "",
+    categoryId: c.categoryId,
+    category: c.categoryName || "General",
+    duration: c.duration || "—",
+    difficulty: c.difficulty || "Not set",
+    status: (c.status || "published").toLowerCase(),
+    featured: Boolean(c.featured),
+    active: c.active !== false,
+    modules: c.modulesCount ?? 0,
+    rating: c.rating ?? null,
+    learners: c.learners ?? 0,
+    updatedAt: updatedTimestamp,
+    updated: formatUpdatedLabel(updatedTimestamp),
+    thumbnail: c.thumbnail || DEFAULT_THUMBNAIL,
+  };
+}
 
 export default function useCourses() {
-  const [courses, setCourses]           = useState([]);
-  const [categories, setCategories]     = useState([]);
-  const [loading, setLoading]           = useState(true);
-  const [searchQuery, setSearch]        = useState("");
-  const [activeTab, setActiveTab]       = useState(0);
-  const [selectedCat, setSelectedCat]   = useState("All");
-  const [selectedDiff, setSelectedDiff] = useState("All");
-  const [viewMode, setViewMode]         = useState("list");
-  const [selected, setSelected]         = useState(new Set());
+  const [courses, setCourses] = useState([]);
+  const [categories, setCategories] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [searchQuery, setSearchState] = useState("");
+  const [activeTab, setActiveTabState] = useState(0);
+  const [selectedCat, setSelectedCatState] = useState("All");
+  const [selectedDiff, setSelectedDiffState] = useState("All");
+  const [viewMode, setViewMode] = useState("list");
+  const [selected, setSelected] = useState(new Set());
   const [openDropdown, setOpenDropdown] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
-  const [deleting, setDeleting]         = useState(false);
-  const [toast, setToast]               = useState(null);
-  const [sortBy, setSortBy]             = useState("newest");
+  const [deleting, setDeleting] = useState(false);
+  const [toast, setToast] = useState(null);
+  const [sortBy, setSortByState] = useState("newest");
+  const [page, setPage] = useState(1);
+  const pageSize = DEFAULT_PAGE_SIZE;
   const [analyticsCourse, setAnalyticsCourse] = useState(null);
 
-  useEffect(() => { loadData(); }, []);
-
-  const showToast = (message, type = "success") => {
+  const showToast = useCallback((message, type = "success") => {
     setToast({ message, type });
     setTimeout(() => {
       setToast(null);
     }, 3000);
-  };
+  }, []);
 
-  async function loadData() {
-    setLoading(true);
+  const loadData = useCallback(async ({ silent = false } = {}) => {
+    if (!silent) {
+      setLoading(true);
+    }
     try {
       const [coursesData, catsData] = await Promise.all([
         courseService.getAllCourses(),
@@ -38,65 +131,108 @@ export default function useCourses() {
       ]);
       setCategories(catsData || []);
       if (coursesData?.length) {
-        let featuredIds = [];
-        try {
-          featuredIds = JSON.parse(localStorage.getItem("lms-featured-courses")) || [];
-        } catch (e) {
-          featuredIds = [];
-        }
-        const featuredSet = new Set(featuredIds);
-        setCourses(
-          coursesData.map((c) => ({
-            id:          c.id,
-            title:       c.title,
-            description: c.description || "",
-            curriculum:  c.curriculum || "",
-            categoryId:  c.categoryId,
-            category:    c.categoryName || "General",
-            duration:    c.duration || "—",
-            difficulty:  c.difficulty || "Intermediate",
-            status:      (c.status || "published").toLowerCase(),
-            featured:    featuredSet.has(c.id),
-            active:      true,
-            modules:     0,
-            rating:      "4.5",
-            learners:    (c.title.length * 7 + (c.id % 13) * 11) % 150 + 12,
-            updated:     "Recently",
-            thumbnail:   c.thumbnail || DEFAULT_THUMBNAIL,
-          }))
-        );
+        setCourses(coursesData.map(mapCourseRecord));
       } else {
         setCourses([]);
       }
     } catch (err) {
       console.error("Failed to load courses:", err);
-      setCourses([]);
+      if (!silent) {
+        setCourses([]);
+      }
     } finally {
-      setLoading(false);
+      if (!silent) {
+        setLoading(false);
+      }
     }
-  }
+  }, []);
+
+  useEffect(() => {
+    loadData();
+    return subscribeDataSync(["courses", "curriculum", "categories"], () => {
+      loadData({ silent: true });
+    });
+  }, [loadData]);
+
+  const setSearch = (val) => {
+    setSearchState(val);
+    setPage(1);
+  };
+
+  const setActiveTab = (idx) => {
+    setActiveTabState(idx);
+    setPage(1);
+  };
+
+  const setSelectedCat = (cat) => {
+    setSelectedCatState(cat);
+    setPage(1);
+  };
+
+  const setSelectedDiff = (diff) => {
+    setSelectedDiffState(diff);
+    setPage(1);
+  };
+
+  const setSortBy = (nextSort) => {
+    setSortByState(nextSort);
+    setPage(1);
+  };
+
+  const handleSortColumn = (colKey) => {
+    const togglePairs = {
+      id: ["newest", "id-asc"],
+      title: ["title-asc", "title-desc"],
+      category: ["category-asc", "category-desc"],
+      difficulty: ["difficulty-asc", "difficulty-desc"],
+      duration: ["duration-desc", "duration-asc"],
+      status: ["status-asc", "status-desc"],
+      active: ["active-desc", "active-asc"],
+      featured: ["featured-desc", "featured-asc"],
+      learners: ["learners-desc", "learners-asc"],
+      updated: ["updated-desc", "updated-asc"],
+    };
+    const pair = togglePairs[colKey];
+    if (!pair) return;
+    setSortBy(sortBy === pair[0] ? pair[1] : pair[0]);
+  };
 
   /* ─── Filtering & Sorting ────────────────────────────────────── */
-  const filtered = courses
-    .filter((c) => {
-      const matchSearch = c.title.toLowerCase().includes(searchQuery.toLowerCase());
-      const matchTab    = TABS[activeTab].filter === null || c.status === TABS[activeTab].filter;
-      const matchCat    = selectedCat === "All" || c.category === selectedCat;
-      const matchDiff   = selectedDiff === "All" || c.difficulty === selectedDiff;
-      return matchSearch && matchTab && matchCat && matchDiff;
-    })
-    .sort((a, b) => {
-      if (sortBy === "title-asc") {
-        return a.title.localeCompare(b.title);
-      }
-      if (sortBy === "title-desc") {
-        return b.title.localeCompare(a.title);
-      }
-      if (sortBy === "learners-desc") {
-        return (b.learners || 0) - (a.learners || 0);
-      }
-      return b.id - a.id;
-    });
+  const filtered = useMemo(() => {
+    const query = searchQuery.trim().toLowerCase();
+    const tabFilter = TABS[activeTab]?.filter ?? null;
+
+    return courses
+      .filter((c) => {
+        const matchSearch =
+          !query ||
+          c.title.toLowerCase().includes(query) ||
+          c.courseCode.toLowerCase().includes(query) ||
+          c.category.toLowerCase().includes(query);
+
+        const matchTab =
+          tabFilter === null
+            ? true
+            : tabFilter === "featured"
+              ? Boolean(c.featured)
+              : c.status === tabFilter;
+
+        const matchCat = selectedCat === "All" || c.category === selectedCat;
+        const matchDiff =
+          selectedDiff === "All" ||
+          c.difficulty.toLowerCase() === selectedDiff.toLowerCase();
+
+        return matchSearch && matchTab && matchCat && matchDiff;
+      })
+      .sort((a, b) => compareCourses(a, b, sortBy));
+  }, [courses, searchQuery, activeTab, selectedCat, selectedDiff, sortBy]);
+
+  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
+  const safePage = Math.min(page, totalPages);
+  const paginated = useMemo(() => {
+    const start = (safePage - 1) * pageSize;
+    return filtered.slice(start, start + pageSize);
+  }, [filtered, safePage, pageSize]);
 
   /* ─── Selection ──────────────────────────────────────────────── */
   const toggleSelect = (id) =>
@@ -106,21 +242,63 @@ export default function useCourses() {
       return next;
     });
 
-  const toggleAll = () =>
-    setSelected(
-      selected.size === filtered.length ? new Set() : new Set(filtered.map((c) => c.id))
+  const toggleAll = () => {
+    const targetList = filtered;
+    const allChecked = targetList.length > 0 && targetList.every((c) => selected.has(c.id));
+    setSelected(allChecked ? new Set() : new Set(targetList.map((c) => c.id)));
+  };
+
+  const toggleFeatured = async (id) => {
+    const current = courses.find((c) => c.id === id);
+    if (!current) return;
+    const nextFeatured = !current.featured;
+
+    setCourses((prev) =>
+      prev.map((c) => (c.id === id ? { ...c, featured: nextFeatured } : c))
     );
 
-  const toggleFeatured = (id) =>
-    setCourses((prev) => {
-      const updated = prev.map((c) => (c.id === id ? { ...c, featured: !c.featured } : c));
-      const featuredIds = updated.filter(c => c.featured).map(c => c.id);
-      localStorage.setItem("lms-featured-courses", JSON.stringify(featuredIds));
-      return updated;
-    });
+    try {
+      const updated = await courseService.updateCourseFlags(id, { featured: nextFeatured });
+      if (updated) {
+        const mapped = mapCourseRecord(updated);
+        setCourses((prev) => prev.map((c) => (c.id === id ? mapped : c)));
+      }
+      publishDataSync(["courses", "curriculum"]);
+      showToast(nextFeatured ? "Course marked as featured." : "Course removed from featured.");
+    } catch (err) {
+      console.error("Failed to toggle featured flag:", err);
+      setCourses((prev) =>
+        prev.map((c) => (c.id === id ? { ...c, featured: current.featured } : c))
+      );
+      showToast("Failed to update featured status.", "error");
+    }
+  };
 
-  const toggleActive = (id) =>
-    setCourses((prev) => prev.map((c) => (c.id === id ? { ...c, active: !c.active } : c)));
+  const toggleActive = async (id) => {
+    const current = courses.find((c) => c.id === id);
+    if (!current) return;
+    const nextActive = !current.active;
+
+    setCourses((prev) =>
+      prev.map((c) => (c.id === id ? { ...c, active: nextActive } : c))
+    );
+
+    try {
+      const updated = await courseService.updateCourseFlags(id, { active: nextActive });
+      if (updated) {
+        const mapped = mapCourseRecord(updated);
+        setCourses((prev) => prev.map((c) => (c.id === id ? mapped : c)));
+      }
+      publishDataSync(["courses", "curriculum"]);
+      showToast(nextActive ? "Course activated." : "Course deactivated.");
+    } catch (err) {
+      console.error("Failed to toggle active flag:", err);
+      setCourses((prev) =>
+        prev.map((c) => (c.id === id ? { ...c, active: current.active } : c))
+      );
+      showToast("Failed to update active status.", "error");
+    }
+  };
 
   /* ─── Delete ─────────────────────────────────────────────────── */
   const confirmDelete = async () => {
@@ -142,7 +320,8 @@ export default function useCourses() {
           })
         );
         setSelected(new Set());
-        loadData();
+        await loadData();
+        publishDataSync(["courses", "curriculum", "categories"]);
         if (failCount > 0) {
           showToast(`Deleted ${successCount} courses. Failed to delete ${failCount} courses.`, "error");
         } else {
@@ -150,12 +329,13 @@ export default function useCourses() {
         }
       } else {
         await courseService.deleteCourse(deleteTarget.id);
-        setSelected(prev => {
+        setSelected((prev) => {
           const next = new Set(prev);
           next.delete(deleteTarget.id);
           return next;
         });
-        loadData();
+        await loadData();
+        publishDataSync(["courses", "curriculum", "categories"]);
         showToast("Course deleted successfully.", "success");
       }
       setDeleteTarget(null);
@@ -169,6 +349,7 @@ export default function useCourses() {
 
   /* ─── Bulk Actions ───────────────────────────────────────────── */
   const handleBulkStatusChange = async (statusVal) => {
+    const normalizedStatus = statusVal.charAt(0).toUpperCase() + statusVal.slice(1).toLowerCase();
     setLoading(true);
     let successCount = 0;
     let failCount = 0;
@@ -176,17 +357,29 @@ export default function useCourses() {
       await Promise.all(
         Array.from(selected).map(async (id) => {
           try {
-            const courseObj = courses.find(c => c.id === id);
-            if (courseObj) {
+            const full = await courseService.getCourseById(id);
+            if (full) {
               const req = {
-                title: courseObj.title,
-                description: courseObj.description,
-                thumbnail: courseObj.thumbnail,
-                curriculum: courseObj.curriculum,
-                difficulty: courseObj.difficulty,
-                duration: courseObj.duration,
-                categoryId: courseObj.categoryId,
-                status: statusVal,
+                title: full.title,
+                description: full.description,
+                thumbnail: full.thumbnail,
+                curriculum: full.curriculum,
+                difficulty: full.difficulty,
+                duration: full.duration,
+                categoryId: full.categoryId,
+                status: normalizedStatus,
+                active: full.active,
+                featured: full.featured,
+                slug: full.slug,
+                language: full.language,
+                targetAudience: full.targetAudience,
+                hasCertificate: full.hasCertificate,
+                currency: full.currency,
+                price: full.price,
+                courseCode: full.courseCode,
+                teaserVideoUrl: full.teaserVideoUrl,
+                prerequisites: full.prerequisites,
+                takeaways: full.takeaways,
               };
               await courseService.updateCourse(id, req);
               successCount++;
@@ -200,49 +393,55 @@ export default function useCourses() {
     } finally {
       setSelected(new Set());
       await loadData();
+      publishDataSync(["courses", "curriculum", "categories"]);
       if (failCount > 0) {
         showToast(`Bulk action: ${successCount} updated successfully, ${failCount} failed.`, "error");
       } else {
-        showToast(`Successfully updated status to ${statusVal} for all selected courses.`, "success");
+        showToast(`Successfully updated status to ${normalizedStatus} for selected courses.`, "success");
       }
     }
   };
 
-  const handleBulkFeature = () => {
-    setCourses((prev) => {
-      const updated = prev.map((c) => (selected.has(c.id) ? { ...c, featured: true } : c));
-      const featuredIds = updated.filter(c => c.featured).map(c => c.id);
-      localStorage.setItem("lms-featured-courses", JSON.stringify(featuredIds));
-      return updated;
-    });
-    setSelected(new Set());
-    showToast("Successfully marked selected courses as Featured.", "success");
+  const handleBulkFeature = async () => {
+    const ids = Array.from(selected);
+    if (ids.length === 0) return;
+    setLoading(true);
+    let successCount = 0;
+    let failCount = 0;
+    try {
+      await Promise.all(
+        ids.map(async (id) => {
+          try {
+            await courseService.updateCourseFlags(id, { featured: true });
+            successCount++;
+          } catch (err) {
+            console.error(`Failed to feature course ${id}:`, err);
+            failCount++;
+          }
+        })
+      );
+    } finally {
+      setSelected(new Set());
+      await loadData();
+      publishDataSync(["courses", "curriculum"]);
+      if (failCount > 0) {
+        showToast(`Featured ${successCount} courses; ${failCount} failed.`, "error");
+      } else {
+        showToast("Successfully marked selected courses as Featured.", "success");
+      }
+    }
   };
 
   const duplicateCourse = async (id) => {
     setLoading(true);
     try {
-      const c = await courseService.getCourseById(id);
-      if (!c) {
-        showToast("Failed to fetch course details.", "error");
-        return;
-      }
-      const req = {
-        title: `${c.title} (Copy)`,
-        description: c.description || "",
-        thumbnail: c.thumbnail || DEFAULT_THUMBNAIL,
-        curriculum: c.curriculum || "",
-        difficulty: c.difficulty || "Intermediate",
-        duration: c.duration || "—",
-        categoryId: c.categoryId,
-        status: (c.status || "draft").toLowerCase(),
-      };
-      await courseService.createCourse(req);
-      showToast(`Course "${c.title}" duplicated successfully.`, "success");
+      const duplicated = await courseService.duplicateCourse(id);
+      showToast(`Course "${duplicated?.title || "Copy"}" created successfully.`, "success");
       await loadData();
+      publishDataSync(["courses", "curriculum", "categories"]);
     } catch (err) {
       console.error("Failed to duplicate course:", err);
-      showToast("Error duplicating course.", "error");
+      showToast(err.response?.data?.message || "Error duplicating course.", "error");
     } finally {
       setLoading(false);
     }
@@ -272,6 +471,11 @@ export default function useCourses() {
     toast,
     showToast,
     filtered,
+    paginated,
+    page: safePage,
+    setPage,
+    pageSize,
+    totalPages,
     toggleSelect,
     toggleAll,
     toggleFeatured,
@@ -282,6 +486,7 @@ export default function useCourses() {
     loadData,
     sortBy,
     setSortBy,
+    handleSortColumn,
     analyticsCourse,
     setAnalyticsCourse,
     duplicateCourse,

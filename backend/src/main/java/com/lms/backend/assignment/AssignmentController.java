@@ -4,6 +4,7 @@ import com.lms.backend.common.ApiResponse;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.lang.NonNull;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -25,7 +26,7 @@ public class AssignmentController {
 
     @GetMapping("/paginated")
     public ApiResponse<org.springframework.data.domain.Page<Assignment>> getAssignmentsPaginated(
-            @RequestParam String studentId,
+            @RequestParam @NonNull String studentId,
             @RequestParam(required = false) String q,
             @RequestParam(required = false) String status,
             @RequestParam(defaultValue = "0") int page,
@@ -35,7 +36,7 @@ public class AssignmentController {
     }
 
     @GetMapping("/{id}")
-    public ResponseEntity<ApiResponse<Assignment>> getAssignmentById(@PathVariable String id) {
+    public ResponseEntity<ApiResponse<Assignment>> getAssignmentById(@PathVariable @NonNull String id) {
         return assignmentService.getAssignmentById(id)
                 .map(assignment -> ResponseEntity.ok(new ApiResponse<>(assignment)))
                 .orElse(ResponseEntity.status(HttpStatus.NOT_FOUND).build());
@@ -48,14 +49,14 @@ public class AssignmentController {
     }
 
     @PutMapping("/{id}")
-    public ResponseEntity<ApiResponse<Assignment>> updateAssignment(@PathVariable String id, @RequestBody Assignment assignment) {
+    public ResponseEntity<ApiResponse<Assignment>> updateAssignment(@PathVariable @NonNull String id, @RequestBody Assignment assignment) {
         return assignmentService.updateAssignment(id, assignment)
                 .map(updated -> ResponseEntity.ok(new ApiResponse<>(updated)))
                 .orElse(ResponseEntity.status(HttpStatus.NOT_FOUND).build());
     }
 
     @DeleteMapping("/{id}")
-    public ResponseEntity<ApiResponse<Boolean>> deleteAssignment(@PathVariable String id) {
+    public ResponseEntity<ApiResponse<Boolean>> deleteAssignment(@PathVariable @NonNull String id) {
         boolean deleted = assignmentService.deleteAssignment(id);
         if (deleted) {
             return ResponseEntity.ok(new ApiResponse<>(true));
@@ -65,7 +66,7 @@ public class AssignmentController {
     }
 
     @GetMapping("/student/{studentId}/stats")
-    public ApiResponse<java.util.Map<String, Long>> getStudentAssignmentStats(@PathVariable String studentId) {
+    public ApiResponse<java.util.Map<String, Long>> getStudentAssignmentStats(@PathVariable @NonNull String studentId) {
         List<Assignment> assignments = assignmentService.getAssignmentsForStudent(studentId);
         long pending = assignments.stream().filter(a -> "Pending".equalsIgnoreCase(a.getDisplayStatus()) || "Needs Revision".equalsIgnoreCase(a.getDisplayStatus())).count();
         long submitted = assignments.stream().filter(a -> "Submitted".equalsIgnoreCase(a.getDisplayStatus())).count();

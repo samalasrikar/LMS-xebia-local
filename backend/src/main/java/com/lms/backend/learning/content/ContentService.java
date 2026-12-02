@@ -1,21 +1,27 @@
 package com.lms.backend.learning.content;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Objects;
 import java.util.stream.Collectors;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.lang.NonNull;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import com.lms.backend.exception.ResourceNotFoundException;
+import com.lms.backend.learning.CurriculumVisibilityUtils;
 import com.lms.backend.learning.content.dto.ContentRequest;
 import com.lms.backend.learning.content.dto.ContentResponse;
+import com.lms.backend.learning.course.CourseRepository;
+import com.lms.backend.learning.module.Module;
 import com.lms.backend.learning.submodule.SubModule;
 import com.lms.backend.learning.submodule.SubModuleRepository;
-
-import org.springframework.transaction.annotation.Transactional;
+import com.lms.backend.security.AuthContextUtils;
 
 @Service
 @Transactional(readOnly = true)
@@ -26,21 +32,32 @@ public class ContentService {
     private final ContentRepository repository;
     private final SubModuleRepository subModuleRepository;
     private final ContentMapper mapper;
+    private final ObjectProvider<CourseRepository> courseRepositoryProvider;
 
     public ContentService(
             ContentRepository repository,
             SubModuleRepository subModuleRepository,
             ContentMapper mapper) {
+        this(repository, subModuleRepository, mapper, null);
+    }
+
+    @Autowired
+    public ContentService(
+            ContentRepository repository,
+            SubModuleRepository subModuleRepository,
+            ContentMapper mapper,
+            ObjectProvider<CourseRepository> courseRepositoryProvider) {
 
         this.repository = repository;
         this.subModuleRepository = subModuleRepository;
         this.mapper = mapper;
+        this.courseRepositoryProvider = courseRepositoryProvider;
     }
 
-    // TODO: Add role-based visibility filtering once Spring Security auth is implemented.
     public List<ContentResponse> getAllContents() {
         return repository.findAll()
                 .stream()
+                .filter(this::isVisibleToCurrentUser)
                 .map(mapper::toResponse)
                 .collect(Collectors.toList());
     }
@@ -48,12 +65,14 @@ public class ContentService {
     public List<ContentResponse> getContentsBySubModuleId(Long subModuleId) {
         return repository.findBySubModule_IdOrderByIdAsc(subModuleId)
                 .stream()
+                .filter(this::isVisibleToCurrentUser)
                 .map(mapper::toResponse)
                 .collect(Collectors.toList());
     }
 
     @Transactional
     public ContentResponse createContent(ContentRequest request) {
+        AuthContextUtils.requireAnyRoleIfAuthenticated("ADMIN", "MANAGER", "TRAINER");
 
         SubModule subModule = subModuleRepository.findById(Objects.requireNonNull(request.getSubModuleId()))
                 .orElseThrow(() -> new ResourceNotFoundException("SubModule not found"));
@@ -62,6 +81,7 @@ public class ContentService {
 
         Content entity = mapper.toEntity(request, subModule);
         Content saved = repository.save(Objects.requireNonNull(entity));
+        touchCourse(resolveCourseId(subModule));
 
         return mapper.toResponse(saved);
     }
@@ -70,9 +90,11 @@ public class ContentService {
     public ContentResponse updateContent(
             @NonNull Long id,
             ContentRequest request) {
+        AuthContextUtils.requireAnyRoleIfAuthenticated("ADMIN", "MANAGER", "TRAINER");
 
         Content existing = repository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Content not found"));
+        Long previousCourseId = resolveCourseId(existing.getSubModule());
 
         SubModule subModule = subModuleRepository.findById(Objects.requireNonNull(request.getSubModuleId()))
                 .orElseThrow(() -> new ResourceNotFoundException("SubModule not found"));
@@ -80,11 +102,41 @@ public class ContentService {
         mapper.updateEntity(existing, request, subModule);
 
         Content updated = repository.save(Objects.requireNonNull(existing));
+        touchCourse(previousCourseId);
+        Long newCourseId = resolveCourseId(subModule);
+        if (!Objects.equals(previousCourseId, newCourseId)) {
+            touchCourse(newCourseId);
+        }
         return mapper.toResponse(updated);
     }
 
     @Transactional
     public void deleteContent(@NonNull Long id) {
-        repository.deleteById(id);
+        AuthContextUtils.requireAnyRoleIfAuthenticated("ADMIN", "MANAGER", "TRAINER");
+        Content existing = repository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Content not found"));
+        Long courseId = resolveCourseId(existing.getSubModule());
+        repository.delete(existing);
+        touchCourse(courseId);
+    }
+
+    private Long resolveCourseId(SubModule subModule) {
+        Module module = subModule != null ? subModule.getModule() : null;
+        return module != null && module.getCourse() != null ? module.getCourse().getId() : null;
+    }
+
+    private void touchCourse(Long courseId) {
+        CourseRepository courseRepository = courseRepositoryProvider != null
+                ? courseRepositoryProvider.getIfAvailable()
+                : null;
+        if (courseRepository != null && courseId != null) {
+            courseRepository.touchUpdatedAt(courseId, LocalDateTime.now());
+        }
+    }
+
+    private boolean isVisibleToCurrentUser(Content content) {
+        SubModule subModule = content.getSubModule();
+        Module module = subModule != null ? subModule.getModule() : null;
+        return CurriculumVisibilityUtils.isCourseVisibleToCurrentUser(module != null ? module.getCourse() : null);
     }
 }

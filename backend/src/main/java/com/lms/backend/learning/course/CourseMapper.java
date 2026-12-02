@@ -26,6 +26,12 @@ public class CourseMapper {
         if (request.getStatus() != null && !request.getStatus().isBlank()) {
             course.setStatus(request.getStatus());
         }
+        if (request.getActive() != null) {
+            course.setActive(request.getActive());
+        }
+        if (request.getFeatured() != null) {
+            course.setFeatured(request.getFeatured());
+        }
         
         course.setSlug(request.getSlug());
         course.setLanguage(request.getLanguage() != null ? request.getLanguage() : "English");
@@ -42,6 +48,10 @@ public class CourseMapper {
     }
 
     public CourseResponse toResponse(Course course) {
+        return toResponse(course, 0, 0);
+    }
+
+    public CourseResponse toResponse(Course course, int learners, int modulesCount) {
 
         if (course == null) {
             return null;
@@ -67,7 +77,14 @@ public class CourseMapper {
                 course.getCourseCode(),
                 course.getTeaserVideoUrl(),
                 course.getPrerequisites(),
-                course.getTakeaways() != null ? new java.util.ArrayList<>(course.getTakeaways()) : null
+                course.getTakeaways() != null ? new java.util.ArrayList<>(course.getTakeaways()) : null,
+                learners,
+                modulesCount,
+                course.isActive(),
+                course.isFeatured(),
+                null,
+                course.getCreatedAt(),
+                course.getUpdatedAt() != null ? course.getUpdatedAt() : course.getCreatedAt()
         );
     }
 
@@ -85,6 +102,12 @@ public class CourseMapper {
         course.setCategory(category);
         if (request.getStatus() != null && !request.getStatus().isBlank()) {
             course.setStatus(request.getStatus());
+        }
+        if (request.getActive() != null) {
+            course.setActive(request.getActive());
+        }
+        if (request.getFeatured() != null) {
+            course.setFeatured(request.getFeatured());
         }
         
         course.setSlug(request.getSlug());

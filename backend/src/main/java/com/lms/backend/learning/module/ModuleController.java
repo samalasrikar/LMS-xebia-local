@@ -6,6 +6,7 @@ import java.util.Map;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.lang.NonNull;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.CrossOrigin;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -53,6 +54,7 @@ public class ModuleController {
 
     @Operation(summary = "Create module")
     @PostMapping
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'TRAINER')")
     public ResponseEntity<ApiResponse<ModuleResponse>> createModule(
             @Valid @RequestBody ModuleRequest request) {
 
@@ -65,6 +67,7 @@ public class ModuleController {
 
     @Operation(summary = "Update module")
     @PutMapping("/{id}")
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'TRAINER')")
     public ResponseEntity<ApiResponse<ModuleResponse>> updateModule(
             @PathVariable @NonNull Long id,
             @Valid @RequestBody ModuleRequest request) {
@@ -78,6 +81,7 @@ public class ModuleController {
 
     @Operation(summary = "Delete module")
     @DeleteMapping("/{id}")
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'TRAINER')")
     public ResponseEntity<ApiResponse<Void>> deleteModule(
             @PathVariable @NonNull Long id) {
 
@@ -92,6 +96,7 @@ public class ModuleController {
 
     @Operation(summary = "Reorder modules")
     @PutMapping("/reorder")
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'TRAINER')")
     public ResponseEntity<ApiResponse<Void>> reorderModules(
             @RequestBody List<Map<String, Long>> reorderList) {
 

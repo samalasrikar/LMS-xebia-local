@@ -5,6 +5,7 @@ import com.lms.backend.common.response.ResponseBuilder;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.lang.NonNull;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -54,7 +55,7 @@ public class RoleController {
      * @return 200 OK with the matching role, or 404 if not found (handled globally)
      */
     @GetMapping("/{id}")
-    public ResponseEntity<ApiResponse<RoleResponse>> getRoleById(@PathVariable("id") Long id) {
+    public ResponseEntity<ApiResponse<RoleResponse>> getRoleById(@PathVariable("id") @NonNull Long id) {
         RoleResponse role = roleService.getRoleById(id);
         return ResponseEntity.ok(
                 ResponseBuilder.success("Role retrieved successfully", role, HttpStatus.OK.value()));
@@ -91,7 +92,7 @@ public class RoleController {
      */
     @PutMapping("/{id}")
     public ResponseEntity<ApiResponse<RoleResponse>> updateRole(
-            @PathVariable("id") Long id,
+            @PathVariable("id") @NonNull Long id,
             @Valid @RequestBody RoleRequest request) {
         RoleResponse updated = roleService.updateRole(id, request);
         return ResponseEntity.ok(
@@ -109,7 +110,7 @@ public class RoleController {
      * @return 200 OK with a confirmation message
      */
     @DeleteMapping("/{id}")
-    public ResponseEntity<ApiResponse<Void>> deleteRole(@PathVariable("id") Long id) {
+    public ResponseEntity<ApiResponse<Void>> deleteRole(@PathVariable("id") @NonNull Long id) {
         roleService.deleteRole(id);
         return ResponseEntity.ok(
                 ResponseBuilder.success("Role deleted successfully", null, HttpStatus.OK.value()));

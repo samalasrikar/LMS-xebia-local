@@ -34,6 +34,9 @@ const studentService = {
       const response = await api.get("/student/analytics", config);
       return response.data.data;
     } catch (err) {
+      if (err.response?.status === 401 || err.response?.status === 403) {
+        throw err;
+      }
       console.warn("Backend Student Analytics API failed, falling back to mock data:", err.message);
       return {
         trendData: [

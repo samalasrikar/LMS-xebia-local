@@ -3,6 +3,7 @@ import contentService from "@/features/content-library/services/contentService";
 import subModuleService from "@/features/courses/services/subModuleService";
 import moduleService from "@/features/courses/services/moduleService";
 import courseService from "@/features/courses/services/courseService";
+import { publishDataSync, subscribeDataSync } from "@/shared/utils/dataSync";
 
 export default function useContentLibrary() {
   const [contents, setContents] = useState([]);
@@ -33,6 +34,9 @@ export default function useContentLibrary() {
 
   useEffect(() => {
     loadData();
+    return subscribeDataSync(["courses", "curriculum"], () => {
+      loadData();
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -172,7 +176,8 @@ export default function useContentLibrary() {
         showToast("Content created successfully.");
       }
       setIsModalOpen(false);
-      loadData();
+      await loadData();
+      publishDataSync(["courses", "curriculum"]);
     } catch (err) {
       console.error(err);
       showToast("Failed to save content.", "error");
@@ -213,7 +218,8 @@ export default function useContentLibrary() {
         setSelected(new Set());
       }
       setDeleteTarget(null);
-      loadData();
+      await loadData();
+      publishDataSync(["courses", "curriculum"]);
     } catch (err) {
       console.error(err);
       showToast("Failed to delete content.", "error");

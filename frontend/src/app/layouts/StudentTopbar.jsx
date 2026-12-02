@@ -80,7 +80,8 @@ const formatRelativeTime = (dateString) => {
 export default function StudentTopbar({ onOpenMobileMenu }) {
   const location = useLocation();
   const navigate = useNavigate();
-  const { logout } = useAuth();
+  const { user, logout } = useAuth();
+  const activeStudentId = user?.userId || user?.id || "s4";
   const searchRef = useRef(null);
   const searchWrapperRef = useRef(null);
 
@@ -98,8 +99,8 @@ export default function StudentTopbar({ onOpenMobileMenu }) {
   const fetchNotificationsData = useCallback(async () => {
     try {
       const [countRes, listRes] = await Promise.all([
-        api.get("/notifications/unread-count", { params: { role: "student", userId: "s4" } }),
-        api.get("/notifications", { params: { role: "student", userId: "s4", page: 0, size: 5 } }),
+        api.get("/notifications/unread-count", { params: { role: user?.role || "student", userId: activeStudentId } }),
+        api.get("/notifications", { params: { role: user?.role || "student", userId: activeStudentId, page: 0, size: 5 } }),
       ]);
       setUnreadCount(countRes.data?.data || 0);
       if (listRes.data && listRes.data.data) {
@@ -111,7 +112,7 @@ export default function StudentTopbar({ onOpenMobileMenu }) {
     } catch {
       /* backend offline */
     }
-  }, []);
+  }, [activeStudentId, user?.role]);
 
   useEffect(() => {
     fetchNotificationsData();
@@ -127,7 +128,7 @@ export default function StudentTopbar({ onOpenMobileMenu }) {
     }
     document.addEventListener("mousedown", handleClickOutside);
     return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, []);
+  }, [activeStudentId, user?.role]);
 
   useEffect(() => {
     if (searchValue.trim().length < 2) {
@@ -142,7 +143,7 @@ export default function StudentTopbar({ onOpenMobileMenu }) {
     const delayDebounceFn = setTimeout(async () => {
       try {
         const lowercaseQuery = searchValue.toLowerCase();
-        const studentId = "s4";
+        const studentId = activeStudentId;
         const getArray = (val) => {
           if (!val) return [];
           if (Array.isArray(val)) return val;
@@ -239,7 +240,7 @@ export default function StudentTopbar({ onOpenMobileMenu }) {
     const handler = () => setScrolled(main.scrollTop > 2);
     main.addEventListener("scroll", handler, { passive: true });
     return () => main.removeEventListener("scroll", handler);
-  }, []);
+  }, [activeStudentId, user?.role]);
 
   const handleKeyDown = useCallback((e) => {
     if ((e.ctrlKey || e.metaKey) && e.key === "k") {
@@ -249,7 +250,7 @@ export default function StudentTopbar({ onOpenMobileMenu }) {
       setShowSearchDropdown(false);
       setMobileSearchOpen(false);
     }
-  }, []);
+  }, [activeStudentId, user?.role]);
 
   useEffect(() => {
     document.addEventListener("keydown", handleKeyDown);

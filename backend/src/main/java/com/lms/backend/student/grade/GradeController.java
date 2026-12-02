@@ -6,6 +6,10 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.lang.NonNull;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.Map;
@@ -29,9 +33,6 @@ public class GradeController {
             @RequestParam(defaultValue = "course") String sortBy,
             @RequestParam(defaultValue = "asc") String sortDir) {
 
-        if (studentId == null || studentId.trim().isEmpty()) {
-            studentId = "s4";
-        }
         Sort sort = sortDir.equalsIgnoreCase("desc")
                 ? Sort.by(sortBy).descending()
                 : Sort.by(sortBy).ascending();
@@ -42,9 +43,30 @@ public class GradeController {
 
     @GetMapping("/stats")
     public ApiResponse<Map<String, Object>> getGradeStats(@RequestParam(required = false) String studentId) {
-        if (studentId == null || studentId.trim().isEmpty()) {
-            studentId = "s4";
-        }
         return new ApiResponse<>(service.getGradeStats(studentId));
+    }
+
+    @PostMapping
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'TRAINER')")
+    public ResponseEntity<ApiResponse<Grade>> createGrade(@RequestBody Grade grade) {
+        Grade created = service.createGrade(grade);
+        return ResponseEntity.status(HttpStatus.CREATED).body(new ApiResponse<>(created));
+    }
+
+    @PutMapping("/{id}")
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'TRAINER')")
+    public ResponseEntity<ApiResponse<Grade>> updateGrade(@PathVariable @NonNull Long id, @RequestBody Grade grade) {
+        return service.updateGrade(id, grade)
+                .map(updated -> ResponseEntity.ok(new ApiResponse<>(updated)))
+                .orElse(ResponseEntity.status(HttpStatus.NOT_FOUND).build());
+    }
+
+    @DeleteMapping("/{id}")
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
+    public ResponseEntity<ApiResponse<Boolean>> deleteGrade(@PathVariable @NonNull Long id) {
+        boolean deleted = service.deleteGrade(id);
+        return deleted
+                ? ResponseEntity.ok(new ApiResponse<>(true))
+                : ResponseEntity.status(HttpStatus.NOT_FOUND).body(new ApiResponse<>(false));
     }
 }

@@ -21,8 +21,11 @@ import {
 import studentService from "@/features/student/services/studentService";
 import { Badge } from "@/shared/components/ui/badge";
 import { Button } from "@/shared/components/ui/button";
+import { useAuth } from "@/features/auth/context/AuthContext";
 
 export default function StudentGrades() {
+  const { user } = useAuth();
+  const activeStudentId = user?.userId || user?.id || "s4";
   const [activeTab, setActiveTab] = useState("grades"); // 'grades' or 'certificates'
   const [grades, setGrades] = useState([]);
   const [certificates, setCertificates] = useState([]);
@@ -44,18 +47,18 @@ export default function StudentGrades() {
   const [totalElements, setTotalElements] = useState(0);
 
   useEffect(() => {
-    studentService.getGradeStats({ studentId: "s4" }).then(res => {
+    studentService.getGradeStats({ studentId: activeStudentId }).then(res => {
       if (res && res.data) {
         setStats(res.data);
       }
     }).catch(() => {});
-  }, []);
+  }, [activeStudentId]);
 
   useEffect(() => {
     setLoading(true);
     if (activeTab === "grades") {
       studentService.getGradesPaginated({
-        studentId: "s4",
+        studentId: activeStudentId,
         semester: selectedSemester,
         academicYear: selectedYear,
         q: searchQuery,
@@ -73,7 +76,7 @@ export default function StudentGrades() {
         .finally(() => setLoading(false));
     } else {
       studentService.getCertificatesPaginated({
-        studentId: "s4",
+        studentId: activeStudentId,
         type: selectedCertType,
         q: searchQuery,
         page: currentPage - 1,
@@ -89,7 +92,7 @@ export default function StudentGrades() {
       }).catch(() => {})
         .finally(() => setLoading(false));
     }
-  }, [activeTab, searchQuery, selectedSemester, selectedYear, selectedCertType, sortField, sortOrder, currentPage]);
+  }, [activeStudentId, activeTab, searchQuery, selectedSemester, selectedYear, selectedCertType, sortField, sortOrder, currentPage]);
 
   const currentGrades = grades;
   const currentCerts = certificates;

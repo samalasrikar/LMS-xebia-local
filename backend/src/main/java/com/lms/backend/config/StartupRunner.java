@@ -1,7 +1,6 @@
 package com.lms.backend.config;
 
 import java.sql.Connection;
-import java.util.List;
 
 import javax.sql.DataSource;
 
@@ -12,26 +11,37 @@ import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
-import com.lms.backend.learning.course.Course;
+import com.lms.backend.learning.content.ContentRepository;
 import com.lms.backend.learning.course.CourseRepository;
-import com.lms.backend.learning.module.Module;
-import com.lms.backend.learning.submodule.SubModule;
-import com.lms.backend.learning.content.Content;
+import com.lms.backend.learning.module.ModuleRepository;
+import com.lms.backend.learning.submodule.SubModuleRepository;
 import com.lms.backend.notification.NotificationService;
 
 @Component
-@Order(2)
+@Order(3)
 public class StartupRunner implements CommandLineRunner {
 
     private static final Logger log = LoggerFactory.getLogger(StartupRunner.class);
 
     private final DataSource dataSource;
     private final CourseRepository courseRepository;
+    private final ModuleRepository moduleRepository;
+    private final SubModuleRepository subModuleRepository;
+    private final ContentRepository contentRepository;
     private final NotificationService notificationService;
 
-    public StartupRunner(DataSource dataSource, CourseRepository courseRepository, NotificationService notificationService) {
+    public StartupRunner(
+            DataSource dataSource,
+            CourseRepository courseRepository,
+            ModuleRepository moduleRepository,
+            SubModuleRepository subModuleRepository,
+            ContentRepository contentRepository,
+            NotificationService notificationService) {
         this.dataSource = dataSource;
         this.courseRepository = courseRepository;
+        this.moduleRepository = moduleRepository;
+        this.subModuleRepository = subModuleRepository;
+        this.contentRepository = contentRepository;
         this.notificationService = notificationService;
     }
 
@@ -66,34 +76,13 @@ public class StartupRunner implements CommandLineRunner {
             log.info("URL      : http://localhost:8080");
             log.info("========================================");
 
-            log.info("Verifying entity hierarchy and checking for N+1 query issue...");
-            List<Course> courses = courseRepository.findAllWithCategory();
-            
-            int moduleCount = 0;
-            int submoduleCount = 0;
-            int contentCount = 0;
-
-            for (Course course : courses) {
-                List<Module> modules = course.getModules();
-                if (modules != null) {
-                    moduleCount += modules.size();
-                    for (Module module : modules) {
-                        List<SubModule> submodules = module.getSubModules();
-                        if (submodules != null) {
-                            submoduleCount += submodules.size();
-                            for (SubModule submodule : submodules) {
-                                List<Content> contents = submodule.getContents();
-                                if (contents != null) {
-                                    contentCount += contents.size();
-                                }
-                            }
-                        }
-                    }
-                }
-            }
+            long courseCount = courseRepository.count();
+            long moduleCount = moduleRepository.count();
+            long submoduleCount = subModuleRepository.count();
+            long contentCount = contentRepository.count();
 
             log.info("--- STARTUP VERIFICATION SUMMARY ---");
-            log.info("Courses    : {}", courses.size());
+            log.info("Courses    : {}", courseCount);
             log.info("Modules    : {}", moduleCount);
             log.info("Submodules : {}", submoduleCount);
             log.info("Contents   : {}", contentCount);

@@ -8,6 +8,8 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.lang.NonNull;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.Map;
@@ -36,10 +38,37 @@ public class AssessmentController {
         return new ApiResponse<>(service.getAssessmentsPaginated(q, pageable));
     }
 
+    @GetMapping("/{id}")
+    public ResponseEntity<ApiResponse<Assessment>> getAssessmentById(@PathVariable @NonNull Long id) {
+        return service.getAssessmentById(id)
+                .map(assessment -> ResponseEntity.ok(new ApiResponse<>(assessment)))
+                .orElse(ResponseEntity.status(HttpStatus.NOT_FOUND).build());
+    }
+
     @PostMapping
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'TRAINER')")
     public ResponseEntity<ApiResponse<Assessment>> createAssessment(@RequestBody Assessment assessment) {
         Assessment created = service.createAssessment(assessment);
         return ResponseEntity.status(HttpStatus.CREATED).body(new ApiResponse<>(created));
+    }
+
+    @PutMapping("/{id}")
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'TRAINER')")
+    public ResponseEntity<ApiResponse<Assessment>> updateAssessment(
+            @PathVariable @NonNull Long id,
+            @RequestBody Assessment assessment) {
+        return service.updateAssessment(id, assessment)
+                .map(updated -> ResponseEntity.ok(new ApiResponse<>(updated)))
+                .orElse(ResponseEntity.status(HttpStatus.NOT_FOUND).build());
+    }
+
+    @DeleteMapping("/{id}")
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'TRAINER')")
+    public ResponseEntity<ApiResponse<Boolean>> deleteAssessment(@PathVariable @NonNull Long id) {
+        boolean deleted = service.deleteAssessment(id);
+        return deleted
+                ? ResponseEntity.ok(new ApiResponse<>(true))
+                : ResponseEntity.status(HttpStatus.NOT_FOUND).body(new ApiResponse<>(false));
     }
 
     @GetMapping("/stats")

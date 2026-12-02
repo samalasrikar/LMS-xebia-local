@@ -3,6 +3,7 @@ import { useNavigate, useLocation } from "react-router-dom";
 import courseService from "@/features/courses/services/courseService";
 import moduleService from "@/features/courses/services/moduleService";
 import subModuleService from "@/features/courses/services/subModuleService";
+import { publishDataSync, subscribeDataSync } from "@/shared/utils/dataSync";
 
 export default function useModules() {
   const navigate = useNavigate();
@@ -33,6 +34,9 @@ export default function useModules() {
 
   useEffect(() => {
     loadCourses();
+    return subscribeDataSync(["courses", "curriculum"], () => {
+      loadCourses();
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -151,10 +155,11 @@ export default function useModules() {
         }
       }
       setIsModuleModalOpen(false);
-      loadCurriculum();
+      await loadCurriculum();
+      publishDataSync(["courses", "curriculum"]);
     } catch (err) {
       console.error(err);
-      showToast("Failed to save module.", "error");
+      showToast(err.response?.data?.message || "Failed to save module.", "error");
     }
   };
 
@@ -198,10 +203,11 @@ export default function useModules() {
         showToast("Submodule created successfully.", "success");
       }
       setIsSubModuleModalOpen(false);
-      loadCurriculum();
+      await loadCurriculum();
+      publishDataSync(["courses", "curriculum"]);
     } catch (err) {
       console.error(err);
-      showToast("Failed to save submodule.", "error");
+      showToast(err.response?.data?.message || "Failed to save submodule.", "error");
     }
   };
 
@@ -224,7 +230,8 @@ export default function useModules() {
         showToast("Submodule deleted successfully.", "success");
       }
       setDeleteTarget(null);
-      loadCurriculum();
+      await loadCurriculum();
+      publishDataSync(["courses", "curriculum"]);
     } catch (err) {
       console.error(err);
       showToast(`Failed to delete ${deleteTarget.type}.`, "error");

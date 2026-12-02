@@ -1,7 +1,8 @@
-import { createContext, useContext, useState, useCallback, useEffect } from "react";
+import { createContext, useContext, useState, useCallback, useEffect, useMemo } from "react";
 import { Navigate, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { ShieldAlert, ArrowLeft, LogIn } from "lucide-react";
 import { Button } from "@/shared/components/ui/button";
+import api from "@/shared/services/api";
 
 const AUTH_STORAGE_KEY = "lms_auth_user";
 
@@ -47,7 +48,7 @@ function readStoredUser() {
     const raw = localStorage.getItem(AUTH_STORAGE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw);
-    if (parsed && parsed.role && ROLE_CONFIG[parsed.role]) {
+    if (parsed && parsed.token && parsed.role && ROLE_CONFIG[parsed.role]) {
       return parsed;
     }
     return null;
@@ -59,39 +60,96 @@ function readStoredUser() {
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(readStoredUser);
 
+  const persistUser = useCallback((sessionUser) => {
+    setUser(sessionUser);
+    try {
+      if (sessionUser) {
+        localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(sessionUser));
+      } else {
+        localStorage.removeItem(AUTH_STORAGE_KEY);
+      }
+    } catch {
+      /* ignore storage errors */
+    }
+  }, []);
+
   useEffect(() => {
     const onStorage = (e) => {
       if (e.key === AUTH_STORAGE_KEY) {
         setUser(readStoredUser());
       }
     };
+    const onAuthExpired = () => {
+      setUser(null);
+    };
     window.addEventListener("storage", onStorage);
-    return () => window.removeEventListener("storage", onStorage);
+    window.addEventListener("lms-auth-expired", onAuthExpired);
+    return () => {
+      window.removeEventListener("storage", onStorage);
+      window.removeEventListener("lms-auth-expired", onAuthExpired);
+    };
   }, []);
+
+  useEffect(() => {
+    const stored = readStoredUser();
+    if (!stored?.token) return;
+    api.get("/auth/me")
+      .then((res) => {
+        const me = res.data?.data;
+        if (me && me.role && ROLE_CONFIG[me.role]) {
+          persistUser({
+            ...ROLE_CONFIG[me.role],
+            ...me,
+            userId: me.id,
+            token: stored.token,
+          });
+        }
+      })
+      .catch(() => {
+        /* 401 handled by interceptor; ignore transient offline errors */
+      });
+  }, [persistUser]);
+
+  const loginWithCredentials = useCallback(async (email, password) => {
+    const response = await api.post("/auth/login", { email, password });
+    const payload = response.data?.data;
+    if (!payload?.token || !payload?.user) {
+      throw new Error("Invalid authentication response from server");
+    }
+    const roleKey = (payload.user.role || "student").toLowerCase();
+    const base = ROLE_CONFIG[roleKey] || ROLE_CONFIG.student;
+    const sessionUser = {
+      ...base,
+      ...payload.user,
+      role: base.role,
+      userId: payload.user.id || base.userId,
+      token: payload.token,
+    };
+    persistUser(sessionUser);
+    return sessionUser;
+  }, [persistUser]);
 
   const login = useCallback((roleKey, overrides = {}) => {
     const base = ROLE_CONFIG[roleKey] || ROLE_CONFIG.student;
     const sessionUser = { ...base, ...overrides, role: base.role };
-    setUser(sessionUser);
-    try {
-      localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(sessionUser));
-    } catch {
-      /* ignore storage errors */
-    }
+    persistUser(sessionUser);
     return sessionUser;
-  }, []);
+  }, [persistUser]);
 
   const logout = useCallback(() => {
-    setUser(null);
-    try {
-      localStorage.removeItem(AUTH_STORAGE_KEY);
-    } catch {
-      /* ignore storage errors */
-    }
-  }, []);
+    persistUser(null);
+  }, [persistUser]);
+
+  const authValue = useMemo(() => ({
+    user,
+    login,
+    loginWithCredentials,
+    logout,
+    isAuthenticated: !!(user && user.token),
+  }), [user, login, loginWithCredentials, logout]);
 
   return (
-    <AuthContext.Provider value={{ user, login, logout, isAuthenticated: !!user }}>
+    <AuthContext.Provider value={authValue}>
       {children}
     </AuthContext.Provider>
   );
@@ -152,7 +210,7 @@ export function ProtectedRoute({ allowedRoles }) {
   const location = useLocation();
   const navigate = useNavigate();
 
-  if (!user) {
+  if (!user || !user.token) {
     return <Navigate to="/login" state={{ from: location.pathname + location.search }} replace />;
   }
 

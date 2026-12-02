@@ -1,5 +1,16 @@
 import { useState } from "react";
-import { Timer, Users, CheckCircle, TrendingUp, Download, Calendar, SlidersHorizontal } from "lucide-react";
+import {
+  Timer,
+  Users,
+  CheckCircle,
+  TrendingUp,
+  Download,
+  Calendar,
+  SlidersHorizontal,
+  Search,
+  ChevronLeft,
+  ChevronRight,
+} from "lucide-react";
 import { toast } from "sonner";
 
 export default function LearningDashboard() {
@@ -271,8 +282,8 @@ export default function LearningDashboard() {
               { dept: "DevOps", hours: "1,080h", w: "82%" },
               { dept: "Sales", hours: "850h", w: "65%" },
               { dept: "QA", hours: "590h", w: "45%" }
-            ].map((d, i) => (
-              <div key={i} className="flex items-center gap-3">
+            ].map((d) => (
+              <div key={d.dept} className="flex items-center gap-3">
                 <span className="text-[11px] font-semibold text-slate-500 w-24 text-right">{d.dept}</span>
                 <div className="flex-1 h-6 bg-slate-50 rounded-r-lg overflow-hidden flex items-center pr-4">
                   <div style={{ width: d.w }} className="bg-[#84117C]/20 hover:bg-[#84117C] h-full rounded-r transition-all"></div>
@@ -319,8 +330,8 @@ export default function LearningDashboard() {
             <tbody className="divide-y divide-slate-100">
               {recentActivity
                 .filter(a => a.name.toLowerCase().includes(searchQuery.toLowerCase()) || a.course.toLowerCase().includes(searchQuery.toLowerCase()))
-                .map((act, index) => (
-                  <tr key={index} className="hover:bg-slate-50/50 transition-colors">
+                .map((act) => (
+                  <tr key={`${act.name}-${act.course}`} className="hover:bg-slate-50/50 transition-colors">
                     <td className="p-3">
                       <div className="flex items-center gap-2.5">
                         <div className="w-8 h-8 rounded-full bg-purple-50 border border-primary/10 flex items-center justify-center text-primary font-bold text-[10px]">

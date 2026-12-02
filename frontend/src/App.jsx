@@ -51,6 +51,7 @@ const CreateCategory = lazy(() => import("@/features/categories/pages/CreateCate
 
 // Courses
 const Courses = lazy(() => import("@/features/courses/pages/Courses"));
+const CourseDetail = lazy(() => import("@/features/courses/pages/CourseDetail"));
 const CreateCourse = lazy(() => import("@/features/courses/pages/CreateCourse"));
 const CurriculumBuilder = lazy(() => import("@/features/courses/pages/CurriculumBuilder"));
 
@@ -178,6 +179,7 @@ function App() {
             {/* Courses */}
             <Route path="/courses" element={<Courses />} />
             <Route path="/courses/create" element={<CreateCourse />} />
+            <Route path="/courses/:id" element={<CourseDetail />} />
             <Route path="/courses/:id/edit" element={<CreateCourse />} />
             <Route path="/courses/:id/curriculum" element={<CurriculumBuilder />} />
 

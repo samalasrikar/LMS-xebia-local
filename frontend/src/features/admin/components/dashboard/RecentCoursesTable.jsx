@@ -1,7 +1,9 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { MoreHorizontal, BookOpen, ArrowRight, Edit, Eye } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import dashboardService from "@/features/admin/services/dashboardService";
+import { formatUpdatedLabel } from "@/shared/utils/courseFormatters";
+import { subscribeDataSync } from "@/shared/utils/dataSync";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -45,21 +47,27 @@ export default function RecentCoursesTable() {
   const [loading, setLoading] = useState(true);
   const navigate = useNavigate();
 
-  useEffect(() => {
-    async function load() {
-      try {
-        const data = await dashboardService.getRecentCourses();
-        if (data) {
-          setCourses(data);
-        }
-      } catch (err) {
-        console.error("Failed to load recent courses:", err);
-      } finally {
+  const load = useCallback(async ({ silent = false } = {}) => {
+    try {
+      const data = await dashboardService.getRecentCourses();
+      if (data) {
+        setCourses(data);
+      }
+    } catch (err) {
+      console.error("Failed to load recent courses:", err);
+    } finally {
+      if (!silent) {
         setLoading(false);
       }
     }
-    load();
   }, []);
+
+  useEffect(() => {
+    load();
+    return subscribeDataSync(["courses", "curriculum", "categories"], () => {
+      load({ silent: true });
+    });
+  }, [load]);
 
   return (
     <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
@@ -106,12 +114,11 @@ export default function RecentCoursesTable() {
                 </td>
               </tr>
             ) : (
-              <>
-              {console.log(courses)}
-              {courses.map((course) => {
+              courses.map((course) => {
                 const cat = getCatColor(course.categoryName);
                 const statusKey = (course.status ?? "published").toLowerCase();
                 const status = STATUS_MAP[statusKey] ?? STATUS_MAP.published;
+                const updatedLabel = formatUpdatedLabel(course.updatedAt || course.createdAt);
                 return (
                   <tr key={course.id} className="hover:bg-slate-50/60 transition-colors">
                     {/* Course name cell */}
@@ -124,7 +131,7 @@ export default function RecentCoursesTable() {
                           <div className="text-[13px] font-semibold text-slate-900 whitespace-nowrap overflow-hidden text-ellipsis max-w-[180px]">
                             {course.title}
                           </div>
-                          <div className="text-[11px] text-slate-400 mt-px">Updated recently</div>
+                          <div className="text-[11px] text-slate-400 mt-px">Updated {updatedLabel}</div>
                         </div>
                       </div>
                     </td>
@@ -153,7 +160,7 @@ export default function RecentCoursesTable() {
 
                     {/* Learners */}
                     <td className="px-3.5 py-3 text-[13px] font-bold text-slate-900">
-                      0
+                      {course.learners ?? 0}
                     </td>
 
                     {/* Action */}
@@ -178,8 +185,7 @@ export default function RecentCoursesTable() {
                     </td>
                   </tr>
                 );
-              })}
-              </>
+              })
             )}
           </tbody>
         </table>

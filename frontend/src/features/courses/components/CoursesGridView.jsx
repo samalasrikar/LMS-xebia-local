@@ -5,6 +5,7 @@ import {
   ChevronLeft, ChevronRight,
 } from "lucide-react";
 import { DIFF_BADGE, STATUS_BADGE, getCatBadge } from "./courseConstants";
+import { formatModuleCount, formatRating } from "@/shared/utils/courseFormatters";
 import CoursesBulkBar from "./CoursesBulkBar";
 import {
   DropdownMenu,
@@ -17,8 +18,13 @@ import EmptyState from "@/shared/components/EmptyState";
 
 export default function CoursesGridView({
   loading,
-  filtered,
+  paginated,
+  filteredCount,
   allCourses,
+  page,
+  totalPages,
+  pageSize,
+  onPageChange,
   selected,
   openDropdown,
   onToggleAll,
@@ -37,6 +43,8 @@ export default function CoursesGridView({
   onDuplicate,
 }) {
   const navigate = useNavigate();
+  const startItem = filteredCount === 0 ? 0 : (page - 1) * pageSize + 1;
+  const endItem = Math.min(page * pageSize, filteredCount);
 
   return (
     <div className="space-y-4">
@@ -58,7 +66,7 @@ export default function CoursesGridView({
         <div className="bg-white border border-slate-200 rounded-xl p-16 text-center text-[13px] text-slate-400">
           Loading courses…
         </div>
-      ) : filtered.length === 0 ? (
+      ) : paginated.length === 0 ? (
         <EmptyState
           icon={BookOpen}
           title="No courses found"
@@ -70,7 +78,7 @@ export default function CoursesGridView({
         />
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-5">
-          {filtered.map((course) => {
+          {paginated.map((course) => {
             const isSelected = selected.has(course.id);
             const statusKey = course.status.toLowerCase();
             const status = STATUS_BADGE[statusKey] ?? STATUS_BADGE.draft;
@@ -86,7 +94,7 @@ export default function CoursesGridView({
                   onCloseDropdown();
                 },
               },
-              { icon: Eye, label: "Preview", action: () => { window.open(`/student/courses/${course.id}`, "_blank"); onCloseDropdown(); } },
+              { icon: Eye, label: "Preview", action: () => { navigate(`/courses/${course.id}`); onCloseDropdown(); } },
               {
                 icon: Layers,
                 label: "Curriculum",
@@ -171,11 +179,15 @@ export default function CoursesGridView({
 
                   <div className="flex items-center gap-2 text-[11px] text-slate-400 mb-3 flex-wrap">
                     <span className="flex items-center gap-1">
-                      <Layers size={10} /> {course.modules || "0"} modules
+                      <Layers size={10} /> {formatModuleCount(course.modules)}
                     </span>
                     <span>·</span>
                     <span className="flex items-center gap-0.5">
-                      <Star size={10} className="text-amber-400 fill-amber-400" /> {course.rating}
+                      {course.rating != null ? (
+                        <><Star size={10} className="text-amber-400 fill-amber-400" /> {formatRating(course.rating)}</>
+                      ) : (
+                        <span>Not rated</span>
+                      )}
                     </span>
                     <span>·</span>
                     <span>{course.duration}</span>
@@ -236,24 +248,46 @@ export default function CoursesGridView({
       <div className="flex items-center justify-between px-5 py-3 border border-slate-200 rounded-xl bg-slate-50">
         <span className="text-[12px] text-slate-400">
           Showing{" "}
-          <span className="font-semibold text-slate-700">1–{filtered.length}</span>{" "}
+          <span className="font-semibold text-slate-700">
+            {filteredCount === 0 ? "0" : `${startItem}–${endItem}`}
+          </span>{" "}
           of{" "}
-          <span className="font-semibold text-slate-700">{allCourses.length}</span>{" "}
-          courses
+          <span className="font-semibold text-slate-700">{filteredCount}</span>{" "}
+          {filteredCount === 1 ? "course" : "courses"}
+          {filteredCount !== allCourses.length && (
+            <span> ({allCourses.length} total)</span>
+          )}
         </span>
         <div className="flex items-center gap-1">
           <button
-            className="w-7 h-7 rounded-md border border-slate-200 bg-white flex items-center justify-center text-slate-400 hover:bg-slate-100 disabled:opacity-40"
-            disabled
+            type="button"
+            onClick={() => onPageChange(Math.max(1, page - 1))}
+            disabled={page <= 1}
+            className="w-7 h-7 rounded-md border border-slate-200 bg-white flex items-center justify-center text-slate-400 hover:bg-slate-100 disabled:opacity-40 cursor-pointer disabled:cursor-default"
+            aria-label="Previous page"
           >
             <ChevronLeft size={13} />
           </button>
-          <button className="w-7 h-7 rounded-md border border-[#6C1D5F] bg-[#6C1D5F] text-white text-[12px] font-semibold">
-            1
-          </button>
+          {Array.from({ length: totalPages }, (_, i) => i + 1).map((p) => (
+            <button
+              key={p}
+              type="button"
+              onClick={() => onPageChange(p)}
+              className={`w-7 h-7 rounded-md border text-[12px] font-semibold cursor-pointer ${
+                page === p
+                  ? "border-[#6C1D5F] bg-[#6C1D5F] text-white"
+                  : "border-slate-200 bg-white text-slate-600 hover:bg-slate-100"
+              }`}
+            >
+              {p}
+            </button>
+          ))}
           <button
-            className="w-7 h-7 rounded-md border border-slate-200 bg-white flex items-center justify-center text-slate-400 hover:bg-slate-100 disabled:opacity-40"
-            disabled
+            type="button"
+            onClick={() => onPageChange(Math.min(totalPages, page + 1))}
+            disabled={page >= totalPages}
+            className="w-7 h-7 rounded-md border border-slate-200 bg-white flex items-center justify-center text-slate-400 hover:bg-slate-100 disabled:opacity-40 cursor-pointer disabled:cursor-default"
+            aria-label="Next page"
           >
             <ChevronRight size={13} />
           </button>
