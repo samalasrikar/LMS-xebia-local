@@ -15,14 +15,6 @@ export const ROLE_CONFIG = {
     homeRoute: "/admin",
     userId: "a1",
   },
-  manager: {
-    role: "manager",
-    name: "Manager",
-    email: "manager@xebia.com",
-    label: "Manager Console",
-    homeRoute: "/manager",
-    userId: "m1",
-  },
   trainer: {
     role: "trainer",
     name: "Lead Instructor",
@@ -33,11 +25,11 @@ export const ROLE_CONFIG = {
   },
   student: {
     role: "student",
-    name: "Alex Johnson",
-    email: "student@xebia.com",
+    name: "Learner",
+    email: "",
     label: "Student Portal",
     homeRoute: "/student",
-    userId: "s4",
+    userId: "",
   },
 };
 
@@ -101,6 +93,7 @@ export function AuthProvider({ children }) {
             ...ROLE_CONFIG[me.role],
             ...me,
             userId: me.id,
+            mustChangePassword: Boolean(me.mustChangePassword),
             token: stored.token,
           });
         }
@@ -110,9 +103,7 @@ export function AuthProvider({ children }) {
       });
   }, [persistUser]);
 
-  const loginWithCredentials = useCallback(async (email, password) => {
-    const response = await api.post("/auth/login", { email, password });
-    const payload = response.data?.data;
+  const applyAuthSession = useCallback((payload) => {
     if (!payload?.token || !payload?.user) {
       throw new Error("Invalid authentication response from server");
     }
@@ -123,11 +114,26 @@ export function AuthProvider({ children }) {
       ...payload.user,
       role: base.role,
       userId: payload.user.id || base.userId,
+      mustChangePassword: Boolean(payload.user.mustChangePassword),
       token: payload.token,
     };
     persistUser(sessionUser);
     return sessionUser;
   }, [persistUser]);
+
+  const loginWithCredentials = useCallback(async (email, password) => {
+    const response = await api.post("/auth/login", { email, password });
+    return applyAuthSession(response.data?.data);
+  }, [applyAuthSession]);
+
+  const changePassword = useCallback(async ({ currentPassword, newPassword, confirmPassword }) => {
+    const response = await api.post("/auth/change-password", {
+      currentPassword: currentPassword || null,
+      newPassword,
+      confirmPassword,
+    });
+    return applyAuthSession(response.data?.data);
+  }, [applyAuthSession]);
 
   const login = useCallback((roleKey, overrides = {}) => {
     const base = ROLE_CONFIG[roleKey] || ROLE_CONFIG.student;
@@ -137,16 +143,23 @@ export function AuthProvider({ children }) {
   }, [persistUser]);
 
   const logout = useCallback(() => {
+    const token = user?.token;
     persistUser(null);
-  }, [persistUser]);
+    if (token) {
+      api.post("/auth/logout", null, {
+        headers: { Authorization: `Bearer ${token}` },
+      }).catch(() => {});
+    }
+  }, [user, persistUser]);
 
   const authValue = useMemo(() => ({
     user,
     login,
     loginWithCredentials,
+    changePassword,
     logout,
     isAuthenticated: !!(user && user.token),
-  }), [user, login, loginWithCredentials, logout]);
+  }), [user, login, loginWithCredentials, changePassword, logout]);
 
   return (
     <AuthContext.Provider value={authValue}>
@@ -165,7 +178,7 @@ export function useAuth() {
 
 export function isPathAllowedForRole(pathname, role) {
   if (!role || !ROLE_CONFIG[role]) return false;
-  if (pathname === "/" || pathname === "/login") return true;
+  if (pathname === "/" || pathname === "/login" || pathname === "/change-password") return true;
 
   if (role === "student") {
     return pathname.startsWith("/student");
@@ -173,13 +186,12 @@ export function isPathAllowedForRole(pathname, role) {
   if (role === "trainer") {
     return pathname.startsWith("/trainer");
   }
-  if (role === "manager") {
-    return pathname.startsWith("/manager") || pathname.startsWith("/analytics");
-  }
   if (role === "admin") {
     return (
       pathname.startsWith("/admin") ||
       pathname.startsWith("/learners") ||
+      pathname.startsWith("/trainers") ||
+      pathname.startsWith("/batches") ||
       pathname.startsWith("/settings") ||
       pathname.startsWith("/categories") ||
       pathname.startsWith("/courses") ||
@@ -212,6 +224,10 @@ export function ProtectedRoute({ allowedRoles }) {
 
   if (!user || !user.token) {
     return <Navigate to="/login" state={{ from: location.pathname + location.search }} replace />;
+  }
+
+  if (user.mustChangePassword && location.pathname !== "/change-password") {
+    return <Navigate to="/change-password" replace />;
   }
 
   if (allowedRoles && !allowedRoles.includes(user.role)) {

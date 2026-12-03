@@ -27,15 +27,15 @@ export default function HelpSupportDialog({ open, onOpenChange, portalName = "Xe
           </DialogTitle>
         </DialogHeader>
 
-        <div className="space-y-3 py-2 text-[12.5px] text-slate-600">
+        <div className="space-y-3 py-2 text-[12.5px] text-slate-600 min-w-0">
           <p className="leading-relaxed">
             Need help navigating courses, managing cohorts, or resolving account access? Contact our Learning Operations &amp; IT Support team.
           </p>
 
-          <div className="p-3.5 bg-slate-50 rounded-xl border border-slate-200/70 space-y-2.5">
-            <div className="flex items-center gap-2.5">
-              <Mail size={14} className="text-[#6C1D5F] shrink-0" />
-              <div>
+          <div className="p-3.5 bg-slate-50 rounded-xl border border-slate-200/70 space-y-2.5 min-w-0">
+            <div className="flex items-start gap-2.5 min-w-0">
+              <Mail size={14} className="text-[#6C1D5F] shrink-0 mt-0.5" />
+              <div className="min-w-0 [overflow-wrap:anywhere]">
                 <span className="font-semibold text-slate-800">Email: </span>
                 <a
                   href="mailto:enterprise-support@xebia.com"
@@ -45,23 +45,23 @@ export default function HelpSupportDialog({ open, onOpenChange, portalName = "Xe
                 </a>
               </div>
             </div>
-            <div className="flex items-center gap-2.5">
-              <Phone size={14} className="text-[#6C1D5F] shrink-0" />
-              <div>
+            <div className="flex items-start gap-2.5 min-w-0">
+              <Phone size={14} className="text-[#6C1D5F] shrink-0 mt-0.5" />
+              <div className="min-w-0">
                 <span className="font-semibold text-slate-800">Support Desk: </span>
                 <span>+1 (800) 555-0199</span>
               </div>
             </div>
-            <div className="flex items-center gap-2.5">
-              <Clock size={14} className="text-[#6C1D5F] shrink-0" />
-              <div>
+            <div className="flex items-start gap-2.5 min-w-0">
+              <Clock size={14} className="text-[#6C1D5F] shrink-0 mt-0.5" />
+              <div className="min-w-0">
                 <span className="font-semibold text-slate-800">Hours: </span>
                 <span>Mon–Fri, 9:00 AM – 6:00 PM IST/EST</span>
               </div>
             </div>
-            <div className="flex items-center gap-2.5">
-              <BookOpen size={14} className="text-[#6C1D5F] shrink-0" />
-              <div>
+            <div className="flex items-start gap-2.5 min-w-0">
+              <BookOpen size={14} className="text-[#6C1D5F] shrink-0 mt-0.5" />
+              <div className="min-w-0">
                 <span className="font-semibold text-slate-800">Shortcut: </span>
                 <span>Press Ctrl+K / ⌘K anytime to search</span>
               </div>
@@ -69,7 +69,7 @@ export default function HelpSupportDialog({ open, onOpenChange, portalName = "Xe
           </div>
         </div>
 
-        <DialogFooter className="bg-transparent border-t border-slate-100 pt-3 p-0 -mx-0 -mb-0">
+        <DialogFooter className="border-t border-slate-100 pt-3">
           <Button
             type="button"
             variant="outline"

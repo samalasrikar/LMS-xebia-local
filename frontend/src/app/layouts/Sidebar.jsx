@@ -78,9 +78,11 @@ const NAV_GROUPS = [
     ],
   },
   {
-    label: "Learning",
+    label: "People and Learning",
     items: [
       { title: "Learners", path: "/learners", icon: Users },
+      { title: "Trainers", path: "/admin/trainers", icon: GraduationCap },
+      { title: "Batches", path: "/admin/batches", icon: Layers },
       { title: "Events Management", path: "/admin/events", icon: Calendar },
     ],
   },
@@ -104,6 +106,12 @@ export default function Sidebar({ collapsed, setCollapsed, mobileOpen = false, s
 
   const isActive = (path) => {
     if (path === "/admin") return location.pathname === "/admin";
+    if (path === "/admin/batches") {
+      return location.pathname.startsWith("/admin/batches") || location.pathname.startsWith("/batches");
+    }
+    if (path === "/admin/trainers") {
+      return location.pathname.startsWith("/admin/trainers") || location.pathname.startsWith("/trainers");
+    }
     return location.pathname.startsWith(path);
   };
 

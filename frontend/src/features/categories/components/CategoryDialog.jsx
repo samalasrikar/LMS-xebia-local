@@ -79,7 +79,7 @@ export default function CategoryDialog({
 
   return (
     <Dialog open={show} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-w-[520px] rounded-xl shadow-xl bg-white border border-slate-200 p-6">
+      <DialogContent size="lg" className="rounded-2xl shadow-xl bg-white border border-slate-200 p-6">
 
         {/* Header */}
         <DialogHeader className="border-b border-slate-50 pb-4">
@@ -104,7 +104,7 @@ export default function CategoryDialog({
         )}
 
         {/* Tabs Bar */}
-        <div className="flex border-b border-slate-100 my-2">
+        <div className="flex overflow-x-auto custom-scrollbar border-b border-slate-100 my-2">
           {tabs.map((tab) => {
             const Icon = tab.icon;
             const isActive = activeTab === tab.id;
@@ -224,7 +224,7 @@ export default function CategoryDialog({
 
           {activeTab === "branding" && (
             <div className="space-y-4 animate-[fadeIn_0.2s_ease-out]">
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 {/* Cover Photo */}
                 <div className="space-y-1.5 text-left">
                   <Label className="text-[12px] font-semibold text-slate-500">
@@ -301,7 +301,7 @@ export default function CategoryDialog({
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 {/* Emoji Box */}
                 <div className="space-y-1.5 text-left relative">
                   <Label htmlFor="catEmoji" className="text-[12px] font-semibold text-slate-500">

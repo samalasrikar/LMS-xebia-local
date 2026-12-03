@@ -2,12 +2,14 @@ package com.lms.backend;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.lms.backend.approval.ApprovalRequest;
-import com.lms.backend.approval.ApprovalRequestRepository;
 import com.lms.backend.assessment.Assessment;
 import com.lms.backend.assessment.AssessmentRepository;
 import com.lms.backend.batch.Batch;
+import com.lms.backend.batch.BatchCourse;
+import com.lms.backend.batch.BatchCourseRepository;
 import com.lms.backend.batch.BatchRepository;
+import com.lms.backend.enrolment.CourseEnrolment;
+import com.lms.backend.enrolment.CourseEnrolmentRepository;
 import com.lms.backend.event.Event;
 import com.lms.backend.event.EventRepository;
 import com.lms.backend.learning.category.Category;
@@ -36,6 +38,8 @@ import com.lms.backend.student.grade.GradeRepository;
 import com.lms.backend.student.resource.Resource;
 import com.lms.backend.student.resource.ResourceRepository;
 import com.lms.backend.trainer.Trainer;
+import com.lms.backend.trainer.TrainerAssignment;
+import com.lms.backend.trainer.TrainerAssignmentRepository;
 import com.lms.backend.trainer.TrainerRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -90,7 +94,7 @@ public class SecurityAndRbacIntegrationTest {
     @Autowired private StudentRepository studentRepository;
     @Autowired private TrainerRepository trainerRepository;
     @Autowired private BatchRepository batchRepository;
-    @Autowired private ApprovalRequestRepository approvalRequestRepository;
+    @Autowired private BatchCourseRepository batchCourseRepository;
     @Autowired private AssessmentRepository assessmentRepository;
     @Autowired private EventRepository eventRepository;
     @Autowired private NotificationRepository notificationRepository;
@@ -98,27 +102,30 @@ public class SecurityAndRbacIntegrationTest {
     @Autowired private CertificateRepository certificateRepository;
     @Autowired private ResourceRepository resourceRepository;
     @Autowired private CategoryRepository categoryRepository;
+    @Autowired private CourseEnrolmentRepository courseEnrolmentRepository;
     @Autowired private CourseRepository courseRepository;
     @Autowired private ModuleRepository moduleRepository;
     @Autowired private SubModuleRepository subModuleRepository;
     @Autowired private ContentRepository contentRepository;
+    @Autowired private TrainerAssignmentRepository trainerAssignmentRepository;
 
     private String adminToken;
-    private String managerToken;
     private String trainerToken;
     private String studentToken;
 
     @BeforeEach
     void setupData() throws Exception {
+        trainerAssignmentRepository.deleteAll();
+        batchCourseRepository.deleteAll();
         contentRepository.deleteAll();
         subModuleRepository.deleteAll();
         moduleRepository.deleteAll();
+        courseEnrolmentRepository.deleteAll();
         courseRepository.deleteAll();
         categoryRepository.deleteAll();
         gradeRepository.deleteAll();
         certificateRepository.deleteAll();
         resourceRepository.deleteAll();
-        approvalRequestRepository.deleteAll();
         assessmentRepository.deleteAll();
         batchRepository.deleteAll();
         eventRepository.deleteAll();
@@ -126,7 +133,6 @@ public class SecurityAndRbacIntegrationTest {
         studentRepository.deleteAll();
 
         adminToken = loginAndGetToken("admin@xebia.com", "Xebia@2024");
-        managerToken = loginAndGetToken("manager@xebia.com", "Xebia@2024");
         trainerToken = loginAndGetToken("trainer@xebia.com", "Xebia@2024");
         studentToken = loginAndGetToken("student@xebia.com", "Xebia@2024");
 
@@ -261,7 +267,42 @@ public class SecurityAndRbacIntegrationTest {
 
     @Test
     void batchesStudentsAndTrainersAreFilteredByRole() throws Exception {
-        // Trainer only sees BT-1 (Lead Instructor), not BT-2 (Other Trainer)
+        Category cat = new Category();
+        cat.setName("Backend Security");
+        cat.setStatus("Active");
+        cat.setVisibleCatalog(true);
+        cat = categoryRepository.save(cat);
+
+        Course springCourse = new Course();
+        springCourse.setTitle("Spring Boot");
+        springCourse.setStatus("Published");
+        springCourse.setActive(true);
+        springCourse.setCategory(cat);
+        springCourse = courseRepository.save(springCourse);
+
+        Course designCourse = new Course();
+        designCourse.setTitle("UI Design");
+        designCourse.setStatus("Published");
+        designCourse.setActive(true);
+        designCourse.setCategory(cat);
+        designCourse = courseRepository.save(designCourse);
+
+        batchCourseRepository.save(BatchCourse.builder().batchId("BT-1").courseId(springCourse.getId()).build());
+        batchCourseRepository.save(BatchCourse.builder().batchId("BT-2").courseId(designCourse.getId()).build());
+
+        courseEnrolmentRepository.save(CourseEnrolment.builder()
+                .learnerId("s4").courseId(springCourse.getId()).active(true).build());
+        courseEnrolmentRepository.save(CourseEnrolment.builder()
+                .learnerId("s99").courseId(designCourse.getId()).active(true).build());
+
+        trainerAssignmentRepository.save(TrainerAssignment.builder()
+                .trainerId("t1")
+                .batchId("BT-1")
+                .courseId(springCourse.getId())
+                .assignedBy("admin@xebia.com")
+                .build());
+
+        // Trainer only sees BT-1 via explicit TrainerAssignment, not BT-2
         mockMvc.perform(get("/api/batches")
                         .header("Authorization", "Bearer " + trainerToken)
                         .param("all", "true"))
@@ -303,33 +344,31 @@ public class SecurityAndRbacIntegrationTest {
     }
 
     @Test
-    void approvalRequestsAndAssessmentsHonorRbacAndComputeRealStats() throws Exception {
-        ApprovalRequest trainerReq = new ApprovalRequest("Course Access", "Lead Instructor", "K8s", "2026-12-02", "$200", "High", "Pending", "CNCF", "Needed");
-        trainerReq.setRequesterId("t1");
-        trainerReq.setRequesterRole("trainer");
-        ApprovalRequest studentReq = new ApprovalRequest("Certification", "Alex Johnson", "AWS", "2026-12-02", "$150", "Medium", "Pending", "AWS", "Exam");
-        studentReq.setRequesterId("s4");
-        studentReq.setRequesterRole("student");
-        approvalRequestRepository.saveAll(List.of(trainerReq, studentReq));
+    void managerRoleIsRemovedAndAssessmentsHonorRbacAndComputeRealStats() throws Exception {
+        // Legacy manager credentials/role must never be accepted or seeded
+        AppUser legacyManager = AppUser.builder()
+                .id("m_legacy")
+                .name("Legacy Manager")
+                .email("legacy.manager@xebia.com")
+                .password(passwordEncoder.encode("Xebia@2024"))
+                .role("MANAGER")
+                .active(true)
+                .build();
+        appUserRepository.save(legacyManager);
+        mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "email", "legacy.manager@xebia.com",
+                                "password", "Xebia@2024"
+                        ))))
+                .andExpect(status().isUnauthorized());
+        appUserRepository.deleteById("m_legacy");
 
         mockMvc.perform(get("/api/approval-requests")
-                        .header("Authorization", "Bearer " + studentToken))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.totalElements").value(1))
-                .andExpect(jsonPath("$.data.content[0].requesterId").value("s4"));
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().is4xxClientError());
 
-        mockMvc.perform(put("/api/approval-requests/" + trainerReq.getId() + "/status")
-                        .header("Authorization", "Bearer " + studentToken)
-                        .param("status", "Approved"))
-                .andExpect(status().isForbidden());
-
-        mockMvc.perform(put("/api/approval-requests/" + trainerReq.getId() + "/status")
-                        .header("Authorization", "Bearer " + managerToken)
-                        .param("status", "Approved"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.status").value("Approved"));
-
-        // Assessments: 1 Active (80%), 1 Draft (60%) -> Student sees only Active and avgPassScore 80.0; Manager sees both and avgPassScore 70.0
+        // Assessments: 1 Active (80%), 1 Draft (60%) -> Student sees only Active and avgPassScore 80.0; Admin sees both and avgPassScore 70.0
         assessmentRepository.save(new Assessment("Java Quiz", "Spring Boot", 20, "30m", "80%", "Active"));
         assessmentRepository.save(new Assessment("Draft Quiz", "Spring Boot", 10, "15m", "60%", "Draft"));
 
@@ -340,7 +379,7 @@ public class SecurityAndRbacIntegrationTest {
                 .andExpect(jsonPath("$.data.content[0].name").value("Java Quiz"));
 
         mockMvc.perform(get("/api/assessments/stats")
-                        .header("Authorization", "Bearer " + managerToken))
+                        .header("Authorization", "Bearer " + adminToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.totalAssessments").value(2))
                 .andExpect(jsonPath("$.data.avgPassScore").value(70.0));
@@ -360,6 +399,19 @@ public class SecurityAndRbacIntegrationTest {
         pubCourse.setCategory(cat);
         pubCourse = courseRepository.save(pubCourse);
 
+        Course unenrolledCourse = new Course();
+        unenrolledCourse.setTitle("Unenrolled Published Course");
+        unenrolledCourse.setStatus("Published");
+        unenrolledCourse.setCategory(cat);
+        unenrolledCourse = courseRepository.save(unenrolledCourse);
+
+        courseEnrolmentRepository.save(CourseEnrolment.builder()
+                .learnerId("s4")
+                .courseId(pubCourse.getId())
+                .directAssigned(true)
+                .active(true)
+                .build());
+
         Course draftCourse = new Course();
         draftCourse.setTitle("Draft Course");
         draftCourse.setStatus("Draft");
@@ -370,6 +422,11 @@ public class SecurityAndRbacIntegrationTest {
         pubMod.setTitle("Pub Mod");
         pubMod.setCourse(pubCourse);
         pubMod = moduleRepository.save(pubMod);
+
+        Module unenrolledMod = new Module();
+        unenrolledMod.setTitle("Unenrolled Mod");
+        unenrolledMod.setCourse(unenrolledCourse);
+        moduleRepository.save(unenrolledMod);
 
         Module draftMod = new Module();
         draftMod.setTitle("Draft Mod");
@@ -396,10 +453,25 @@ public class SecurityAndRbacIntegrationTest {
         draftContent.setSubModule(draftSub);
         contentRepository.save(draftContent);
 
+        // Student sees only enrolled published courses & curriculum
+        mockMvc.perform(get("/api/courses").header("Authorization", "Bearer " + studentToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data", hasSize(1)))
+                .andExpect(jsonPath("$.data[0].title").value("Published Course"));
+
+        mockMvc.perform(get("/api/courses/" + unenrolledCourse.getId())
+                        .header("Authorization", "Bearer " + studentToken))
+                .andExpect(status().isForbidden());
+
         mockMvc.perform(get("/api/modules").header("Authorization", "Bearer " + studentToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data", hasSize(1)))
                 .andExpect(jsonPath("$.data[0].title").value("Pub Mod"));
+
+        mockMvc.perform(get("/api/modules")
+                        .param("courseId", String.valueOf(unenrolledCourse.getId()))
+                        .header("Authorization", "Bearer " + studentToken))
+                .andExpect(status().isForbidden());
 
         mockMvc.perform(get("/api/submodules").header("Authorization", "Bearer " + studentToken))
                 .andExpect(status().isOk())
@@ -410,6 +482,16 @@ public class SecurityAndRbacIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data", hasSize(1)))
                 .andExpect(jsonPath("$.data[0].title").value("Pub Lesson"));
+
+        // Trainer cannot edit global curriculum and only sees courses assigned to Trainer's batches
+        mockMvc.perform(post("/api/courses")
+                        .header("Authorization", "Bearer " + trainerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "title", "Unauthorized Course",
+                                "categoryId", cat.getId()
+                        ))))
+                .andExpect(status().isForbidden());
 
         // Grades, certificates, resources, student analytics
         gradeRepository.save(new Grade("s4", "Published Course", "Lead Instructor", "A", 92, 4, "Semester 1", "2025-2026", "Completed"));
@@ -520,6 +602,7 @@ public class SecurityAndRbacIntegrationTest {
                 .build();
         studentRepository.save(preCreated);
 
+        // Public self-registration endpoint is disabled in admin-controlled LMS
         mockMvc.perform(post("/api/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
@@ -527,12 +610,19 @@ public class SecurityAndRbacIntegrationTest {
                                 "email", "PreCreated@xebia.com",
                                 "password", "Secret@123"
                         ))))
-                .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.data.user.id").value("s_preexisting"))
-                .andExpect(jsonPath("$.data.user.role").value("student"));
+                .andExpect(status().isUnauthorized());
 
-        appUserRepository.findByEmailIgnoreCase("precreated@xebia.com")
-                .ifPresent(appUserRepository::delete);
+        mockMvc.perform(post("/api/students")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "name", "Pre Created",
+                                "email", "PreCreated@xebia.com",
+                                "phoneNumber", "9876501234"
+                        ))))
+                .andExpect(status().isConflict());
+
+        studentRepository.deleteById("s_preexisting");
 
         AppUser disabledUser = AppUser.builder()
                 .id("u_disabled")
@@ -615,18 +705,21 @@ public class SecurityAndRbacIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "name", "New Learner",
-                                "email", "new.learner@xebia.com"
+                                "email", "new.learner@xebia.com",
+                                "phoneNumber", "9876543210"
                         ))))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.data.gpa").value(0.0))
-                .andExpect(jsonPath("$.data.studyStreak").value(0));
+                .andExpect(jsonPath("$.data.studyStreak").value(0))
+                .andExpect(jsonPath("$.data.mustChangePassword").value(true));
 
         mockMvc.perform(post("/api/students")
                         .header("Authorization", "Bearer " + adminToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "name", "Duplicate Learner",
-                                "email", "NEW.LEARNER@xebia.com"
+                                "email", "NEW.LEARNER@xebia.com",
+                                "phoneNumber", "9876543211"
                         ))))
                 .andExpect(status().isConflict());
     }
@@ -756,7 +849,15 @@ public class SecurityAndRbacIntegrationTest {
         long courseId = objectMapper.readTree(createCourseRes.getResponse().getContentAsString())
                 .path("data").path("id").asLong();
 
-        // Toggle featured=true and active=false; student should not see inactive course
+        // Enroll student s4 in courseId so visibility flags can be verified under enrolment gating
+        courseEnrolmentRepository.save(CourseEnrolment.builder()
+                .learnerId("s4")
+                .courseId(courseId)
+                .directAssigned(true)
+                .active(true)
+                .build());
+
+        // Toggle featured=true and active=false; student should not see inactive course even when enrolled
         mockMvc.perform(patch("/api/courses/" + courseId + "/flags")
                         .header("Authorization", "Bearer " + adminToken)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -841,7 +942,7 @@ public class SecurityAndRbacIntegrationTest {
                         .header("Authorization", "Bearer " + adminToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.modulesCount").value(1))
-                .andExpect(jsonPath("$.data.learners").value(0));
+                .andExpect(jsonPath("$.data.learners").value(1));
 
         // Editing via PUT without flags preserves existing active=true and featured=true
         mockMvc.perform(put("/api/courses/" + courseId)

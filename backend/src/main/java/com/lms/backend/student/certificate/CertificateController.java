@@ -46,14 +46,14 @@ public class CertificateController {
     }
 
     @PostMapping
-    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'TRAINER')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'TRAINER')")
     public ResponseEntity<ApiResponse<Certificate>> issueCertificate(@RequestBody Certificate certificate) {
         Certificate created = service.issueCertificate(certificate);
         return ResponseEntity.status(HttpStatus.CREATED).body(new ApiResponse<>(created));
     }
 
     @DeleteMapping("/{id}")
-    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ApiResponse<Boolean>> deleteCertificate(@PathVariable @NonNull String id) {
         boolean deleted = service.deleteCertificate(id);
         return deleted

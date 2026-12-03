@@ -18,7 +18,7 @@ import com.lms.backend.learning.submodule.SubModuleRepository;
 import com.lms.backend.notification.NotificationService;
 
 @Component
-@Order(3)
+@Order(4)
 public class StartupRunner implements CommandLineRunner {
 
     private static final Logger log = LoggerFactory.getLogger(StartupRunner.class);
@@ -57,10 +57,6 @@ public class StartupRunner implements CommandLineRunner {
         if (notificationService.getUnreadCount("trainer", "t1") == 0) {
             notificationService.createNotification("t1", "trainer", "reminder", "ClipboardList", "Batch 3 Submissions Pending", "There are 12 assignments pending grading in Advanced UI Design.");
             notificationService.createNotification("t1", "trainer", "system", "Megaphone", "New Trainer Portal Policy", "Please review the updated grading timeline guidelines in Trainer settings.");
-        }
-        if (notificationService.getUnreadCount("manager", "m1") == 0) {
-            notificationService.createNotification("m1", "manager", "reminder", "ClipboardList", "Pending Enrollment Approvals", "You have 5 student enrollment requests awaiting your approval.");
-            notificationService.createNotification("m1", "manager", "system", "Megaphone", "Quarterly Learning Review", "The Q3 learning progress report has been generated. Please review.");
         }
         if (notificationService.getUnreadCount("admin", "a1") == 0) {
             notificationService.createNotification("a1", "admin", "system", "Megaphone", "System Security Update", "All security protocols have been successfully updated. No action required.");

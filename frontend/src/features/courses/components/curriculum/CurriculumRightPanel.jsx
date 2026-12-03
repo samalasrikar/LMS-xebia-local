@@ -22,9 +22,10 @@ export default function CurriculumRightPanel({
   activeBlock,
   subModuleStatuses = {},
   toggleSubModuleStatus,
+  className = "",
 }) {
   return (
-    <aside className="w-[264px] bg-white border-l border-slate-200 flex flex-col shrink-0">
+    <aside className={`w-[264px] bg-white border-l border-slate-200 flex flex-col shrink-0 min-w-0 ${className}`}>
       {/* Tab bar */}
       <div className="px-3 pt-3 pb-0 border-b border-slate-100">
         <div className="flex bg-slate-100 p-0.5 rounded-lg">

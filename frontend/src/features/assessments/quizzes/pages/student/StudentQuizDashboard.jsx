@@ -2,16 +2,18 @@ import React, { useState, useEffect, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import { HelpCircle, Clock, Percent, Calendar, CheckCircle, Play, Eye, BookOpen, Star } from "lucide-react";
 import quizService from "../../services/quizService";
+import { useAuth } from "@/features/auth/context/AuthContext";
 
 export default function StudentQuizDashboard() {
   const navigate = useNavigate();
-  const studentId = "s4"; // Active student: Jane Doe
-  const studentBatch = "B-2024-Q1"; // Jane Doe's batch
+  const { user } = useAuth();
+  const studentId = user?.userId || user?.id || "";
 
   const [quizzes, setQuizzes] = useState([]);
   const [stats, setStats] = useState({ assigned: 0, completed: 0, pending: 0, averageScore: 0 });
 
   useEffect(() => {
+    if (!studentId) return;
     quizService.getQuizzes(studentId).then(data => {
       setQuizzes(data || []);
     });
@@ -20,7 +22,7 @@ export default function StudentQuizDashboard() {
         setStats(data);
       }
     });
-  }, []);
+  }, [studentId]);
 
   return (
     <div className="p-4 md:p-7 xl:p-8 space-y-6">
@@ -141,7 +143,7 @@ export default function StudentQuizDashboard() {
             </div>
             <div>
               <p className="text-xs font-bold text-slate-700">No Quizzes Assigned</p>
-              <p className="text-[11px] text-slate-400 mt-0.5">Your coordinator has not published any quizzes for {studentBatch} yet.</p>
+              <p className="text-[11px] text-slate-400 mt-0.5">Your trainer has not published any quizzes for your enrolled courses yet.</p>
             </div>
           </div>
         )}

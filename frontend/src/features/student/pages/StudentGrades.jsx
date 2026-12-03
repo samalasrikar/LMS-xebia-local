@@ -25,7 +25,7 @@ import { useAuth } from "@/features/auth/context/AuthContext";
 
 export default function StudentGrades() {
   const { user } = useAuth();
-  const activeStudentId = user?.userId || user?.id || "s4";
+  const activeStudentId = user?.userId || user?.id || "";
   const [activeTab, setActiveTab] = useState("grades"); // 'grades' or 'certificates'
   const [grades, setGrades] = useState([]);
   const [certificates, setCertificates] = useState([]);
@@ -47,6 +47,7 @@ export default function StudentGrades() {
   const [totalElements, setTotalElements] = useState(0);
 
   useEffect(() => {
+    if (!activeStudentId) return;
     studentService.getGradeStats({ studentId: activeStudentId }).then(res => {
       if (res && res.data) {
         setStats(res.data);
@@ -55,6 +56,10 @@ export default function StudentGrades() {
   }, [activeStudentId]);
 
   useEffect(() => {
+    if (!activeStudentId) {
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     if (activeTab === "grades") {
       studentService.getGradesPaginated({

@@ -1,25 +1,15 @@
 import React, { useEffect, useState, useMemo } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import {
-  Download,
-  Plus,
   RotateCcw,
   Compass,
   CheckCircle,
-  Clock,
   BookOpen,
-  FileQuestion,
+  Layers,
   Award,
 } from "lucide-react";
-
-/* ── X (Twitter) SVG Icon ──────────────────────────────────────── */
-function XIcon({ size = 16 }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor">
-      <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
-    </svg>
-  );
-}
+import { useAuth } from "@/features/auth/context/AuthContext";
+import studentService from "@/features/student/services/studentService";
 
 /* ── Confetti Particle Component ───────────────────────────────── */
 function ConfettiParticles() {
@@ -145,11 +135,35 @@ function CompletionRing() {
 export default function StudentCourseCompletion() {
   const { courseId } = useParams();
   const navigate = useNavigate();
+  const { user } = useAuth();
+  const [workspace, setWorkspace] = useState(null);
+
+  useEffect(() => {
+    let active = true;
+    studentService
+      .getCourseWorkspace(courseId)
+      .then((data) => {
+        if (active) setWorkspace(data);
+      })
+      .catch(() => {
+        if (active) setWorkspace(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [courseId]);
+
+  const learnerName = user?.name || "Learner";
+  const course = workspace?.course;
+  const courseTitle = course?.title || "Your Course";
+  const completedLessons = course?.completedLessons ?? 0;
+  const totalLessons = course?.totalLessons ?? 0;
+  const moduleCount = Array.isArray(workspace?.modules) ? workspace.modules.length : 0;
 
   const stats = [
-    { icon: Clock, value: "48", label: "Hours Learned" },
-    { icon: BookOpen, value: "24", label: "Lessons Completed" },
-    { icon: FileQuestion, value: "5", label: "Quizzes Passed" },
+    { icon: Layers, value: String(moduleCount), label: "Modules" },
+    { icon: BookOpen, value: `${completedLessons}/${totalLessons}`, label: "Lessons Completed" },
+    { icon: Award, value: `${Math.round(course?.progressPercent ?? 100)}%`, label: "Completion" },
   ];
 
   return (
@@ -163,15 +177,15 @@ export default function StudentCourseCompletion() {
       {/* ── Congratulations Header ─────────────────────────────── */}
       <div className="text-center space-y-3 relative z-10">
         <h1 className="text-3xl md:text-4xl font-black text-[#6C1D5F] tracking-tight">
-          Congratulations, Alex!
+          Congratulations, {learnerName}!
         </h1>
         <p className="text-xl md:text-2xl font-bold text-slate-800">
-          You've Mastered Full Stack Development
+          You&apos;ve Completed {courseTitle}
         </p>
         <div className="flex items-center justify-center">
           <span className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-emerald-50 text-emerald-700 text-[12px] font-bold border border-emerald-200">
             <CheckCircle size={14} />
-            Course Certified & Verified
+            Course Progress Verified
           </span>
         </div>
       </div>
@@ -199,13 +213,13 @@ export default function StudentCourseCompletion() {
           <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-[#01AC9F]">
             CERTIFICATE OF EXCELLENCE
           </p>
-          <h2 className="text-2xl md:text-3xl font-bold text-slate-800">Alex Johnson</h2>
+          <h2 className="text-2xl md:text-3xl font-bold text-slate-800">{learnerName}</h2>
           <div className="w-16 h-px bg-slate-200 mx-auto" />
           <p className="text-[13px] text-slate-500 leading-relaxed max-w-[400px] mx-auto">
             has successfully completed the extensive curriculum for
           </p>
           <p className="text-[15px] font-bold text-slate-800">
-            Full Stack Web Development Professional Track
+            {courseTitle}
           </p>
 
           {/* Signatures */}
@@ -228,25 +242,20 @@ export default function StudentCourseCompletion() {
           </div>
         </div>
 
-        {/* Certificate Actions */}
+        {/* Completion Record Footer */}
         <div className="flex flex-col sm:flex-row items-center justify-between mt-5 gap-4">
           <div>
-            <p className="text-[14px] font-bold text-white">Official Certification</p>
-            <p className="text-[11.5px] text-slate-400">ID: LL-2024-FS-998231</p>
+            <p className="text-[14px] font-bold text-white">Verified Completion Record</p>
+            <p className="text-[11.5px] text-slate-300">
+              {completedLessons} of {totalLessons} lessons completed ({Math.round(course?.progressPercent ?? 100)}%)
+            </p>
           </div>
-          <div className="flex items-center gap-3">
-            <button className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#6C1D5F] text-white text-[12px] font-bold hover:bg-[#521347] transition-all cursor-pointer border-none outline-none shadow-sm">
-              <Download size={14} />
-              Download PDF
-            </button>
-            <button className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white text-slate-700 text-[12px] font-bold hover:bg-slate-50 transition-all cursor-pointer border border-slate-200 outline-none">
-              <Plus size={14} />
-              Add to LinkedIn
-            </button>
-            <button className="w-10 h-10 rounded-xl bg-white border border-slate-200 flex items-center justify-center text-slate-600 hover:bg-slate-50 transition-all cursor-pointer outline-none">
-              <XIcon size={14} />
-            </button>
-          </div>
+          <button
+            onClick={() => navigate("/student/progress")}
+            className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#6C1D5F] text-white text-[12px] font-bold hover:bg-[#521347] transition-all cursor-pointer border-none outline-none shadow-sm"
+          >
+            View My Progress
+          </button>
         </div>
       </div>
 

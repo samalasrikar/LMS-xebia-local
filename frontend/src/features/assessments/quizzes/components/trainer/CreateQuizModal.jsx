@@ -60,6 +60,7 @@ export default function CreateQuizModal({ isOpen, onClose, quizId, onSave }) {
   const [duration, setDuration] = useState(20);
   const [passingMarks, setPassingMarks] = useState(7);
   const [courses, setCourses] = useState([]);
+  const [batches, setBatches] = useState([]);
   const [questions, setQuestions] = useState([{ ...EMPTY_QUESTION }]);
 
   const [fieldErrors, setFieldErrors] = useState({});
@@ -100,11 +101,15 @@ export default function CreateQuizModal({ isOpen, onClose, quizId, onSave }) {
   );
 
   useEffect(() => {
-    assignmentService.getCourses().then((data) => {
-      const list = data || [];
+    Promise.all([
+      assignmentService.getCourses().catch(() => []),
+      assignmentService.getBatches().catch(() => []),
+    ]).then(([courseList, batchList]) => {
+      const list = Array.isArray(courseList) ? courseList : [];
       setCourses(list);
+      setBatches(Array.isArray(batchList) ? batchList : []);
       if (list.length > 0) {
-        setSelectedCourse((prev) => prev || list[0].id);
+        setSelectedCourse((prev) => prev || String(list[0].id));
       }
     });
   }, []);
@@ -132,7 +137,7 @@ export default function CreateQuizModal({ isOpen, onClose, quizId, onSave }) {
 
           setName(quiz.name || "");
           setDescription(quiz.description || "");
-          setSelectedCourse(quiz.courseId || "");
+          setSelectedCourse(quiz.courseId ? String(quiz.courseId) : "");
           setQuizStatus(quiz.status || "Published");
           setDuration(quiz.duration || 20);
           setPassingMarks(quiz.passingMarks || 7);
@@ -146,7 +151,7 @@ export default function CreateQuizModal({ isOpen, onClose, quizId, onSave }) {
             JSON.stringify({
               name: quiz.name || "",
               description: quiz.description || "",
-              selectedCourse: quiz.courseId || "",
+              selectedCourse: quiz.courseId ? String(quiz.courseId) : "",
               quizStatus: quiz.status || "Published",
               scope: sc,
               selectedBatches: loadedBatches,
@@ -160,7 +165,7 @@ export default function CreateQuizModal({ isOpen, onClose, quizId, onSave }) {
         }
       });
     } else {
-      const defaultCourseId = courses.length > 0 ? courses[0].id : "";
+      const defaultCourseId = courses.length > 0 ? String(courses[0].id) : "";
       const freshQuestions = [{ ...EMPTY_QUESTION }];
       setName("");
       setDescription("");
@@ -237,6 +242,9 @@ export default function CreateQuizModal({ isOpen, onClose, quizId, onSave }) {
       if (!name.trim()) {
         errors.name = "Quiz Name is required.";
       }
+      if (!selectedCourse) {
+        errors.course = "Please select an assigned course.";
+      }
       if (!duration || Number(duration) < 1) {
         errors.duration = "Duration must be at least 1 minute.";
       }
@@ -253,7 +261,7 @@ export default function CreateQuizModal({ isOpen, onClose, quizId, onSave }) {
 
       return errors;
     },
-    [name, duration, questions]
+    [name, selectedCourse, duration, questions]
   );
 
   const tabErrors = useMemo(() => {
@@ -284,8 +292,8 @@ export default function CreateQuizModal({ isOpen, onClose, quizId, onSave }) {
       return;
     }
 
-    const courseObj = courses.find((c) => c.id === selectedCourse);
-    const courseTitle = courseObj ? courseObj.title : "Cloud Native Engineering";
+    const courseObj = courses.find((c) => String(c.id) === String(selectedCourse));
+    const courseTitle = courseObj ? courseObj.title : "";
 
     let batchVal = "";
     if (scope === "Specific Batches") {
@@ -430,19 +438,44 @@ export default function CreateQuizModal({ isOpen, onClose, quizId, onSave }) {
                   </div>
 
                   <div className="space-y-1">
-                    <label className="text-xs font-semibold text-slate-600">Course</label>
-                    <Select value={selectedCourse} onValueChange={setSelectedCourse}>
+                    <label className="text-xs font-semibold text-slate-600">
+                      Course <span className="text-rose-500">*</span>
+                    </label>
+                    <Select
+                      value={selectedCourse}
+                      onValueChange={(nextCourseId) => {
+                        setSelectedCourse(nextCourseId);
+                        const allowedBatchIds = new Set(
+                          batches
+                            .filter(
+                              (b) =>
+                                (b.courseIds || []).some((cid) => String(cid) === String(nextCourseId)) ||
+                                (b.courses || []).some((c) => String(c.id) === String(nextCourseId))
+                            )
+                            .map((b) => b.id)
+                        );
+                        setSelectedBatches((prev) => prev.filter((id) => allowedBatchIds.has(id)));
+                        setSelectedStudents([]);
+                        setFieldErrors((prev) => {
+                          const next = { ...prev };
+                          delete next.course;
+                          return next;
+                        });
+                      }}
+                      disabled={courses.length === 0}
+                    >
                       <SelectTrigger className="w-full px-3.5 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-800 h-9 font-semibold">
-                        <SelectValue placeholder="Select Course" />
+                        <SelectValue placeholder={courses.length === 0 ? "No assigned courses" : "Select Course"} />
                       </SelectTrigger>
                       <SelectContent>
                         {courses.map((c) => (
-                          <SelectItem key={c.id} value={c.id}>
+                          <SelectItem key={c.id} value={String(c.id)}>
                             {c.title}
                           </SelectItem>
                         ))}
                       </SelectContent>
                     </Select>
+                    <FieldError message={fieldErrors.course} />
                   </div>
 
                   <div className="md:col-span-2">
@@ -714,7 +747,9 @@ export default function CreateQuizModal({ isOpen, onClose, quizId, onSave }) {
             isOpen={isBatchesModalOpen}
             onClose={() => setIsBatchesModalOpen(false)}
             selectedBatches={selectedBatches}
-            onApply={(batches) => setSelectedBatches(batches)}
+            courseId={selectedCourse}
+            courseTitle={courses.find((c) => String(c.id) === String(selectedCourse))?.title}
+            onApply={(nextBatches) => setSelectedBatches(nextBatches)}
           />
         )}
         {isStudentsModalOpen && (
@@ -722,6 +757,8 @@ export default function CreateQuizModal({ isOpen, onClose, quizId, onSave }) {
             isOpen={isStudentsModalOpen}
             onClose={() => setIsStudentsModalOpen(false)}
             selectedStudents={selectedStudents}
+            courseId={selectedCourse}
+            courseTitle={courses.find((c) => String(c.id) === String(selectedCourse))?.title}
             onApply={(students) => setSelectedStudents(students)}
           />
         )}

@@ -38,26 +38,28 @@ export default function DeleteDialog({
 
         {/* Item name highlight */}
         {itemName && (
-          <div className="bg-red-50 border border-red-100 rounded-xl px-4 py-3 animate-fadeIn">
+          <div className="bg-red-50 border border-red-100 rounded-xl px-4 py-3 animate-fadeIn min-w-0">
             <p className="text-[11px] font-bold text-red-700/70 uppercase tracking-wider">Item Selected:</p>
-            <p className="text-[13px] font-bold text-slate-800 mt-0.5">{itemName}</p>
+            <p className="text-[13px] font-bold text-slate-800 mt-0.5 break-words [overflow-wrap:anywhere]">{itemName}</p>
           </div>
         )}
 
         {/* Footer Buttons */}
-        <DialogFooter className="pt-4 border-t border-slate-50 flex items-center justify-end gap-2.5">
+        <DialogFooter className="pt-4 border-t border-slate-100 flex items-center justify-end gap-2.5">
           <Button
+            type="button"
             variant="outline"
             onClick={onCancel}
             disabled={deleting}
-            className="text-[12.5px] font-semibold"
+            className="text-[12.5px] font-semibold cursor-pointer"
           >
             Cancel
           </Button>
           <Button
+            type="button"
             onClick={onConfirm}
             disabled={deleting}
-            className="bg-red-500 hover:bg-red-600 text-white text-[12.5px] font-semibold px-6 shadow-sm shadow-red-500/10"
+            className="bg-red-500 hover:bg-red-600 text-white text-[12.5px] font-semibold px-6 shadow-sm shadow-red-500/10 cursor-pointer"
           >
             {deleting ? "Deleting..." : "Delete"}
           </Button>

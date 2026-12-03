@@ -30,9 +30,10 @@ import {
   HelpCircle,
   CheckSquare,
 } from "lucide-react";
-import { getContentIcon, getContentLabel, getContentType, resolveUploadUrl } from "@/features/courses/utils/curriculumHelpers";
+import { getContentIcon, getContentLabel, getContentType } from "@/features/courses/utils/curriculumHelpers";
 import EmptyState from "@/shared/components/EmptyState";
 import SafeMediaEmbed from "./SafeMediaEmbed";
+import { ProtectedAudio, ProtectedDownloadButton, ProtectedImage } from "./ProtectedMedia";
 
 export default function CurriculumEditor({
   activeSubModule,
@@ -48,9 +49,10 @@ export default function CurriculumEditor({
   course,
   openAddModuleModal,
   openCourseDialog,
+  className = "",
 }) {
   return (
-    <main className="flex-1 flex flex-col overflow-hidden bg-[#f8f7fc]">
+    <main className={`flex-1 min-w-0 flex flex-col overflow-hidden bg-[#f8f7fc] ${className}`}>
       {/* Editor Sub-header */}
       {activeSubModule ? (
         <div className="h-[50px] bg-white border-b border-slate-200 px-6 flex items-center justify-between shrink-0">
@@ -216,7 +218,7 @@ export default function CurriculumEditor({
                         <div className="space-y-2">
                           {c.imageUrl && (
                             <div className="rounded-xl overflow-hidden border border-slate-200 shadow-md">
-                              <img src={resolveUploadUrl(c.imageUrl)} alt={alt} className="w-full max-h-[400px] object-contain bg-slate-100" />
+                              <ProtectedImage src={c.imageUrl} alt={alt} className="w-full max-h-[400px] object-contain bg-slate-100" />
                             </div>
                           )}
                           {caption && <p className="text-[12px] text-slate-500 text-center italic">{caption}</p>}
@@ -278,11 +280,11 @@ export default function CurriculumEditor({
                             </div>
                           </div>
                           {fileUrl && (
-                            <a href={resolveUploadUrl(fileUrl)} target="_blank" rel="noreferrer"
-                              className="flex items-center gap-1.5 px-4 py-2 bg-white border border-slate-200 hover:border-[#6C1D5F] text-slate-600 hover:text-[#6C1D5F] rounded-lg text-[12px] font-bold shadow-sm transition-all shrink-0 cursor-pointer"
-                            >
-                              <Download size={13} /> Download
-                            </a>
+                            <ProtectedDownloadButton
+                              url={fileUrl}
+                              filename={displayName}
+                              label="Download"
+                            />
                           )}
                         </div>
                       </ContentBlock>
@@ -381,9 +383,7 @@ export default function CurriculumEditor({
                         <div className="space-y-3">
                           <p className="text-[13px] font-bold text-slate-700">{audioTitle}</p>
                           {audioUrl && (
-                            <audio controls className="w-full rounded-lg" src={resolveUploadUrl(audioUrl)}>
-                              Your browser does not support the audio element.
-                            </audio>
+                            <ProtectedAudio src={audioUrl} className="w-full rounded-lg" />
                           )}
                         </div>
                       </ContentBlock>

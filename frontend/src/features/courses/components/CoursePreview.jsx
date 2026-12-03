@@ -1,5 +1,6 @@
 import React from "react";
 import { Lightbulb, CheckCircle, Star, Clock, Image as ImageIcon } from "lucide-react";
+import { ProtectedImage } from "@/features/courses/components/curriculum/ProtectedMedia";
 
 export default function CoursePreview({
   thumbnail,
@@ -28,7 +29,7 @@ export default function CoursePreview({
         <div className="rounded-xl border border-slate-200/80 overflow-hidden shadow-xs bg-white">
           <div className="aspect-video bg-slate-100 relative">
             {thumbnail ? (
-              <img src={thumbnail} className="w-full h-full object-cover" alt="Course preview" />
+              <ProtectedImage src={thumbnail} className="w-full h-full object-cover" alt="Course preview" />
             ) : (
               <div className="w-full h-full flex items-center justify-center text-slate-300">
                 <ImageIcon size={30} />

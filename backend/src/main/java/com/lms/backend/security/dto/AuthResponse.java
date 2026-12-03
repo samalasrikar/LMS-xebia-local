@@ -25,6 +25,9 @@ public class AuthResponse {
         private String email;
         private String role;
         private String department;
+        private String phoneNumber;
+        private boolean mustChangePassword;
+        private boolean canEditCourseContent;
         private String label;
         private String homeRoute;
     }

@@ -22,6 +22,14 @@ import {
   X,
 } from "lucide-react";
 import { toast } from "sonner";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
+} from "@/shared/components/ui/dialog";
 
 // ─── Reusable toggle switch ────────────────────────────────────────────────────
 function Toggle({ checked, onChange }) {
@@ -65,41 +73,37 @@ function SaveBar({ onSave, saved }) {
 // ─── Clear Cache Confirm Modal ─────────────────────────────────────────────────
 function ClearCacheModal({ onClose, onConfirm }) {
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/30 backdrop-blur-sm"
-      onClick={onClose}
-    >
-      <div
-        className="bg-white rounded-3xl shadow-2xl w-full max-w-[380px] p-6 space-y-5 border border-slate-200"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-start gap-4">
-          <div className="w-10 h-10 rounded-2xl bg-rose-50 flex items-center justify-center shrink-0">
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent size="sm" className="bg-white rounded-2xl border border-slate-200 p-6 gap-4">
+        <DialogHeader className="flex flex-row items-start gap-3.5">
+          <div className="w-10 h-10 rounded-xl bg-rose-50 flex items-center justify-center shrink-0">
             <AlertTriangle size={18} className="text-rose-500" />
           </div>
-          <div>
-            <h3 className="font-black text-[15px] text-slate-800">Clear Offline Cache?</h3>
-            <p className="text-[12px] text-slate-500 mt-1 leading-relaxed">
+          <div className="min-w-0">
+            <DialogTitle className="font-black text-[15px] text-slate-800">Clear Offline Cache?</DialogTitle>
+            <DialogDescription className="text-[12px] text-slate-500 mt-1 leading-relaxed">
               This will delete all locally stored course files (452 MB). You'll need to re-download content to access it offline.
-            </p>
+            </DialogDescription>
           </div>
-        </div>
-        <div className="flex gap-3">
+        </DialogHeader>
+        <DialogFooter className="pt-3 border-t border-slate-100">
           <button
+            type="button"
             onClick={onClose}
-            className="flex-1 py-2.5 rounded-xl border border-slate-200 text-slate-600 text-[12px] font-bold hover:bg-slate-50 transition cursor-pointer outline-none"
+            className="px-4 py-2 rounded-xl border border-slate-200 text-slate-600 text-[12px] font-bold hover:bg-slate-50 transition cursor-pointer outline-none"
           >
             Cancel
           </button>
           <button
+            type="button"
             onClick={onConfirm}
-            className="flex-1 py-2.5 rounded-xl bg-rose-500 hover:bg-rose-600 text-white text-[12px] font-bold transition cursor-pointer border-none outline-none shadow-sm shadow-rose-500/20"
+            className="px-4 py-2 rounded-xl bg-rose-500 hover:bg-rose-600 text-white text-[12px] font-bold transition cursor-pointer border-none outline-none shadow-sm shadow-rose-500/20"
           >
             Clear Cache
           </button>
-        </div>
-      </div>
-    </div>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
 

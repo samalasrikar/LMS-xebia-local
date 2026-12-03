@@ -23,6 +23,7 @@ import { Input } from "@/shared/components/ui/input";
 import { Button } from "@/shared/components/ui/button";
 import { FormTabs, FormTabPanel, FieldError } from "@/shared/components/form/FormTabs";
 import FormActionBar from "@/shared/components/form/FormActionBar";
+import { ProtectedImage } from "@/features/courses/components/curriculum/ProtectedMedia";
 import { cn } from "@/lib/utils";
 
 const TAB_CONFIG = [
@@ -416,7 +417,7 @@ export default function CourseForm({
                 >
                   {thumbnail ? (
                     <>
-                      <img src={thumbnail} className="absolute inset-0 w-full h-full object-cover" alt="Course thumbnail" />
+                      <ProtectedImage src={thumbnail} className="absolute inset-0 w-full h-full object-cover" alt="Course thumbnail" />
                       <button
                         type="button"
                         onClick={(e) => {

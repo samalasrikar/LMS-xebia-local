@@ -47,14 +47,14 @@ public class GradeController {
     }
 
     @PostMapping
-    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'TRAINER')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'TRAINER')")
     public ResponseEntity<ApiResponse<Grade>> createGrade(@RequestBody Grade grade) {
         Grade created = service.createGrade(grade);
         return ResponseEntity.status(HttpStatus.CREATED).body(new ApiResponse<>(created));
     }
 
     @PutMapping("/{id}")
-    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'TRAINER')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'TRAINER')")
     public ResponseEntity<ApiResponse<Grade>> updateGrade(@PathVariable @NonNull Long id, @RequestBody Grade grade) {
         return service.updateGrade(id, grade)
                 .map(updated -> ResponseEntity.ok(new ApiResponse<>(updated)))
@@ -62,7 +62,7 @@ public class GradeController {
     }
 
     @DeleteMapping("/{id}")
-    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ApiResponse<Boolean>> deleteGrade(@PathVariable @NonNull Long id) {
         boolean deleted = service.deleteGrade(id);
         return deleted

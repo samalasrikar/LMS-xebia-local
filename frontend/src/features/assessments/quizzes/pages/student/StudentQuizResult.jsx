@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { Trophy, CheckCircle, XCircle, Clock, Percent, ArrowLeft, RefreshCw } from "lucide-react";
 import quizService from "../../services/quizService";
+import { useAuth } from "@/features/auth/context/AuthContext";
 
 import { Button } from "@/shared/components/ui/button";
 import { Badge } from "@/shared/components/ui/badge";
@@ -10,13 +11,18 @@ import { Card, CardContent } from "@/shared/components/ui/card";
 export default function StudentQuizResult() {
   const { id: quizId } = useParams();
   const navigate = useNavigate();
-  const studentId = "s4"; // Active student: Jane Doe
+  const { user } = useAuth();
+  const studentId = user?.userId || user?.id || "";
 
   const [quiz, setQuiz] = useState(null);
   const [attempt, setAttempt] = useState(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    if (!studentId) {
+      setLoading(false);
+      return;
+    }
     Promise.all([
       quizService.getQuizById(quizId),
       quizService.getStudentResult(quizId, studentId)
@@ -29,7 +35,7 @@ export default function StudentQuizResult() {
       setAttempt(null);
       setLoading(false);
     });
-  }, [quizId]);
+  }, [quizId, studentId]);
 
   if (loading) {
     return (

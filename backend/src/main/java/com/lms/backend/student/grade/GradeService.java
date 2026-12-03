@@ -12,6 +12,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.lang.NonNull;
 import org.springframework.lang.Nullable;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -98,7 +99,7 @@ public class GradeService {
 
     @Transactional
     public Grade createGrade(@Nullable Grade grade) {
-        AuthContextUtils.requireAnyRoleIfAuthenticated("ADMIN", "MANAGER", "TRAINER");
+        AuthContextUtils.requireAnyRoleIfAuthenticated("ADMIN", "TRAINER");
         if (grade == null) {
             throw new BadRequestException("Grade payload is required");
         }
@@ -108,6 +109,8 @@ public class GradeService {
         if (grade.getCourse() == null || grade.getCourse().isBlank()) {
             throw new BadRequestException("Course name is required");
         }
+        verifyTrainerCanManageStudent(grade.getStudentId());
+        verifyTrainerCanManageCourse(grade.getCourse());
         validatePercentage(grade.getPercentage());
         if ((grade.getGrade() == null || grade.getGrade().isBlank()) && grade.getPercentage() != null) {
             grade.setGrade(toLetterGrade(grade.getPercentage()));
@@ -125,13 +128,18 @@ public class GradeService {
 
     @Transactional
     public Optional<Grade> updateGrade(@NonNull Long id, @Nullable Grade updated) {
-        AuthContextUtils.requireAnyRoleIfAuthenticated("ADMIN", "MANAGER", "TRAINER");
+        AuthContextUtils.requireAnyRoleIfAuthenticated("ADMIN", "TRAINER");
         if (updated == null) {
             throw new BadRequestException("Grade update payload is required");
         }
         Grade existing = repository.findById(id).orElse(null);
         if (existing == null) {
             return Optional.empty();
+        }
+        verifyTrainerCanManageStudent(existing.getStudentId());
+        verifyTrainerCanManageCourse(existing.getCourse());
+        if (updated.getCourse() != null && !updated.getCourse().isBlank()) {
+            verifyTrainerCanManageCourse(updated.getCourse());
         }
         if (updated.getPercentage() != null) {
             validatePercentage(updated.getPercentage());
@@ -153,12 +161,38 @@ public class GradeService {
 
     @Transactional
     public boolean deleteGrade(@NonNull Long id) {
-        AuthContextUtils.requireAnyRoleIfAuthenticated("ADMIN", "MANAGER");
+        AuthContextUtils.requireAnyRoleIfAuthenticated("ADMIN");
         if (repository.existsById(id)) {
             repository.deleteById(id);
             return true;
         }
         return false;
+    }
+
+    private void verifyTrainerCanManageStudent(@Nullable String studentId) {
+        if (!AuthContextUtils.isTrainer() || accessResolver == null) {
+            return;
+        }
+        Set<String> accessible = accessResolver.resolveAccessibleStudentIds();
+        if (accessible == null || studentId == null || !accessible.contains(studentId)) {
+            throw new AccessDeniedException("Trainers can only manage grades for learners in their assigned batch courses");
+        }
+    }
+
+    private void verifyTrainerCanManageCourse(@Nullable String courseTitle) {
+        if (!AuthContextUtils.isTrainer() || accessResolver == null) {
+            return;
+        }
+        Optional<com.lms.backend.security.LmsUserDetails> currentUserOpt = AuthContextUtils.getCurrentUser();
+        if (currentUserOpt.isEmpty()) {
+            return;
+        }
+        Set<String> taughtTitles = accessResolver.resolveTrainerCourseTitlesLower(
+                Objects.requireNonNull(currentUserOpt.get()));
+        String normalized = courseTitle != null ? courseTitle.trim().toLowerCase(Locale.ROOT) : "";
+        if (normalized.isEmpty() || !taughtTitles.contains(normalized)) {
+            throw new AccessDeniedException("Trainers can only manage grades for courses they are assigned to teach");
+        }
     }
 
     public Double getPointsForGrade(String letterGrade) {
@@ -252,6 +286,19 @@ public class GradeService {
                 }
             } else if (requestedStudentId != null && !requestedStudentId.trim().isEmpty()) {
                 predicates.add(cb.equal(root.get("studentId"), requestedStudentId.trim()));
+            }
+
+            if (AuthContextUtils.isTrainer() && accessResolver != null) {
+                Optional<com.lms.backend.security.LmsUserDetails> currentUserOpt = AuthContextUtils.getCurrentUser();
+                if (currentUserOpt.isPresent()) {
+                    Set<String> taughtCourseTitles = accessResolver.resolveTrainerCourseTitlesLower(
+                            Objects.requireNonNull(currentUserOpt.get()));
+                    if (taughtCourseTitles.isEmpty()) {
+                        predicates.add(cb.disjunction());
+                    } else {
+                        predicates.add(cb.lower(cb.trim(root.get("course"))).in(taughtCourseTitles));
+                    }
+                }
             }
 
             if (semester != null && !semester.trim().isEmpty() && !"all".equalsIgnoreCase(semester)) {

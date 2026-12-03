@@ -53,7 +53,7 @@ public class ContentController {
 
     @Operation(summary = "Create content")
     @PostMapping
-    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'TRAINER')")
+    @PreAuthorize("hasRole('ADMIN') or (hasRole('TRAINER') and hasAuthority('PERM_COURSE_CONTENT_EDIT'))")
     public ResponseEntity<ApiResponse<ContentResponse>> createContent(
             @Valid @RequestBody ContentRequest request) {
 
@@ -66,7 +66,7 @@ public class ContentController {
 
     @Operation(summary = "Update content")
     @PutMapping("/{id}")
-    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'TRAINER')")
+    @PreAuthorize("hasRole('ADMIN') or (hasRole('TRAINER') and hasAuthority('PERM_COURSE_CONTENT_EDIT'))")
     public ResponseEntity<ApiResponse<ContentResponse>> updateContent(
             @PathVariable @NonNull Long id,
             @Valid @RequestBody ContentRequest request) {
@@ -80,7 +80,7 @@ public class ContentController {
 
     @Operation(summary = "Delete content")
     @DeleteMapping("/{id}")
-    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'TRAINER')")
+    @PreAuthorize("hasRole('ADMIN') or (hasRole('TRAINER') and hasAuthority('PERM_COURSE_CONTENT_EDIT'))")
     public ResponseEntity<ApiResponse<Void>> deleteContent(
             @PathVariable @NonNull Long id) {
 

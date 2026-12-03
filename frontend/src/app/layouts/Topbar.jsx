@@ -93,25 +93,16 @@ const PATH_LABELS = {
   "/content-library": "Content Library",
   "/content-builder": "Content Library",
   "/learners": "Learners",
+  "/admin/trainers": "Trainers",
+  "/trainers": "Trainers",
+  "/admin/batches": "Batches",
+  "/batches": "Batches",
   "/settings": "Settings",
-  "/manager/learning": "Learning Dashboard",
-  "/manager/categories": "Categories",
-  "/manager/courses": "Courses",
-  "/manager/assessments": "Assessments",
-  "/manager/learners": "Learners",
-  "/manager/trainers": "Trainers",
-  "/manager/batches": "Batches",
-  "/manager/analytics": "Reports & Analytics",
-  "/manager/approvals": "Approval Center",
-  "/manager/settings": "Settings",
-  "/manager/profile": "My Profile",
-  "/manager/notifications": "Notifications",
-  "/manager": "Dashboard",
 };
 
 function getBreadcrumb(pathname) {
   const label = Object.entries(PATH_LABELS).find(([key]) =>
-    key !== "/admin" && key !== "/manager" ? pathname.startsWith(key) : pathname === key
+    key !== "/admin" ? pathname.startsWith(key) : pathname === key
   );
   return label ? label[1] : "Workspace";
 }
@@ -120,13 +111,12 @@ export default function Topbar({ onOpenMobileMenu }) {
   const location = useLocation();
   const navigate = useNavigate();
   const { user, logout } = useAuth();
-  const isManager = location.pathname.startsWith("/manager");
-  const profileLink = isManager ? "/manager/profile" : "/admin/profile";
+  const profileLink = "/admin/profile";
   const pageLabel = getBreadcrumb(location.pathname);
 
-  const userName = user?.name || (isManager ? "Manager" : "Admin");
-  const userEmail = user?.email || (isManager ? "manager@xebia.com" : "admin@xebia.com");
-  const settingsLink = isManager ? "/manager/settings" : "/settings";
+  const userName = user?.name || "Admin";
+  const userEmail = user?.email || "admin@xebia.com";
+  const settingsLink = "/settings";
 
   const [searchFocused, setSearchFocused] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
@@ -148,8 +138,8 @@ export default function Topbar({ onOpenMobileMenu }) {
 
   const fetchNotificationsData = useCallback(async () => {
     try {
-      const activeRole = user?.role || (isManager ? "manager" : "admin");
-      const activeId = user?.userId || user?.id || (isManager ? "m1" : "a1");
+      const activeRole = user?.role || "admin";
+      const activeId = user?.userId || user?.id || "a1";
 
       const [countRes, listRes] = await Promise.all([
         api.get("/notifications/unread-count", {
@@ -170,7 +160,7 @@ export default function Topbar({ onOpenMobileMenu }) {
     } catch {
       /* backend offline or unavailable */
     }
-  }, [isManager, user?.id, user?.userId, user?.role]);
+  }, [user?.id, user?.userId, user?.role]);
 
   useEffect(() => {
     fetchNotificationsData();
@@ -224,24 +214,14 @@ export default function Topbar({ onOpenMobileMenu }) {
           return [];
         };
 
-        const endpoints = isManager
-          ? [
-              api.get("/courses").then((r) => ({ category: "Courses", data: getArray(r.data.data), type: "course" })),
-              api.get("/categories").then((r) => ({ category: "Categories", data: getArray(r.data.data), type: "category" })),
-              api.get("/students?all=true").then((r) => ({ category: "Learners", data: getArray(r.data.data), type: "student" })),
-              api.get("/trainers?all=true").then((r) => ({ category: "Trainers", data: getArray(r.data.data), type: "trainer" })),
-              api.get("/batches?all=true").then((r) => ({ category: "Batches", data: getArray(r.data.data), type: "batch" })),
-              api.get("/approval-requests").then((r) => ({ category: "Approvals", data: getArray(r.data.data), type: "approval" })),
-              api.get("/assignments").then((r) => ({ category: "Assessments", data: getArray(r.data.data), type: "assessment" })),
-            ]
-          : [
-              api.get("/courses").then((r) => ({ category: "Courses", data: getArray(r.data.data), type: "course" })),
-              api.get("/categories").then((r) => ({ category: "Categories", data: getArray(r.data.data), type: "category" })),
-              api.get("/students?all=true").then((r) => ({ category: "Learners", data: getArray(r.data.data), type: "student" })),
-              api.get("/trainers?all=true").then((r) => ({ category: "Trainers", data: getArray(r.data.data), type: "trainer" })),
-              api.get("/batches?all=true").then((r) => ({ category: "Batches", data: getArray(r.data.data), type: "batch" })),
-              api.get("/events").then((r) => ({ category: "Events", data: getArray(r.data.data), type: "event" })),
-            ];
+        const endpoints = [
+          api.get("/courses").then((r) => ({ category: "Courses", data: getArray(r.data.data), type: "course" })),
+          api.get("/categories").then((r) => ({ category: "Categories", data: getArray(r.data.data), type: "category" })),
+          api.get("/students?all=true").then((r) => ({ category: "Learners", data: getArray(r.data.data), type: "student" })),
+          api.get("/trainers?all=true").then((r) => ({ category: "Trainers", data: getArray(r.data.data), type: "trainer" })),
+          api.get("/batches?all=true").then((r) => ({ category: "Batches", data: getArray(r.data.data), type: "batch" })),
+          api.get("/events").then((r) => ({ category: "Events", data: getArray(r.data.data), type: "event" })),
+        ];
 
         const responses = await Promise.allSettled(endpoints);
         const resultsGrouped = [];
@@ -251,7 +231,7 @@ export default function Topbar({ onOpenMobileMenu }) {
             const { category, data, type } = res.value;
             const filtered = data.filter((item) => {
               if (!item) return false;
-              const name = (item.name || item.title || item.courseName || item.requesterName || "").toLowerCase();
+              const name = (item.name || item.title || item.courseName || "").toLowerCase();
               const desc = (item.description || item.code || item.email || item.type || "").toLowerCase();
               return name.includes(lowercaseQuery) || desc.includes(lowercaseQuery);
             });
@@ -260,16 +240,14 @@ export default function Topbar({ onOpenMobileMenu }) {
               resultsGrouped.push({
                 category,
                 items: filtered.slice(0, 5).map((item) => {
-                  const title = item.name || item.title || item.courseName || item.requesterName || "Unnamed";
+                  const title = item.name || item.title || item.courseName || "Unnamed";
                   const description = item.description || item.code || item.email || item.type || "";
                   let path = "/";
-                  if (type === "course") path = isManager ? "/manager/courses" : "/courses";
-                  else if (type === "category") path = isManager ? "/manager/categories" : "/categories";
-                  else if (type === "student") path = isManager ? "/manager/learners" : "/learners";
-                  else if (type === "trainer") path = isManager ? "/manager/trainers" : "/learners";
-                  else if (type === "batch") path = isManager ? "/manager/batches" : "/learners";
-                  else if (type === "approval") path = "/manager/approvals";
-                  else if (type === "assessment") path = "/manager/assessments";
+                  if (type === "course") path = "/courses";
+                  else if (type === "category") path = "/categories";
+                  else if (type === "student") path = "/learners";
+                  else if (type === "trainer") path = "/admin/trainers";
+                  else if (type === "batch") path = "/admin/batches";
                   else if (type === "event") path = "/admin/events";
                   return { title, description, path };
                 }),
@@ -287,7 +265,7 @@ export default function Topbar({ onOpenMobileMenu }) {
     }, 300);
 
     return () => clearTimeout(delayDebounceFn);
-  }, [searchQuery, isManager]);
+  }, [searchQuery]);
 
   const handleLogout = () => {
     logout();
@@ -311,7 +289,7 @@ export default function Topbar({ onOpenMobileMenu }) {
           )}
           <div className="flex items-center gap-1.5 min-w-0">
             <span className="hidden sm:inline text-[12px] font-medium text-slate-400 shrink-0">
-              {isManager ? "Manager" : "Admin"}
+              Admin
             </span>
             <span className="hidden sm:inline text-slate-300 text-[12px]">/</span>
             <span className="text-[13px] font-semibold text-slate-700 truncate">
@@ -341,11 +319,7 @@ export default function Topbar({ onOpenMobileMenu }) {
                 if (searchQuery.trim().length >= 2) setShowSearchDropdown(true);
               }}
               onBlur={() => setSearchFocused(false)}
-              placeholder={
-                isManager
-                  ? "Search courses, learners, trainers, batches..."
-                  : "Search courses, categories, learners, events..."
-              }
+              placeholder="Search courses, categories, learners, events..."
               className="flex-1 bg-transparent border-none outline-none text-[13px] text-slate-700 placeholder:text-slate-400 p-0"
             />
             {searchQuery ? (
@@ -472,7 +446,7 @@ export default function Topbar({ onOpenMobileMenu }) {
                           className={`w-full flex items-start gap-3 px-4 py-2.5 text-left hover:bg-slate-50 transition-colors cursor-pointer ${
                             !n.read ? "bg-[#6C1D5F]/[0.02]" : ""
                           }`}
-                          onClick={() => navigate(isManager ? "/manager/notifications" : "/admin/notifications")}
+                          onClick={() => navigate("/admin/notifications")}
                         >
                           <div className={`shrink-0 w-8 h-8 rounded-lg ${bg} flex items-center justify-center mt-0.5`}>
                             <Icon size={14} className={color} />
@@ -502,7 +476,7 @@ export default function Topbar({ onOpenMobileMenu }) {
 
               <div className="border-t border-slate-100 px-4 py-2.5">
                 <Link
-                  to={isManager ? "/manager/notifications" : "/admin/notifications"}
+                  to="/admin/notifications"
                   className="flex items-center justify-center gap-1.5 text-[12px] font-semibold text-[#6C1D5F] hover:text-[#84117C] transition-colors"
                 >
                   View All Notifications
@@ -523,7 +497,7 @@ export default function Topbar({ onOpenMobileMenu }) {
                 <Avatar className="h-7 w-7">
                   <AvatarImage src={adminProfileIcon} alt={userName} />
                   <AvatarFallback className="text-xs bg-[#6C1D5F] text-white">
-                    {isManager ? "M" : "A"}
+                    A
                   </AvatarFallback>
                 </Avatar>
               </button>
@@ -637,7 +611,7 @@ export default function Topbar({ onOpenMobileMenu }) {
       <HelpSupportDialog
         open={helpOpen}
         onOpenChange={setHelpOpen}
-        portalName={isManager ? "Manager Console" : "Admin Portal"}
+        portalName="Admin Portal"
       />
     </>
   );

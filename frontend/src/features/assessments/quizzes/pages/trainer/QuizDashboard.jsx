@@ -54,7 +54,7 @@ export default function QuizDashboard() {
   const [selectedQuizId, setSelectedQuizId] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [statsData, setStatsData] = useState({ total: 0, published: 0, drafts: 0, imported: 0 });
-  const [avgScorePercent, setAvgScorePercent] = useState("78%");
+  const [avgScorePercent, setAvgScorePercent] = useState("0%");
 
   const fetchDashboardData = useCallback(() => {
     quizService.getQuizzes().then(data => setQuizzes(data || [])).catch(() => setQuizzes([]));

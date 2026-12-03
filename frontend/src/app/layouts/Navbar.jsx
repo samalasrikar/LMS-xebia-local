@@ -87,13 +87,13 @@ export default function Navbar() {
           <DropdownMenuContent align="end">
 
             <DropdownMenuItem asChild>
-              <Link to="/manager/profile">
+              <Link to="/admin/profile">
                 Profile
               </Link>
             </DropdownMenuItem>
 
             <DropdownMenuItem asChild>
-              <Link to="/manager/settings">
+              <Link to="/settings">
                 Settings
               </Link>
             </DropdownMenuItem>

@@ -4,29 +4,25 @@ import {
   GraduationCap,
   LayoutDashboard,
   BookOpen,
-  Calendar,
   CalendarDays,
   ClipboardList,
-  Award,
-  BarChart3,
+  HelpCircle,
+  TrendingUp,
+  User,
   PanelLeftClose,
   PanelLeftOpen,
-  Download,
-  Sparkles,
   X,
 } from "lucide-react";
 
 /* ─── Menu Configuration ─── */
 const MAIN_MENU = [
-  { title: "Dashboard",    path: "/student",              icon: LayoutDashboard },
-  { title: "Courses",      path: "/student/courses",      icon: BookOpen },
-  { title: "Calendar",     path: "/student/calendar",     icon: Calendar },
-  { title: "Events",       path: "/student/events",       icon: CalendarDays },
-  { title: "Assessments",  path: "/student/assessments",  icon: ClipboardList },
-  { title: "Grades",       path: "/student/grades",       icon: Award },
-  { title: "Analytics",    path: "/student/analytics",    icon: BarChart3 },
-  { title: "Downloads",    path: "/student/downloads",    icon: Download },
-  { title: "AI Assistant", path: "/student/assistant",    icon: Sparkles },
+  { title: "Dashboard",   path: "/student",             icon: LayoutDashboard },
+  { title: "My Courses",  path: "/student/courses",     icon: BookOpen },
+  { title: "Assignments", path: "/student/assignments", icon: ClipboardList },
+  { title: "Quizzes",     path: "/student/quizzes",     icon: HelpCircle },
+  { title: "My Progress", path: "/student/progress",    icon: TrendingUp },
+  { title: "Events",      path: "/student/events",      icon: CalendarDays },
+  { title: "My Profile",  path: "/student/profile",     icon: User },
 ];
 
 /* ─── Tooltip on hover (collapsed mode) ─── */

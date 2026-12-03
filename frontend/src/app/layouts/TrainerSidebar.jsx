@@ -4,23 +4,27 @@ import {
   GraduationCap,
   LayoutDashboard,
   BookOpen,
+  ClipboardList,
   HelpCircle,
   Layers,
   Award,
   PanelLeftClose,
   PanelLeftOpen,
   Calendar,
+  Users,
   X,
 } from "lucide-react";
 
 /* ─── Menu Configuration ─── */
 const MAIN_MENU = [
-  { title: "Dashboard",    path: "/trainer",              icon: LayoutDashboard },
-  { title: "Assignments",  path: "/trainer/assignments",  icon: BookOpen },
-  { title: "Quizzes",      path: "/trainer/quizzes",      icon: HelpCircle },
-  { title: "Batches",      path: "/trainer/batches",      icon: Layers },
-  { title: "Gradebook",    path: "/trainer/gradebook",    icon: Award },
-  { title: "Events",       path: "/trainer/events",       icon: Calendar },
+  { title: "Dashboard",   path: "/trainer",             icon: LayoutDashboard },
+  { title: "My Batches",  path: "/trainer/batches",     icon: Layers },
+  { title: "My Courses",  path: "/trainer/courses",     icon: BookOpen },
+  { title: "My Learners", path: "/trainer/learners",    icon: Users },
+  { title: "Assignments", path: "/trainer/assignments", icon: ClipboardList },
+  { title: "Quizzes",     path: "/trainer/quizzes",     icon: HelpCircle },
+  { title: "Gradebook",   path: "/trainer/gradebook",   icon: Award },
+  { title: "Events",      path: "/trainer/events",      icon: Calendar },
 ];
 
 /* ─── Tooltip on hover (collapsed mode) ─── */

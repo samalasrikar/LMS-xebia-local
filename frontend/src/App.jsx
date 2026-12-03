@@ -22,25 +22,12 @@ function PageLoader() {
 // Public / Auth
 const Landing = lazy(() => import("@/features/landing/pages/Landing"));
 const Login = lazy(() => import("@/features/auth/pages/Login"));
-
-// Manager portal
-const ManagerLayout = lazy(() => import("@/app/layouts/ManagerLayout"));
-const ManagerDashboard = lazy(() => import("@/features/manager/pages/ManagerDashboard"));
-const LearningDashboard = lazy(() => import("@/features/manager/pages/LearningDashboard"));
-const CoursesManagement = lazy(() => import("@/features/courses/pages/CoursesManagement"));
-const ReportsAnalytics = lazy(() => import("@/features/analytics/pages/ReportsAnalytics"));
-const CategoriesManagement = lazy(() => import("@/features/categories/pages/CategoriesManagement"));
-const TrainersManagement = lazy(() => import("@/features/manager/pages/TrainersManagement"));
-const LearnersManagement = lazy(() => import("@/features/manager/pages/LearnersManagement"));
-const Assessments = lazy(() => import("@/features/manager/pages/Assessments"));
-const ManagerSettings = lazy(() => import("@/features/manager/pages/Settings"));
-const BatchManagement = lazy(() => import("@/features/batches/pages/manager/BatchManagement"));
-const ApprovalCenter = lazy(() => import("@/features/manager/pages/ApprovalCenter"));
-const ManagerNotifications = lazy(() => import("@/features/manager/pages/ManagerNotifications"));
+const ChangePassword = lazy(() => import("@/features/auth/pages/ChangePassword"));
 
 // Admin portal
 const Dashboard = lazy(() => import("@/features/admin/pages/Dashboard"));
 const Learners = lazy(() => import("@/features/admin/pages/Learners"));
+const TrainersManagement = lazy(() => import("@/features/admin/pages/TrainersManagement"));
 const Settings = lazy(() => import("@/features/admin/pages/Settings"));
 const AdminNotifications = lazy(() => import("@/features/admin/pages/AdminNotifications"));
 
@@ -82,6 +69,8 @@ const CreateBatch = lazy(() => import("@/features/batches/pages/CreateBatch"));
 
 // Trainer portal
 const TrainerDashboard = lazy(() => import("@/features/trainer/pages/TrainerDashboard"));
+const TrainerCourses = lazy(() => import("@/features/trainer/pages/TrainerCourses"));
+const TrainerLearners = lazy(() => import("@/features/trainer/pages/TrainerLearners"));
 const TrainerNotifications = lazy(() => import("@/features/trainer/pages/TrainerNotifications"));
 
 // Events
@@ -116,6 +105,7 @@ const StudentCalendar = lazy(() => import("@/features/student/pages/StudentCalen
 const StudentAssessments = lazy(() => import("@/features/student/pages/StudentAssessments"));
 const StudentGrades = lazy(() => import("@/features/student/pages/StudentGrades"));
 const StudentAnalytics = lazy(() => import("@/features/student/pages/StudentAnalytics"));
+const StudentProgress = lazy(() => import("@/features/student/pages/StudentProgress"));
 const StudentProfile = lazy(() => import("@/features/student/pages/StudentProfile"));
 const StudentSettings = lazy(() => import("@/features/student/pages/StudentSettings"));
 const StudentDownloads = lazy(() => import("@/features/student/pages/StudentDownloads"));
@@ -136,23 +126,8 @@ function App() {
           <Route path="/" element={<Landing />} />
           <Route path="/login" element={<Login />} />
 
-          {/* Manager Console routes */}
-          <Route element={<ProtectedRoute allowedRoles={["manager"]} />}>
-            <Route path="/manager" element={<ManagerLayout />}>
-              <Route index element={<ManagerDashboard />} />
-              <Route path="learning" element={<LearningDashboard />} />
-              <Route path="courses" element={<CoursesManagement />} />
-              <Route path="analytics" element={<ReportsAnalytics />} />
-              <Route path="categories" element={<CategoriesManagement />} />
-              <Route path="trainers" element={<TrainersManagement />} />
-              <Route path="learners" element={<LearnersManagement />} />
-              <Route path="assessments" element={<Assessments />} />
-              <Route path="settings" element={<ManagerSettings />} />
-              <Route path="batches" element={<BatchManagement />} />
-              <Route path="approvals" element={<ApprovalCenter />} />
-              <Route path="profile" element={<StudentProfile />} />
-              <Route path="notifications" element={<ManagerNotifications />} />
-            </Route>
+          <Route element={<ProtectedRoute />}>
+            <Route path="/change-password" element={<ChangePassword />} />
           </Route>
 
           {/* Admin Portal routes */}
@@ -163,6 +138,12 @@ function App() {
 
             {/* Admin pages */}
             <Route path="/learners" element={<Learners />} />
+            <Route path="/admin/trainers" element={<TrainersManagement />} />
+            <Route path="/trainers" element={<TrainersManagement />} />
+            <Route path="/admin/batches" element={<BatchDashboard />} />
+            <Route path="/admin/batches/create" element={<CreateBatch />} />
+            <Route path="/admin/batches/edit/:id" element={<CreateBatch />} />
+            <Route path="/batches" element={<Navigate to="/admin/batches" replace />} />
             <Route path="/settings" element={<Settings />} />
             <Route path="/admin/events" element={<EventsManagement />} />
             <Route path="/admin/events/create" element={<CreateEvent />} />
@@ -204,8 +185,8 @@ function App() {
             <Route path="/trainer/quizzes" element={<QuizDashboard />} />
             <Route path="/trainer/quizzes/import" element={<ImportQuiz />} />
             <Route path="/trainer/batches" element={<BatchDashboard />} />
-            <Route path="/trainer/batches/create" element={<CreateBatch />} />
-            <Route path="/trainer/batches/edit/:id" element={<CreateBatch />} />
+            <Route path="/trainer/courses" element={<TrainerCourses />} />
+            <Route path="/trainer/learners" element={<TrainerLearners />} />
             <Route path="/trainer/profile" element={<StudentProfile />} />
             <Route path="/trainer/events" element={<EventsCatalog />} />
             <Route path="/trainer/events/:id" element={<EventDetail />} />
@@ -218,19 +199,21 @@ function App() {
               <Route index element={<StudentDashboard />} />
               <Route path="courses" element={<StudentCourses />} />
               <Route path="courses/:courseId" element={<StudentCourseOverview />} />
+              <Route path="courses/:courseId/learn" element={<StudentLessonDetail />} />
               <Route path="courses/:courseId/completed" element={<StudentCourseCompletion />} />
               <Route path="courses/:courseId/modules/:moduleId" element={<StudentModuleDetail />} />
               <Route path="courses/:courseId/modules/:moduleId/lessons/:lessonId" element={<StudentLessonDetail />} />
               <Route path="calendar" element={<StudentCalendar />} />
               <Route path="assessments" element={<StudentAssessments />} />
-              <Route path="assignments" element={<StudentAssessments />} />
+              <Route path="assignments" element={<StudentAssignmentDashboard />} />
               <Route path="assignments/:id" element={<StudentAssignmentDetails />} />
               <Route path="assignments/:id/submissions" element={<StudentMySubmissions />} />
               <Route path="assignments/:id/result" element={<StudentAssignmentResult />} />
-              <Route path="quizzes" element={<StudentAssessments />} />
+              <Route path="quizzes" element={<StudentQuizDashboard />} />
               <Route path="quizzes/:id/result" element={<StudentQuizResult />} />
               <Route path="grades" element={<StudentGrades />} />
-              <Route path="analytics" element={<StudentAnalytics />} />
+              <Route path="progress" element={<StudentProgress />} />
+              <Route path="analytics" element={<Navigate to="/student/progress" replace />} />
               <Route path="downloads" element={<StudentDownloads />} />
               <Route path="assistant" element={<StudentAssistant />} />
               <Route path="notifications" element={<StudentNotifications />} />
@@ -244,8 +227,8 @@ function App() {
             <Route path="/student/quizzes/:id/play" element={<StudentQuizPlayer />} />
           </Route>
 
-          {/* ── Analytics Explorer Wrapper (Admin & Manager) ── */}
-          <Route element={<ProtectedRoute allowedRoles={["admin", "manager"]} />}>
+          {/* ── Analytics Explorer Wrapper (Admin) ── */}
+          <Route element={<ProtectedRoute allowedRoles={["admin"]} />}>
             <Route path="/analytics" element={<AnalyticsExplorerLayout />}>
               <Route index element={<Navigate to="executive-summary" replace />} />
               <Route path="executive-summary" element={<ExecutiveSummary />} />

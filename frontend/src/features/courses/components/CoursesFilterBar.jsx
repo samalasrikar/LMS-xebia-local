@@ -23,9 +23,9 @@ export default function CoursesFilterBar({
   setSortBy,
 }) {
   return (
-    <div className="flex items-center gap-2.5 flex-wrap pt-1">
+    <div className="flex items-center gap-2.5 flex-wrap pt-1 min-w-0">
       {/* Search */}
-      <div className="relative flex-1 max-w-[280px]">
+      <div className="relative w-full sm:w-auto sm:flex-1 sm:max-w-[280px] min-w-0">
         <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
         <input
           value={searchQuery}

@@ -51,7 +51,7 @@ public class ResourceService {
 
     @Transactional
     public Resource createResource(@Nullable Resource resource) {
-        AuthContextUtils.requireAnyRoleIfAuthenticated("ADMIN", "MANAGER", "TRAINER");
+        AuthContextUtils.requireAnyRoleIfAuthenticated("ADMIN", "TRAINER");
         if (resource == null) {
             throw new BadRequestException("Resource payload is required");
         }
@@ -79,7 +79,7 @@ public class ResourceService {
 
     @Transactional
     public Optional<Resource> updateResource(@NonNull Long id, @Nullable Resource updated) {
-        AuthContextUtils.requireAnyRoleIfAuthenticated("ADMIN", "MANAGER", "TRAINER");
+        AuthContextUtils.requireAnyRoleIfAuthenticated("ADMIN", "TRAINER");
         if (updated == null) {
             throw new BadRequestException("Resource update payload is required");
         }
@@ -115,7 +115,7 @@ public class ResourceService {
 
     @Transactional
     public boolean deleteResource(@NonNull Long id) {
-        AuthContextUtils.requireAnyRoleIfAuthenticated("ADMIN", "MANAGER", "TRAINER");
+        AuthContextUtils.requireAnyRoleIfAuthenticated("ADMIN", "TRAINER");
         Resource existing = repository.findById(id).orElse(null);
         if (existing == null) {
             return false;

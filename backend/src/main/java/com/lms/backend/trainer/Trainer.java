@@ -1,8 +1,11 @@
 package com.lms.backend.trainer;
 
+import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
+import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
+import java.time.LocalDateTime;
 
 @Entity
 @Table(name = "trainers")
@@ -18,6 +21,25 @@ public class Trainer {
     private Double rating;
     private String status;
     private String img;
+
+    @Column(name = "phone_number", length = 20)
+    private String phoneNumber;
+
+    @Column(name = "specialization", length = 255)
+    private String specialization;
+
+    @Column(name = "can_edit_course_content", nullable = false, columnDefinition = "boolean default false not null")
+    private boolean canEditCourseContent = false;
+
+    @Column(name = "created_at")
+    private LocalDateTime createdAt;
+
+    @PrePersist
+    protected void onCreate() {
+        if (this.createdAt == null) {
+            this.createdAt = LocalDateTime.now();
+        }
+    }
 
     public Trainer() {}
 
@@ -112,5 +134,37 @@ public class Trainer {
 
     public void setImg(String img) {
         this.img = img;
+    }
+
+    public String getPhoneNumber() {
+        return phoneNumber;
+    }
+
+    public void setPhoneNumber(String phoneNumber) {
+        this.phoneNumber = phoneNumber;
+    }
+
+    public String getSpecialization() {
+        return specialization;
+    }
+
+    public void setSpecialization(String specialization) {
+        this.specialization = specialization;
+    }
+
+    public boolean isCanEditCourseContent() {
+        return canEditCourseContent;
+    }
+
+    public void setCanEditCourseContent(boolean canEditCourseContent) {
+        this.canEditCourseContent = canEditCourseContent;
+    }
+
+    public LocalDateTime getCreatedAt() {
+        return createdAt;
+    }
+
+    public void setCreatedAt(LocalDateTime createdAt) {
+        this.createdAt = createdAt;
     }
 }

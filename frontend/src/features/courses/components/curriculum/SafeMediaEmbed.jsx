@@ -1,20 +1,24 @@
 import React, { useState } from "react";
-import { ExternalLink, Video } from "lucide-react";
-import { getEmbedInfo, resolveUploadUrl } from "@/features/courses/utils/curriculumHelpers";
+import { ExternalLink, Loader2, Lock, Video } from "lucide-react";
+import { getEmbedInfo } from "@/features/courses/utils/curriculumHelpers";
+import { isProtectedInternalUrl, useProtectedMediaUrl } from "./protectedMediaUtils";
 
 /**
- * Renders video embeds with a fallback when iframes are blocked by extensions.
+ * Renders YouTube, Vimeo, external video links, or authenticated internal uploaded videos.
  */
 export default function SafeMediaEmbed({ url, title = "Video preview" }) {
   const [embedBlocked, setEmbedBlocked] = useState(false);
   const embedInfo = getEmbedInfo(url);
+  const internalUrl = embedInfo?.type === "direct" && isProtectedInternalUrl(embedInfo.url)
+    ? embedInfo.url
+    : "";
+  const { src: protectedVideoSrc, loading, error } = useProtectedMediaUrl(internalUrl);
 
   if (!embedInfo) {
     return (
-      <div className="text-center text-slate-500 space-y-2">
-        <Video size={36} className="mx-auto text-slate-600 animate-[pulse_2s_infinite]" />
-        <p className="text-[12px] font-bold">Raw Video Stream Loaded</p>
-        <p className="text-[10px] text-slate-600">Video embedding requires standard streaming providers</p>
+      <div className="flex flex-col items-center justify-center h-full text-center text-slate-400 space-y-2 p-6">
+        <Video size={36} className="mx-auto text-slate-500" />
+        <p className="text-[12px] font-bold">Video resource unavailable</p>
       </div>
     );
   }
@@ -53,10 +57,33 @@ export default function SafeMediaEmbed({ url, title = "Video preview" }) {
     );
   }
 
+  if (internalUrl) {
+    if (loading) {
+      return (
+        <div className="flex flex-col items-center justify-center h-full gap-2 text-slate-300 text-xs">
+          <Loader2 size={22} className="animate-spin" />
+          <span>Loading protected video...</span>
+        </div>
+      );
+    }
+    if (error || !protectedVideoSrc) {
+      return (
+        <div className="flex flex-col items-center justify-center h-full gap-2 text-slate-300 text-xs p-6">
+          <Lock size={22} className="text-rose-400" />
+          <span>Unable to stream protected video resource.</span>
+        </div>
+      );
+    }
+    return (
+      <video controls src={protectedVideoSrc} className="w-full h-full object-contain" title={title}>
+        <track kind="captions" />
+      </video>
+    );
+  }
+
   return (
-    <video controls src={resolveUploadUrl(embedInfo.url)} className="w-full h-full object-contain" title={title}>
+    <video controls src={embedInfo.url} className="w-full h-full object-contain" title={title}>
       <track kind="captions" />
     </video>
   );
 }
-

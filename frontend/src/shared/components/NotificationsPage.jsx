@@ -144,8 +144,6 @@ export default function NotificationsPage({ role, userId }) {
           ? "/trainer"
           : recipientRole === "admin"
           ? "/admin"
-          : recipientRole === "manager"
-          ? "/manager"
           : "/student";
 
       switch (targetType.toLowerCase()) {

@@ -12,6 +12,7 @@ import org.springframework.web.multipart.MultipartFile;
 
 import com.lms.backend.exception.ResourceAlreadyExistsException;
 import com.lms.backend.exception.ResourceNotFoundException;
+import com.lms.backend.security.AuthContextUtils;
 import com.lms.backend.learning.category.dto.CategoryRequest;
 import com.lms.backend.learning.category.dto.CategoryResponse;
 
@@ -51,6 +52,7 @@ public class CategoryService {
 
     @Transactional
     public CategoryResponse createCategory(CategoryRequest request, MultipartFile imageFile) {
+        AuthContextUtils.requireAnyRoleIfAuthenticated("ADMIN");
 
         if (repository.existsByName(request.getName())) {
             throw new ResourceAlreadyExistsException("Category already exists");
@@ -67,6 +69,7 @@ public class CategoryService {
 
     @Transactional
     public CategoryResponse updateCategory(@NonNull Long id, CategoryRequest request, MultipartFile imageFile) {
+        AuthContextUtils.requireAnyRoleIfAuthenticated("ADMIN");
 
         log.info("Updating category {}", id);
         Category existing = repository.findById(id)
@@ -85,6 +88,7 @@ public class CategoryService {
 
     @Transactional
     public void deleteCategory(@NonNull Long id) {
+        AuthContextUtils.requireAnyRoleIfAuthenticated("ADMIN");
         log.info("Deleting category {}", id);
         Category category = repository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Category not found"));

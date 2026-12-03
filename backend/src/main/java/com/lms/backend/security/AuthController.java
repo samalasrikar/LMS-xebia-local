@@ -2,16 +2,17 @@ package com.lms.backend.security;
 
 import com.lms.backend.common.response.ApiResponse;
 import com.lms.backend.common.response.ResponseBuilder;
-import com.lms.backend.exception.ResourceAlreadyExistsException;
+import com.lms.backend.exception.BadRequestException;
+import com.lms.backend.exception.ResourceNotFoundException;
 import com.lms.backend.security.dto.AuthResponse;
+import com.lms.backend.security.dto.ChangePasswordRequest;
 import com.lms.backend.security.dto.LoginRequest;
-import com.lms.backend.security.dto.RegisterRequest;
-import com.lms.backend.student.Student;
-import com.lms.backend.student.StudentRepository;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
-import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.lang.NonNull;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.DisabledException;
 import org.springframework.security.authentication.LockedException;
@@ -26,47 +27,76 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.Locale;
 import java.util.Objects;
-import java.util.Optional;
-import java.util.UUID;
-import org.springframework.lang.NonNull;
 
 @RestController
 @RequestMapping("/api/auth")
 public class AuthController {
 
-    private static final String DEFAULT_STUDENT_AVATAR =
-            "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=150";
-
     private final AuthenticationManager authenticationManager;
     private final JwtTokenProvider jwtTokenProvider;
     private final AppUserRepository userRepository;
-    private final StudentRepository studentRepository;
     private final PasswordEncoder passwordEncoder;
+    private final LoginRateLimiter rateLimiter;
+    private final long tempPasswordExpiryHours;
 
     public AuthController(
             AuthenticationManager authenticationManager,
             JwtTokenProvider jwtTokenProvider,
             AppUserRepository userRepository,
-            StudentRepository studentRepository,
-            PasswordEncoder passwordEncoder) {
+            PasswordEncoder passwordEncoder,
+            LoginRateLimiter rateLimiter,
+            @Value("${app.security.temp-password-expiry-hours:48}") long tempPasswordExpiryHours) {
         this.authenticationManager = authenticationManager;
         this.jwtTokenProvider = jwtTokenProvider;
         this.userRepository = userRepository;
-        this.studentRepository = studentRepository;
         this.passwordEncoder = passwordEncoder;
+        this.rateLimiter = rateLimiter;
+        this.tempPasswordExpiryHours = tempPasswordExpiryHours;
     }
 
     @PostMapping("/login")
-    public ResponseEntity<ApiResponse<AuthResponse>> login(@Valid @RequestBody LoginRequest request) {
-        String normalizedEmail = request.getEmail().trim().toLowerCase(Locale.ROOT);
+    public ResponseEntity<ApiResponse<AuthResponse>> login(
+            @Valid @RequestBody LoginRequest request,
+            HttpServletRequest servletRequest) {
+        String rawIdentifier = request.getEmail().trim();
+        String rateLimitKey = PhoneNumberUtils.tryNormalizeIndianMobile(rawIdentifier)
+                .orElseGet(() -> rawIdentifier.toLowerCase(Locale.ROOT));
+        String clientIp = servletRequest != null ? servletRequest.getRemoteAddr() : "unknown";
+
+        if (rateLimiter.isBlocked(clientIp, rateLimitKey)) {
+            return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                    .body(ResponseBuilder.error(
+                            "Too many failed login attempts. Please try again later.",
+                            HttpStatus.TOO_MANY_REQUESTS.value()));
+        }
+
         try {
             Authentication authentication = authenticationManager.authenticate(
-                    new UsernamePasswordAuthenticationToken(normalizedEmail, request.getPassword())
+                    new UsernamePasswordAuthenticationToken(rawIdentifier, request.getPassword())
             );
             LmsUserDetails userDetails = (LmsUserDetails) authentication.getPrincipal();
+
+            if (userDetails.isMustChangePassword()) {
+                LocalDateTime expiresAt = userDetails.getTempPasswordExpiresAt();
+                if (expiresAt != null && LocalDateTime.now().isAfter(expiresAt)) {
+                    return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                            .body(ResponseBuilder.error(
+                                    "Temporary credentials have expired after " + tempPasswordExpiryHours
+                                            + " hours. Please contact your LMS administrator.",
+                                    HttpStatus.UNAUTHORIZED.value()));
+                }
+            }
+
+            rateLimiter.recordSuccess(clientIp, rateLimitKey);
+            if (userDetails.getEmail() != null) {
+                rateLimiter.recordSuccess(clientIp, userDetails.getEmail().trim().toLowerCase(Locale.ROOT));
+            }
+            if (userDetails.getPhoneNumber() != null && !userDetails.getPhoneNumber().isBlank()) {
+                rateLimiter.recordSuccess(clientIp, userDetails.getPhoneNumber().trim());
+            }
             String token = jwtTokenProvider.generateToken(userDetails);
 
             AuthResponse response = AuthResponse.builder()
@@ -84,76 +114,78 @@ public class AuthController {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
                     .body(ResponseBuilder.error("Account is locked", HttpStatus.UNAUTHORIZED.value()));
         } catch (AuthenticationException ex) {
+            rateLimiter.recordFailure(clientIp, rateLimitKey);
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
-                    .body(ResponseBuilder.error("Invalid email or password", HttpStatus.UNAUTHORIZED.value()));
+                    .body(ResponseBuilder.error("Invalid email/mobile number or password", HttpStatus.UNAUTHORIZED.value()));
         }
     }
 
-    @PostMapping("/register")
+    @PostMapping("/change-password")
     @Transactional
-    public ResponseEntity<ApiResponse<AuthResponse>> register(@Valid @RequestBody RegisterRequest request) {
-        String normalizedEmail = request.getEmail().trim().toLowerCase(Locale.ROOT);
-        if (userRepository.existsByEmailIgnoreCase(normalizedEmail)) {
-            throw new ResourceAlreadyExistsException("An account with this email already exists");
+    public ResponseEntity<ApiResponse<AuthResponse>> changePassword(
+            @Valid @RequestBody ChangePasswordRequest request) {
+        LmsUserDetails currentUser = AuthContextUtils.getCurrentUser().orElse(null);
+        if (currentUser == null || currentUser.getEmail() == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                    .body(ResponseBuilder.error("Not authenticated", HttpStatus.UNAUTHORIZED.value()));
         }
 
-        Optional<Student> existingStudent = studentRepository.findByEmailIgnoreCase(normalizedEmail);
-        String candidateId = existingStudent.isPresent() ? existingStudent.get().getId() : null;
-        String userId = (candidateId != null && !candidateId.isBlank() && !userRepository.existsById(candidateId))
-                ? candidateId
-                : generateUniqueStudentUserId();
+        AppUser user = userRepository.findByEmailIgnoreCase(currentUser.getEmail())
+                .orElseThrow(() -> new ResourceNotFoundException("User account not found"));
 
-        String department = (request.getDepartment() != null && !request.getDepartment().isBlank())
-                ? request.getDepartment().trim()
-                : "Engineering";
-
-        AppUser user = Objects.requireNonNull(AppUser.builder()
-                .id(userId)
-                .name(request.getName().trim())
-                .email(normalizedEmail)
-                .password(passwordEncoder.encode(request.getPassword()))
-                .role("STUDENT")
-                .department(department)
-                .active(true)
-                .build());
-
-        AppUser savedUser;
-        try {
-            savedUser = userRepository.save(user);
-        } catch (DataIntegrityViolationException ex) {
-            throw new ResourceAlreadyExistsException("An account with this email already exists");
+        String suppliedCurrentPassword = request.getCurrentPassword();
+        if (!user.isMustChangePassword()) {
+            if (suppliedCurrentPassword == null || suppliedCurrentPassword.isBlank()) {
+                throw new BadRequestException("Current password is required");
+            }
+            if (!passwordEncoder.matches(suppliedCurrentPassword, user.getPassword())) {
+                throw new BadRequestException("Current password is incorrect");
+            }
+        } else if (suppliedCurrentPassword != null
+                && !suppliedCurrentPassword.isBlank()
+                && !passwordEncoder.matches(suppliedCurrentPassword, user.getPassword())) {
+            throw new BadRequestException("Current or temporary password is incorrect");
         }
 
-        if (existingStudent.isEmpty()) {
-            int currentYear = LocalDate.now().getYear();
-            Student student = Objects.requireNonNull(Student.builder()
-                    .id(savedUser.getId())
-                    .name(savedUser.getName())
-                    .email(savedUser.getEmail())
-                    .department(department)
-                    .academicYear(currentYear + "-" + (currentYear + 1))
-                    .gpa(0.0)
-                    .studyStreak(0)
-                    .status("Active")
-                    .progress(0)
-                    .hours("0h")
-                    .avatar(DEFAULT_STUDENT_AVATAR)
-                    .build());
-            studentRepository.save(student);
-        }
+        PasswordPolicyUtils.validateNewPassword(
+                request.getNewPassword(),
+                request.getConfirmPassword(),
+                user.getPassword(),
+                user.getPhoneNumber(),
+                passwordEncoder);
 
-        LmsUserDetails userDetails = new LmsUserDetails(savedUser);
-        String token = jwtTokenProvider.generateToken(userDetails);
+        user.setPassword(passwordEncoder.encode(request.getNewPassword()));
+        user.setMustChangePassword(false);
+        user.setTempPasswordExpiresAt(null);
+        user.setPasswordChangedAt(LocalDateTime.now());
+        user.setTokenVersion(user.getTokenVersion() + 1);
+        AppUser savedUser = userRepository.save(user);
+
+        LmsUserDetails refreshedDetails = new LmsUserDetails(savedUser);
+        String newToken = jwtTokenProvider.generateToken(refreshedDetails);
 
         AuthResponse response = AuthResponse.builder()
-                .token(token)
+                .token(newToken)
                 .tokenType("Bearer")
                 .expiresIn(jwtTokenProvider.getExpirationMs())
-                .user(toUserInfo(userDetails))
+                .user(toUserInfo(refreshedDetails))
                 .build();
 
-        return ResponseEntity.status(HttpStatus.CREATED)
-                .body(ResponseBuilder.success("Registration successful", response, HttpStatus.CREATED.value()));
+        return ResponseEntity.ok(
+                ResponseBuilder.success("Password updated successfully", response, HttpStatus.OK.value()));
+    }
+
+    @PostMapping("/logout")
+    @Transactional
+    public ResponseEntity<ApiResponse<Void>> logout() {
+        LmsUserDetails currentUser = AuthContextUtils.getCurrentUser().orElse(null);
+        if (currentUser != null && currentUser.getEmail() != null) {
+            userRepository.findByEmailIgnoreCase(currentUser.getEmail()).ifPresent(user -> {
+                user.setTokenVersion(user.getTokenVersion() + 1);
+                userRepository.save(user);
+            });
+        }
+        return ResponseEntity.ok(ResponseBuilder.success("Logged out successfully", null, HttpStatus.OK.value()));
     }
 
     @GetMapping("/me")
@@ -167,32 +199,19 @@ public class AuthController {
                 ResponseBuilder.success("Authenticated user fetched", toUserInfo(currentUser), HttpStatus.OK.value()));
     }
 
-    @NonNull
-    private String generateUniqueStudentUserId() {
-        String candidate;
-        do {
-            candidate = "s_" + UUID.randomUUID().toString().replace("-", "");
-        } while (userRepository.existsById(candidate) || studentRepository.existsById(candidate));
-        return candidate;
-    }
-
     private static AuthResponse.UserInfo toUserInfo(@NonNull LmsUserDetails user) {
         String lowerRole = user.getRole().trim().toLowerCase(Locale.ROOT);
         String label = switch (lowerRole) {
             case "admin" -> "Admin Console";
-            case "manager" -> "Manager Console";
             case "trainer" -> "Trainer Workspace";
             case "student" -> "Student Portal";
-            default -> lowerRole.isEmpty()
-                    ? "LMS Workspace"
-                    : Character.toUpperCase(lowerRole.charAt(0)) + lowerRole.substring(1) + " Workspace";
+            default -> "LMS Workspace";
         };
         String homeRoute = switch (lowerRole) {
             case "admin" -> "/admin";
-            case "manager" -> "/manager";
             case "trainer" -> "/trainer";
             case "student" -> "/student";
-            default -> lowerRole.isEmpty() ? "/" : "/" + lowerRole;
+            default -> "/login";
         };
         return AuthResponse.UserInfo.builder()
                 .id(user.getId())
@@ -200,6 +219,9 @@ public class AuthController {
                 .email(user.getEmail())
                 .role(lowerRole)
                 .department(user.getDepartment())
+                .phoneNumber(user.getPhoneNumber())
+                .mustChangePassword(user.isMustChangePassword())
+                .canEditCourseContent(user.isCanEditCourseContent())
                 .label(label)
                 .homeRoute(homeRoute)
                 .build();

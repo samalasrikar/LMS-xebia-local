@@ -1,12 +1,15 @@
 import React, { useState, useEffect, useMemo, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import {
-  Search, Plus, Layers, Users, Calendar, TrendingUp,
+  Search, Plus, Layers, Users, Calendar,
   Edit2, Trash2, Download, ChevronLeft, ChevronRight, SlidersHorizontal, X
 } from "lucide-react";
 import AppLayout from "@/app/layouts/AppLayout";
 import DeleteDialog from "@/shared/components/DeleteDialog";
+import ManageBatchTrainersModal from "@/features/batches/components/ManageBatchTrainersModal";
+import EmptyState from "@/shared/components/EmptyState";
 import batchService from "../services/batchService";
+import { useAuth } from "@/features/auth/context/AuthContext";
 
 import { Button } from "@/shared/components/ui/button";
 import { Input } from "@/shared/components/ui/input";
@@ -30,6 +33,8 @@ import {
 
 export default function BatchDashboard() {
   const navigate = useNavigate();
+  const { user } = useAuth();
+  const isAdmin = user?.role === "admin";
 
   const [batches, setBatches] = useState([]);
   const [searchTerm, setSearchTerm] = useState("");
@@ -37,6 +42,7 @@ export default function BatchDashboard() {
   const [courseFilter, setCourseFilter] = useState("All");
   const [currentPage, setCurrentPage] = useState(1);
   const [deleteTarget, setDeleteTarget] = useState(null);
+  const [manageTrainersBatch, setManageTrainersBatch] = useState(null);
 
   // More Filters state
   const [showMoreFilters, setShowMoreFilters] = useState(false);
@@ -58,17 +64,34 @@ export default function BatchDashboard() {
   }, [fetchBatches]);
 
   const uniqueCourses = useMemo(() => {
-    const set = new Set(batches.map(b => b.course).filter(Boolean));
+    const set = new Set();
+    batches.forEach((b) => {
+      if (Array.isArray(b.courses) && b.courses.length > 0) {
+        b.courses.forEach((c) => c?.title && set.add(c.title));
+      } else if (b.course) {
+        b.course
+          .split(",")
+          .map((s) => s.trim())
+          .filter(Boolean)
+          .forEach((t) => set.add(t));
+      }
+    });
     return Array.from(set);
   }, [batches]);
 
   const filteredBatches = useMemo(() => {
     return batches.filter(b => {
+      const courseTitles = Array.isArray(b.courses) && b.courses.length > 0
+        ? b.courses.map((c) => c.title).filter(Boolean)
+        : (b.course || "").split(",").map((s) => s.trim()).filter(Boolean);
+      const courseSearchText = courseTitles.join(" ").toLowerCase();
+
       const matchSearch = b.name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        b.course?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        courseSearchText.includes(searchTerm.toLowerCase()) ||
+        b.instructor?.toLowerCase().includes(searchTerm.toLowerCase()) ||
         b.id?.toLowerCase().includes(searchTerm.toLowerCase());
       const matchStatus = statusFilter === "All" || b.status === statusFilter;
-      const matchCourse = courseFilter === "All" || b.course === courseFilter;
+      const matchCourse = courseFilter === "All" || courseTitles.includes(courseFilter);
       const matchInstructor = !instructorFilter.trim() ||
         b.instructor?.toLowerCase().includes(instructorFilter.toLowerCase());
       const matchStartFrom = !startDateFrom || (b.startDate && b.startDate >= startDateFrom);
@@ -155,16 +178,24 @@ export default function BatchDashboard() {
         {/* ── Page Header ── */}
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
           <div>
-            <h1 className="text-3xl font-black text-slate-800 tracking-tight leading-none">Batch Management</h1>
-            <p className="text-slate-400 text-xs mt-2">Manage cohorts, enrollment, and student allocations.</p>
+            <h1 className="text-3xl font-black text-slate-800 tracking-tight leading-none">
+              {isAdmin ? "Batch Management" : "My Assigned Batches"}
+            </h1>
+            <p className="text-slate-400 text-xs mt-2">
+              {isAdmin
+                ? "Configure cohorts, assign trainers, link courses, and enroll corporate learners."
+                : "Read-only overview of cohorts assigned to you by the Administrator."}
+            </p>
           </div>
-          <Button
-            onClick={() => navigate("/trainer/batches/create")}
-            className="bg-[#6C1D5F] hover:bg-[#4A1E47] text-white text-xs font-bold rounded-lg flex items-center gap-1.5 shadow-sm cursor-pointer transition-all h-9"
-          >
-            <Plus size={15} />
-            <span>Create Batch</span>
-          </Button>
+          {isAdmin && (
+            <Button
+              onClick={() => navigate("/admin/batches/create")}
+              className="bg-[#6C1D5F] hover:bg-[#4A1E47] text-white text-xs font-bold rounded-lg flex items-center gap-1.5 shadow-sm cursor-pointer transition-all h-9"
+            >
+              <Plus size={15} />
+              <span>Create Batch</span>
+            </Button>
+          )}
         </div>
 
         {/* ── Stats Cards ── */}
@@ -174,9 +205,8 @@ export default function BatchDashboard() {
               <div>
                 <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">Active Batches</p>
                 <h3 className="text-3xl font-black text-slate-800">{stats.active}</h3>
-                <div className="mt-2 flex items-center gap-1 text-[10px] text-emerald-600 font-bold">
-                  <TrendingUp size={11} />
-                  <span>+12% from last month</span>
+                <div className="mt-2 flex items-center gap-1 text-[10px] text-emerald-700 font-semibold">
+                  <span>{stats.active > 0 ? "Currently running cohorts" : "No active cohorts"}</span>
                 </div>
               </div>
               <div className="w-10 h-10 bg-[#6C1D5F]/10 rounded-lg flex items-center justify-center text-[#6C1D5F] shrink-0">
@@ -190,9 +220,8 @@ export default function BatchDashboard() {
               <div>
                 <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">Total Students</p>
                 <h3 className="text-3xl font-black text-slate-800">{stats.totalStudents.toLocaleString()}</h3>
-                <div className="mt-2 flex items-center gap-1 text-[10px] text-emerald-600 font-bold">
-                  <TrendingUp size={11} />
-                  <span>+5% growth</span>
+                <div className="mt-2 flex items-center gap-1 text-[10px] text-slate-500 font-semibold">
+                  <span>{stats.totalStudents > 0 ? "Enrolled across visible batches" : "No learners enrolled yet"}</span>
                 </div>
               </div>
               <div className="w-10 h-10 bg-purple-100 rounded-lg flex items-center justify-center text-purple-600 shrink-0">
@@ -338,30 +367,73 @@ export default function BatchDashboard() {
               <TableHeader>
                 <TableRow className="bg-slate-50/70 hover:bg-slate-50/70 border-b border-slate-100">
                   <TableHead className="px-6 py-3 text-[10px] text-slate-400 font-bold uppercase tracking-wider h-10">Batch Name</TableHead>
-                  <TableHead className="px-6 py-3 text-[10px] text-slate-400 font-bold uppercase tracking-wider h-10">Course Name</TableHead>
+                  <TableHead className="px-6 py-3 text-[10px] text-slate-400 font-bold uppercase tracking-wider h-10">Courses &amp; Trainers</TableHead>
                   <TableHead className="px-6 py-3 text-[10px] text-slate-400 font-bold uppercase tracking-wider h-10">Enrollment</TableHead>
                   <TableHead className="px-6 py-3 text-[10px] text-slate-400 font-bold uppercase tracking-wider h-10">Date Range</TableHead>
                   <TableHead className="px-6 py-3 text-[10px] text-slate-400 font-bold uppercase tracking-wider h-10">Status</TableHead>
-                  <TableHead className="px-6 py-3 text-[10px] text-slate-400 font-bold uppercase tracking-wider h-10 text-right">Actions</TableHead>
+                  {isAdmin && (
+                    <TableHead className="px-6 py-3 text-[10px] text-slate-400 font-bold uppercase tracking-wider h-10 text-right">Actions</TableHead>
+                  )}
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {paginatedBatches.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={6} className="text-center py-16 text-slate-400 text-xs font-bold">
-                      No batches found matching the current filters.
+                    <TableCell colSpan={isAdmin ? 6 : 5} className="py-10">
+                      <EmptyState
+                        icon={Layers}
+                        title={!isAdmin && batches.length === 0 ? "No batches assigned yet" : "No matching batches found"}
+                        description={
+                          !isAdmin && batches.length === 0
+                            ? "Once an LMS administrator assigns courses in a batch to your account, they will appear here."
+                            : "Try adjusting your search query or filter criteria."
+                        }
+                      />
                     </TableCell>
                   </TableRow>
                 ) : paginatedBatches.map(batch => {
                   const pct = batch.capacity ? Math.round((batch.enrolled / batch.capacity) * 100) : 0;
+                  const courseSummaries = Array.isArray(batch.courseTrainerSummaries) && batch.courseTrainerSummaries.length > 0
+                    ? batch.courseTrainerSummaries
+                    : (Array.isArray(batch.courses) ? batch.courses.map((c) => ({ courseId: c.id, courseTitle: c.title, trainers: [] })) : []);
+                  const unassignedCount = Number(batch.unassignedCourseCount || 0);
                   return (
                     <TableRow key={batch.id} className="hover:bg-slate-50/40 transition-colors group border-b border-slate-100">
-                      <TableCell className="px-6 py-4">
-                        <p className="text-sm font-bold text-slate-700">{batch.name}</p>
-                        <p className="text-[10px] text-slate-400 mt-0.5">ID: {batch.id}</p>
+                      <TableCell className="px-6 py-4 align-top">
+                        <p className="text-sm font-bold text-slate-700 [overflow-wrap:anywhere]">{batch.name}</p>
+                        <p className="text-[10px] text-slate-400 mt-0.5 font-mono">ID: {batch.id}</p>
                       </TableCell>
-                      <TableCell className="px-6 py-4 text-sm text-slate-500">{batch.course}</TableCell>
-                      <TableCell className="px-6 py-4">
+                      <TableCell className="px-6 py-4 align-top min-w-[240px]">
+                        {courseSummaries.length === 0 ? (
+                          <span className="text-xs text-slate-400 italic">No courses</span>
+                        ) : (
+                          <div className="space-y-1.5">
+                            {courseSummaries.map((cs) => (
+                              <div key={cs.courseId || cs.courseTitle} className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                                <span className="px-2 py-0.5 rounded bg-[#6C1D5F]/10 text-[#6C1D5F] font-semibold [overflow-wrap:anywhere]">
+                                  {cs.courseTitle}
+                                </span>
+                                <span className="text-slate-400">→</span>
+                                {Array.isArray(cs.trainers) && cs.trainers.length > 0 ? (
+                                  <span className="text-slate-600 font-medium [overflow-wrap:anywhere]">
+                                    {cs.trainers.map((t) => t.name).join(", ")}
+                                  </span>
+                                ) : (
+                                  <span className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-200 text-[10px] font-bold">
+                                    Unassigned
+                                  </span>
+                                )}
+                              </div>
+                            ))}
+                            {isAdmin && unassignedCount > 0 && (
+                              <p className="text-[10px] font-semibold text-amber-700">
+                                {unassignedCount} course{unassignedCount === 1 ? "" : "s"} awaiting trainer assignment
+                              </p>
+                            )}
+                          </div>
+                        )}
+                      </TableCell>
+                      <TableCell className="px-6 py-4 align-top">
                         <div className="flex items-center gap-3">
                           <div className="w-20 bg-slate-100 h-1.5 rounded-full overflow-hidden">
                             <div
@@ -374,38 +446,50 @@ export default function BatchDashboard() {
                           </span>
                         </div>
                       </TableCell>
-                      <TableCell className="px-6 py-4 text-xs text-slate-500">
+                      <TableCell className="px-6 py-4 align-top text-xs text-slate-500">
                         {batch.startDate && batch.endDate
                           ? `${batch.startDate} - ${batch.endDate}`
                           : "—"}
                       </TableCell>
-                      <TableCell className="px-6 py-4">
+                      <TableCell className="px-6 py-4 align-top">
                         <Badge className={`px-2.5 py-0.5 rounded-full text-[9px] font-black uppercase tracking-widest border-none pointer-events-none ${statusColor(batch.status)}`}>
                           {batch.status || "—"}
                         </Badge>
                       </TableCell>
-                      <TableCell className="px-6 py-4 text-right">
-                        <div className="flex justify-end gap-1">
-                          <Button
-                            variant="ghost"
-                            size="icon-xs"
-                            onClick={() => navigate(`/trainer/batches/edit/${batch.id}`)}
-                            className="p-1.5 text-slate-400 hover:text-[#6C1D5F] rounded cursor-pointer"
-                            title="Edit"
-                          >
-                            <Edit2 size={13} />
-                          </Button>
-                          <Button
-                            variant="ghost"
-                            size="icon-xs"
-                            onClick={() => setDeleteTarget(batch)}
-                            className="p-1.5 text-slate-400 hover:text-red-500 rounded cursor-pointer"
-                            title="Delete"
-                          >
-                            <Trash2 size={13} />
-                          </Button>
-                        </div>
-                      </TableCell>
+                      {isAdmin && (
+                        <TableCell className="px-6 py-4 align-top text-right">
+                          <div className="flex justify-end gap-1">
+                            <Button
+                              variant="ghost"
+                              size="icon-xs"
+                              onClick={() => setManageTrainersBatch(batch)}
+                              className="p-1.5 text-slate-500 hover:text-[#6C1D5F] rounded cursor-pointer"
+                              title="Manage Trainers"
+                              aria-label={`Manage trainers for ${batch.name}`}
+                            >
+                              <Users size={13} />
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="icon-xs"
+                              onClick={() => navigate(`/admin/batches/edit/${batch.id}`)}
+                              className="p-1.5 text-slate-400 hover:text-[#6C1D5F] rounded cursor-pointer"
+                              title="Edit"
+                            >
+                              <Edit2 size={13} />
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="icon-xs"
+                              onClick={() => setDeleteTarget(batch)}
+                              className="p-1.5 text-slate-400 hover:text-red-500 rounded cursor-pointer"
+                              title="Delete"
+                            >
+                              <Trash2 size={13} />
+                            </Button>
+                          </div>
+                        </TableCell>
+                      )}
                     </TableRow>
                   );
                 })}
@@ -464,6 +548,13 @@ export default function BatchDashboard() {
         message="Are you sure you want to permanently delete this batch? This action cannot be undone."
         onCancel={() => setDeleteTarget(null)}
         onConfirm={handleConfirmDelete}
+      />
+
+      <ManageBatchTrainersModal
+        batch={manageTrainersBatch}
+        open={Boolean(manageTrainersBatch)}
+        onOpenChange={(open) => !open && setManageTrainersBatch(null)}
+        onSaved={fetchBatches}
       />
     </AppLayout>
   );

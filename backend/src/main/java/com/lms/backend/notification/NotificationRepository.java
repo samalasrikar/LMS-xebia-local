@@ -20,4 +20,8 @@ public interface NotificationRepository extends JpaRepository<Notification, Stri
     @Modifying
     @Query("UPDATE Notification n SET n.isRead = true WHERE n.recipientRole = :role AND n.recipientId = :userId")
     void markAllAsRead(@Param("role") String role, @Param("userId") String userId);
+
+    @Modifying
+    @Query("DELETE FROM Notification n WHERE LOWER(TRIM(n.recipientRole)) = LOWER(TRIM(:role))")
+    int deleteByRecipientRoleIgnoreCase(@Param("role") String role);
 }

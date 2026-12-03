@@ -54,7 +54,7 @@ public class ModuleController {
 
     @Operation(summary = "Create module")
     @PostMapping
-    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'TRAINER')")
+    @PreAuthorize("hasRole('ADMIN') or (hasRole('TRAINER') and hasAuthority('PERM_COURSE_CONTENT_EDIT'))")
     public ResponseEntity<ApiResponse<ModuleResponse>> createModule(
             @Valid @RequestBody ModuleRequest request) {
 
@@ -67,7 +67,7 @@ public class ModuleController {
 
     @Operation(summary = "Update module")
     @PutMapping("/{id}")
-    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'TRAINER')")
+    @PreAuthorize("hasRole('ADMIN') or (hasRole('TRAINER') and hasAuthority('PERM_COURSE_CONTENT_EDIT'))")
     public ResponseEntity<ApiResponse<ModuleResponse>> updateModule(
             @PathVariable @NonNull Long id,
             @Valid @RequestBody ModuleRequest request) {
@@ -81,7 +81,7 @@ public class ModuleController {
 
     @Operation(summary = "Delete module")
     @DeleteMapping("/{id}")
-    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'TRAINER')")
+    @PreAuthorize("hasRole('ADMIN') or (hasRole('TRAINER') and hasAuthority('PERM_COURSE_CONTENT_EDIT'))")
     public ResponseEntity<ApiResponse<Void>> deleteModule(
             @PathVariable @NonNull Long id) {
 
@@ -96,7 +96,7 @@ public class ModuleController {
 
     @Operation(summary = "Reorder modules")
     @PutMapping("/reorder")
-    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'TRAINER')")
+    @PreAuthorize("hasRole('ADMIN') or (hasRole('TRAINER') and hasAuthority('PERM_COURSE_CONTENT_EDIT'))")
     public ResponseEntity<ApiResponse<Void>> reorderModules(
             @RequestBody List<Map<String, Long>> reorderList) {
 

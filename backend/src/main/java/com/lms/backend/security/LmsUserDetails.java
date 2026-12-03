@@ -7,6 +7,8 @@ import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetails;
 
+import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 
@@ -14,6 +16,7 @@ import java.util.List;
 public class LmsUserDetails implements UserDetails {
 
     private static final long serialVersionUID = 1L;
+    public static final String PERM_COURSE_CONTENT_EDIT = "PERM_COURSE_CONTENT_EDIT";
 
     @Nullable
     private final String id;
@@ -25,7 +28,14 @@ public class LmsUserDetails implements UserDetails {
     private final String role;
     @Nullable
     private final String department;
+    @Nullable
+    private final String phoneNumber;
     private final boolean active;
+    private final boolean mustChangePassword;
+    private final boolean canEditCourseContent;
+    @Nullable
+    private final LocalDateTime tempPasswordExpiresAt;
+    private final int tokenVersion;
     private final Collection<? extends GrantedAuthority> authorities;
 
     public LmsUserDetails(@NonNull AppUser user) {
@@ -35,8 +45,18 @@ public class LmsUserDetails implements UserDetails {
         this.password = user.getPassword() != null ? user.getPassword() : "";
         this.role = normalizeRole(user.getRole());
         this.department = user.getDepartment();
+        this.phoneNumber = user.getPhoneNumber();
         this.active = user.isActive();
-        this.authorities = List.of(new SimpleGrantedAuthority("ROLE_" + this.role));
+        this.mustChangePassword = user.isMustChangePassword();
+        this.canEditCourseContent = "ADMIN".equalsIgnoreCase(this.role) || user.isCanEditCourseContent();
+        this.tempPasswordExpiresAt = user.getTempPasswordExpiresAt();
+        this.tokenVersion = user.getTokenVersion();
+        List<GrantedAuthority> granted = new ArrayList<>(2);
+        granted.add(new SimpleGrantedAuthority("ROLE_" + this.role));
+        if (this.canEditCourseContent) {
+            granted.add(new SimpleGrantedAuthority(PERM_COURSE_CONTENT_EDIT));
+        }
+        this.authorities = List.copyOf(granted);
     }
 
     public LmsUserDetails(
@@ -51,8 +71,18 @@ public class LmsUserDetails implements UserDetails {
         this.password = "";
         this.role = normalizeRole(role);
         this.department = department;
+        this.phoneNumber = null;
         this.active = true;
-        this.authorities = List.of(new SimpleGrantedAuthority("ROLE_" + this.role));
+        this.mustChangePassword = false;
+        this.canEditCourseContent = "ADMIN".equalsIgnoreCase(this.role);
+        this.tempPasswordExpiresAt = null;
+        this.tokenVersion = 0;
+        List<GrantedAuthority> granted = new ArrayList<>(2);
+        granted.add(new SimpleGrantedAuthority("ROLE_" + this.role));
+        if (this.canEditCourseContent) {
+            granted.add(new SimpleGrantedAuthority(PERM_COURSE_CONTENT_EDIT));
+        }
+        this.authorities = List.copyOf(granted);
     }
 
     private static String normalizeRole(@Nullable String role) {
@@ -86,6 +116,6 @@ public class LmsUserDetails implements UserDetails {
 
     @Override
     public boolean isEnabled() {
-        return active;
+        return active && !"MANAGER".equalsIgnoreCase(role);
     }
 }

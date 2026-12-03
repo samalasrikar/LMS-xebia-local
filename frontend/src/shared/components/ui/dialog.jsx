@@ -29,6 +29,16 @@ function DialogClose({
   return <DialogPrimitive.Close data-slot="dialog-close" {...props} />;
 }
 
+const DIALOG_SIZE_CLASSES = {
+  sm: "max-w-[420px]",
+  md: "max-w-[520px]",
+  lg: "max-w-[640px]",
+  xl: "max-w-[760px]",
+  "2xl": "max-w-[920px]",
+  "3xl": "max-w-[1080px]",
+  full: "max-w-[calc(100vw-2rem)]",
+};
+
 function DialogOverlay({
   className,
   ...props
@@ -37,7 +47,7 @@ function DialogOverlay({
     <DialogPrimitive.Overlay
       data-slot="dialog-overlay"
       className={cn(
-        "fixed inset-0 isolate z-50 bg-black/10 duration-100 supports-backdrop-filter:backdrop-blur-xs data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0",
+        "fixed inset-0 isolate z-50 bg-slate-950/45 duration-150 [animation-duration:120ms] supports-backdrop-filter:backdrop-blur-[2px] data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0",
         className
       )}
       {...props} />
@@ -48,22 +58,38 @@ function DialogContent({
   className,
   children,
   showCloseButton = true,
+  size = "md",
+  preventOutsideClose = false,
+  onInteractOutside,
   ...props
 }) {
+  const handleInteractOutside = (event) => {
+    if (preventOutsideClose) {
+      event.preventDefault();
+    }
+    onInteractOutside?.(event);
+  };
+
   return (
     <DialogPortal>
       <DialogOverlay />
       <DialogPrimitive.Content
         data-slot="dialog-content"
+        onInteractOutside={handleInteractOutside}
         className={cn(
-          "fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-xl bg-popover p-4 text-sm text-popover-foreground ring-1 ring-foreground/10 duration-100 outline-none sm:max-w-sm data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
+          "fixed top-1/2 left-1/2 z-50 flex flex-col w-[calc(100vw-1.5rem)] max-h-[calc(100dvh-1.5rem)] sm:max-h-[90dvh] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-2xl bg-popover p-5 sm:p-6 text-sm text-popover-foreground shadow-2xl ring-1 ring-slate-200/80 duration-150 [animation-duration:120ms] outline-none overflow-y-auto overflow-x-hidden custom-scrollbar min-w-0 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
+          DIALOG_SIZE_CLASSES[size] || DIALOG_SIZE_CLASSES.md,
           className
         )}
         {...props}>
         {children}
         {showCloseButton && (
           <DialogPrimitive.Close data-slot="dialog-close" asChild>
-            <Button variant="ghost" className="absolute top-2 right-2" size="icon-sm">
+            <Button
+              type="button"
+              variant="ghost"
+              className="absolute top-3.5 right-3.5 z-20 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg cursor-pointer"
+              size="icon-sm">
               <XIcon />
               <span className="sr-only">Close</span>
             </Button>
@@ -81,7 +107,22 @@ function DialogHeader({
   return (
     <div
       data-slot="dialog-header"
-      className={cn("flex flex-col gap-2", className)}
+      className={cn("flex shrink-0 flex-col gap-1.5 text-left min-w-0 pr-8", className)}
+      {...props} />
+  );
+}
+
+function DialogBody({
+  className,
+  ...props
+}) {
+  return (
+    <div
+      data-slot="dialog-body"
+      className={cn(
+        "flex-1 min-h-0 min-w-0 overflow-y-auto overflow-x-hidden custom-scrollbar px-6 py-5",
+        className
+      )}
       {...props} />
   );
 }
@@ -96,14 +137,14 @@ function DialogFooter({
     <div
       data-slot="dialog-footer"
       className={cn(
-        "-mx-4 -mb-4 flex flex-col-reverse gap-2 rounded-b-xl border-t bg-muted/50 p-4 sm:flex-row sm:justify-end",
+        "flex shrink-0 flex-col-reverse gap-2.5 sm:flex-row sm:items-center sm:justify-end",
         className
       )}
       {...props}>
       {children}
       {showCloseButton && (
         <DialogPrimitive.Close asChild>
-          <Button variant="outline">Close</Button>
+          <Button type="button" variant="outline">Close</Button>
         </DialogPrimitive.Close>
       )}
     </div>
@@ -117,7 +158,7 @@ function DialogTitle({
   return (
     <DialogPrimitive.Title
       data-slot="dialog-title"
-      className={cn("font-heading text-base leading-none font-medium", className)}
+      className={cn("font-heading text-base leading-snug font-semibold min-w-0 break-words", className)}
       {...props} />
   );
 }
@@ -130,7 +171,7 @@ function DialogDescription({
     <DialogPrimitive.Description
       data-slot="dialog-description"
       className={cn(
-        "text-sm text-muted-foreground *:[a]:underline *:[a]:underline-offset-3 *:[a]:hover:text-foreground",
+        "text-sm text-muted-foreground min-w-0 break-words *:[a]:underline *:[a]:underline-offset-3 *:[a]:hover:text-foreground",
         className
       )}
       {...props} />
@@ -139,6 +180,7 @@ function DialogDescription({
 
 export {
   Dialog,
+  DialogBody,
   DialogClose,
   DialogContent,
   DialogDescription,

@@ -1,278 +1,249 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   BookOpen,
   Search,
-  SlidersHorizontal,
-  User,
   Clock,
   Play,
-  CheckCircle,
-  Heart,
+  CheckCircle2,
+  Layers,
   ChevronRight,
 } from "lucide-react";
-import courseService from "@/features/courses/services/courseService";
-import { formatModuleCount } from "@/shared/utils/courseFormatters";
-import { toast } from "sonner";
+import studentService from "@/features/student/services/studentService";
+import EmptyState from "@/shared/components/EmptyState";
+import { ProtectedImage } from "@/features/courses/components/curriculum/ProtectedMedia";
+
+const FILTER_TABS = [
+  { id: "ALL", label: "All Courses" },
+  { id: "NOT_STARTED", label: "Not Started" },
+  { id: "IN_PROGRESS", label: "In Progress" },
+  { id: "COMPLETED", label: "Completed" },
+];
 
 export default function StudentCourses() {
   const navigate = useNavigate();
   const [courses, setCourses] = useState([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
-  const [statusFilter, setStatusFilter] = useState("all"); // 'all', 'in_progress', 'completed', 'bookmarked'
-  const [favorites, setFavorites] = useState(() => {
-    try {
-      const stored = localStorage.getItem("student_course_favorites");
-      return stored ? JSON.parse(stored) : {};
-    } catch {
-      return {};
-    }
-  });
+  const [statusFilter, setStatusFilter] = useState("ALL");
 
   useEffect(() => {
-    const fetchCourses = async () => {
-      try {
-        const data = await courseService.getAllCourses();
-        setCourses(data || []);
-      } catch (err) {
-        console.error("Failed to load student courses:", err);
-      } finally {
-        setLoading(false);
-      }
+    let active = true;
+    studentService
+      .getEnrolledCourses()
+      .then((data) => {
+        if (active) setCourses(Array.isArray(data) ? data : []);
+      })
+      .catch(() => {
+        if (active) setCourses([]);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
     };
-    fetchCourses();
   }, []);
 
-  const toggleFavorite = (courseId, e) => {
-    e.stopPropagation();
-    setFavorites((prev) => {
-      const isCurrentlyFavorited = !!prev[courseId];
-      const updated = { ...prev, [courseId]: !isCurrentlyFavorited };
-      try {
-        localStorage.setItem("student_course_favorites", JSON.stringify(updated));
-      } catch {
-        // localStorage unavailable; state still updated in memory
-      }
-      if (isCurrentlyFavorited) {
-        toast("Removed from bookmarks");
-      } else {
-        toast.success("Added to bookmarks");
-      }
-      return updated;
+  const filteredCourses = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return courses.filter((c) => {
+      const matchesSearch =
+        !q ||
+        c.title?.toLowerCase().includes(q) ||
+        c.description?.toLowerCase().includes(q) ||
+        c.categoryName?.toLowerCase().includes(q);
+      if (!matchesSearch) return false;
+      if (statusFilter === "ALL") return true;
+      return (c.status || "NOT_STARTED").toUpperCase() === statusFilter;
     });
-  };
+  }, [courses, searchQuery, statusFilter]);
 
-  // Mock statuses for demonstration matching the design
-  const getCourseStatus = (course, index) => {
-    if (favorites[course.id]) return { label: "Bookmarked", color: "bg-blue-50 text-blue-700 border-blue-200" };
-    const statuses = [
-      { label: "In Progress", color: "bg-amber-50 text-amber-700 border-amber-200" },
-      { label: "In Progress", color: "bg-amber-50 text-amber-700 border-amber-200" },
-      { label: "Completed", color: "bg-emerald-50 text-emerald-700 border-emerald-200" },
-    ];
-    return statuses[index % 3];
-  };
-
-  const getCourseProgress = (index) => {
-    return [65, 32, 100, 45, 80][index % 5];
-  };
-
-  const filteredCourses = courses.filter((c) => {
-    const matchesSearch =
-      c.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      (c.description && c.description.toLowerCase().includes(searchQuery.toLowerCase()));
-
-    const progress = getCourseProgress(courses.indexOf(c));
-    const isFavorite = favorites[c.id];
-
-    if (statusFilter === "completed") {
-      return matchesSearch && progress === 100;
+  const statusBadge = (status) => {
+    if (status === "COMPLETED") {
+      return {
+        label: "Completed",
+        classes: "bg-emerald-50 text-emerald-700 border-emerald-200",
+        cta: "Review Course",
+      };
     }
-    if (statusFilter === "in_progress") {
-      return matchesSearch && progress < 100;
+    if (status === "IN_PROGRESS") {
+      return {
+        label: "In Progress",
+        classes: "bg-amber-50 text-amber-800 border-amber-200",
+        cta: "Continue Learning",
+      };
     }
-    if (statusFilter === "bookmarked") {
-      return matchesSearch && isFavorite;
-    }
-    return matchesSearch;
-  });
+    return {
+      label: "Not Started",
+      classes: "bg-slate-100 text-slate-700 border-slate-200",
+      cta: "Start Course",
+    };
+  };
 
   return (
-    <div className="max-w-[1000px] w-full mx-auto px-6 md:px-8 py-8 space-y-8 animate-fadeIn">
-      {/* ── Header ── */}
-      <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
-        <div>
-          <h2 className="text-2xl font-black text-slate-800 tracking-tight">My Courses</h2>
-          <p className="text-[13px] text-slate-400 mt-1">Continue your learning journey.</p>
+    <div className="space-y-6 pb-10">
+      <div>
+        <h1 className="text-2xl font-extrabold text-slate-900">My Courses</h1>
+        <p className="text-xs text-slate-500 mt-0.5">
+          Only courses assigned to you through your batches or direct enrolments appear here.
+        </p>
+      </div>
+
+      {/* Filters Toolbar */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white border border-slate-200 rounded-xl p-3.5 shadow-xs">
+        <div className="flex flex-wrap gap-1.5">
+          {FILTER_TABS.map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setStatusFilter(tab.id)}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                statusFilter === tab.id
+                  ? "bg-[#6C1D5F] text-white"
+                  : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
         </div>
 
-        <div className="flex flex-col sm:flex-row gap-3 w-full md:w-auto">
-          {/* Search */}
-          <div className="relative w-full sm:w-64">
-            <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search courses..."
-              className="w-full pl-10 pr-4 py-2 bg-white border border-slate-200 rounded-full focus:outline-none focus:ring-2 focus:ring-[#6C1D5F]/20 text-[13px] text-slate-700 placeholder:text-slate-400 shadow-sm"
-            />
-          </div>
-
-          {/* Filter Tabs */}
-          <div className="flex bg-slate-100 p-0.5 rounded-full border border-slate-200/50 shrink-0">
-            <button
-              onClick={() => setStatusFilter("all")}
-              className={`px-4 py-1.5 rounded-full text-[11.5px] font-bold transition-all cursor-pointer border-none outline-none ${
-                statusFilter === "all" ? "bg-white text-slate-850 shadow-sm" : "text-slate-450 hover:text-slate-700"
-              }`}
-            >
-              All
-            </button>
-            <button
-              onClick={() => setStatusFilter("in_progress")}
-              className={`px-4 py-1.5 rounded-full text-[11.5px] font-bold transition-all cursor-pointer border-none outline-none ${
-                statusFilter === "in_progress" ? "bg-white text-slate-850 shadow-sm" : "text-slate-450 hover:text-slate-700"
-              }`}
-            >
-              Active
-            </button>
-            <button
-              onClick={() => setStatusFilter("completed")}
-              className={`px-4 py-1.5 rounded-full text-[11.5px] font-bold transition-all cursor-pointer border-none outline-none ${
-                statusFilter === "completed" ? "bg-white text-slate-850 shadow-sm" : "text-slate-450 hover:text-slate-700"
-              }`}
-            >
-              Completed
-            </button>
-            <button
-              onClick={() => setStatusFilter("bookmarked")}
-              className={`px-4 py-1.5 rounded-full text-[11.5px] font-bold transition-all cursor-pointer border-none outline-none ${
-                statusFilter === "bookmarked" ? "bg-white text-slate-850 shadow-sm" : "text-slate-450 hover:text-slate-700"
-              }`}
-            >
-              Bookmarks
-            </button>
-          </div>
+        <div className="relative w-full sm:w-64">
+          <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search enrolled courses..."
+            className="w-full h-9 pl-9 pr-3 rounded-lg border border-slate-200 bg-slate-50 text-xs text-slate-800 focus:bg-white focus:border-[#6C1D5F] outline-none"
+          />
         </div>
       </div>
 
-      {/* ── Courses Card Grid ── */}
       {loading ? (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {[1, 2, 3].map((i) => (
-            <div key={i} className="animate-pulse bg-white border border-slate-200 rounded-2xl h-[300px] p-6 space-y-4" />
-          ))}
+        <div className="bg-white border border-slate-200 rounded-xl p-12 text-center text-xs text-slate-400 font-semibold">
+          Loading your enrolled courses...
         </div>
       ) : filteredCourses.length === 0 ? (
-        <div className="bg-white border border-slate-200 rounded-2xl p-12 text-center max-w-[500px] mx-auto shadow-sm">
-          <BookOpen size={36} className="mx-auto text-slate-300 mb-4" />
-          <h4 className="text-[14px] font-bold text-slate-700">No courses found</h4>
-          <p className="text-[12px] text-slate-400 mt-1 max-w-[340px] mx-auto leading-relaxed">
-            We couldn't find any courses matching your selection. Try adjusting your search query or filters.
-          </p>
+        <div className="bg-white border border-slate-200 rounded-xl p-10">
+          <EmptyState
+            icon={BookOpen}
+            title={courses.length === 0 ? "No courses assigned yet" : "No matching courses found"}
+            description={
+              courses.length === 0
+                ? "You do not have active course enrolments yet. Please contact your Administrator."
+                : "Try clearing your search or switching status filters."
+            }
+          />
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {filteredCourses.map((c, index) => {
-            const progress = getCourseProgress(courses.indexOf(c));
-            const status = getCourseStatus(c, courses.indexOf(c));
-            const isFavorite = favorites[c.id];
-
-            // Curated, beautiful cover gradients based on index
-            const coverGradients = [
-              "from-[#6C1D5F] to-[#84117C]",
-              "from-[#01AC9F] to-[#007C74]",
-              "from-[#FF6200] to-[#E05300]",
-              "from-[#3F51B5] to-[#283593]",
-              "from-[#E91E63] to-[#C2185B]",
-            ];
-            const gradient = coverGradients[courses.indexOf(c) % coverGradients.length];
-
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+          {filteredCourses.map((course) => {
+            const meta = statusBadge(course.status);
             return (
               <div
-                key={c.id}
-                className="bg-white border border-slate-200/80 rounded-2xl overflow-hidden hover:shadow-lg transition-all duration-300 flex flex-col group relative"
+                key={course.courseId}
+                className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-xs hover:shadow-md hover:border-[#6C1D5F]/40 transition-all flex flex-col"
               >
-                {/* Favorite toggle */}
-                <button
-                  onClick={(e) => toggleFavorite(c.id, e)}
-                  className={`absolute top-3.5 right-3.5 z-10 w-8 h-8 flex items-center justify-center rounded-full backdrop-blur-md border shadow-sm transition-all cursor-pointer border-none outline-none ${
-                    isFavorite
-                      ? "bg-rose-50 border-rose-100 text-rose-500 hover:bg-rose-100"
-                      : "bg-white/80 border-slate-100 text-slate-400 hover:text-slate-600 hover:bg-white"
-                  }`}
+                <div
+                  onClick={() => navigate(`/student/courses/${course.courseId}/learn`)}
+                  className="h-40 bg-slate-100 relative overflow-hidden cursor-pointer"
                 >
-                  <Heart size={16} fill={isFavorite ? "currentColor" : "none"} />
-                </button>
-
-                {/* Course Header Banner */}
-                <div className={`h-36 bg-gradient-to-tr ${gradient} relative flex items-end p-5 text-white`}>
-                  <div className="absolute inset-0 bg-black/10" />
-                  <div className="relative z-10 space-y-1">
-                      <span className="inline-block text-[9.5px] font-black uppercase tracking-wider bg-white/20 backdrop-blur-md px-2 py-0.5 rounded border border-white/10">
-                      {c.categoryName || "General"}
-                    </span>
-                  </div>
+                  {course.thumbnail ? (
+                    <ProtectedImage
+                      src={course.thumbnail}
+                      alt={course.title}
+                      className="w-full h-full object-cover"
+                    />
+                  ) : (
+                    <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-[#6C1D5F]/15 to-[#01AC9F]/15">
+                      <BookOpen size={36} className="text-[#6C1D5F]" />
+                    </div>
+                  )}
+                  <span
+                    className={`absolute top-3 right-3 px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${meta.classes}`}
+                  >
+                    {meta.label}
+                  </span>
+                  <span className="absolute bottom-3 left-3 px-2 py-0.5 rounded bg-slate-900/75 text-white text-[10px] font-semibold">
+                    {course.source === "BOTH"
+                      ? "Batch + Direct"
+                      : course.source === "DIRECT"
+                      ? "Direct Enrolment"
+                      : "Batch Enrolment"}
+                  </span>
                 </div>
 
-                {/* Course Body Info */}
                 <div className="p-5 flex-1 flex flex-col justify-between space-y-4">
-                  <div className="space-y-2">
-                    <h3 className="font-bold text-[14.5px] text-slate-800 line-clamp-2 min-h-[44px] leading-snug group-hover:text-[#6C1D5F] transition-colors">
-                      {c.title}
-                    </h3>
-                    <div className="flex items-center gap-3 text-slate-400 text-[11px] font-medium">
-                      <span className="flex items-center gap-1">
-                        <User size={13} />
-                        LMS Admin
-                      </span>
-                      <span className="w-1.5 h-1.5 rounded-full bg-slate-200" />
-                      <span className="flex items-center gap-1">
-                        <Clock size={13} />
-                        {formatModuleCount(c.modulesCount ?? 0)}
-                      </span>
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between gap-2 text-[10.5px] font-bold uppercase tracking-wider text-[#6C1D5F]">
+                      <span>{course.categoryName || "Course"}</span>
+                      {course.difficulty && (
+                        <span className="text-slate-400">{course.difficulty}</span>
+                      )}
                     </div>
+                    <h3
+                      onClick={() => navigate(`/student/courses/${course.courseId}/learn`)}
+                      className="text-base font-bold text-slate-900 hover:text-[#6C1D5F] cursor-pointer line-clamp-1"
+                    >
+                      {course.title}
+                    </h3>
+                    <p className="text-xs text-slate-500 line-clamp-2 leading-relaxed">
+                      {course.description || "Structured course modules and interactive materials."}
+                    </p>
                   </div>
 
-                  <div className="space-y-3.5 pt-3 border-t border-slate-50">
-                    {/* Progress details */}
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between text-[11px] text-slate-500 font-medium">
+                      <span className="inline-flex items-center gap-1">
+                        <Layers size={12} className="text-[#6C1D5F]" />
+                        {course.completedLessons}/{course.totalLessons} Lessons
+                      </span>
+                      {course.duration && (
+                        <span className="inline-flex items-center gap-1">
+                          <Clock size={12} /> {course.duration}
+                        </span>
+                      )}
+                    </div>
+
                     <div className="space-y-1">
-                      <div className="flex justify-between items-center text-[11px] font-semibold text-slate-400">
-                        <span>COURSE PROGRESS</span>
-                        <span className="text-slate-700 font-bold">{progress}%</span>
+                      <div className="flex justify-between text-[11px] font-bold">
+                        <span className="text-slate-400">Progress</span>
+                        <span className="text-slate-800">{course.progressPercent}%</span>
                       </div>
-                      <div className="h-1.5 w-full bg-slate-100 rounded-full overflow-hidden">
+                      <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
                         <div
-                          className="h-full rounded-full transition-all duration-500"
-                          style={{
-                            width: `${progress}%`,
-                            backgroundColor: progress === 100 ? "#10B981" : "#6C1D5F",
-                          }}
+                          className={`h-full rounded-full transition-all ${
+                            course.status === "COMPLETED" ? "bg-emerald-600" : "bg-[#6C1D5F]"
+                          }`}
+                          style={{ width: `${course.progressPercent}%` }}
                         />
                       </div>
                     </div>
 
-                    {/* Action button */}
-                    <button
-                      onClick={() => navigate(`/student/courses/${c.id}`)}
-                      className={`w-full flex items-center justify-center gap-2 py-2.5 rounded-xl text-[12px] font-bold shadow-sm transition-all cursor-pointer outline-none border ${
-                        progress === 100
-                          ? "bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border-emerald-200"
-                          : "bg-[#6C1D5F] hover:bg-[#521347] text-white border-[#6C1D5F]"
-                      }`}
-                    >
-                      {progress === 100 ? (
-                        <>
-                          <CheckCircle size={14} /> Review Curriculum
-                        </>
-                      ) : (
-                        <>
-                          <Play size={14} fill="currentColor" /> Resume Course
-                        </>
-                      )}
-                    </button>
+                    <div className="flex items-center gap-2 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => navigate(`/student/courses/${course.courseId}/learn`)}
+                        className="flex-1 py-2.5 px-3 rounded-xl bg-[#6C1D5F] hover:bg-[#4A1E47] text-white text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+                      >
+                        {course.status === "COMPLETED" ? (
+                          <CheckCircle2 size={14} />
+                        ) : (
+                          <Play size={13} className="fill-current" />
+                        )}
+                        <span>{meta.cta}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => navigate(`/student/courses/${course.courseId}`)}
+                        title="Course overview"
+                        className="p-2.5 rounded-xl border border-slate-200 hover:border-[#6C1D5F] text-slate-600 hover:text-[#6C1D5F] cursor-pointer"
+                      >
+                        <ChevronRight size={15} />
+                      </button>
+                    </div>
                   </div>
                 </div>
               </div>

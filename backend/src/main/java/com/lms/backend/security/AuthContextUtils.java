@@ -143,20 +143,53 @@ public final class AuthContextUtils {
         return hasRole("ADMIN");
     }
 
-    public static boolean isManager() {
-        return hasRole("MANAGER");
-    }
-
-    public static boolean isAdminOrManager() {
-        return hasAnyRole("ADMIN", "MANAGER");
-    }
-
     public static boolean isTrainer() {
         return hasRole("TRAINER");
     }
 
     public static boolean isStudent() {
         return hasRole("STUDENT");
+    }
+
+    public static boolean canEditCourseContent() {
+        if (isAdmin()) {
+            return true;
+        }
+        Optional<LmsUserDetails> userOpt = getCurrentUser();
+        if (userOpt.isPresent()) {
+            LmsUserDetails user = userOpt.get();
+            return "TRAINER".equalsIgnoreCase(user.getRole()) && user.isCanEditCourseContent();
+        }
+        return hasAuthorityExact(LmsUserDetails.PERM_COURSE_CONTENT_EDIT);
+    }
+
+    /**
+     * Enforces explicit course-content editing permission when authenticated:
+     * ADMIN is always permitted; TRAINER requires explicit {@code canEditCourseContent} authority
+     * (never implied merely by teaching a course). Unauthenticated plain unit tests behave consistently
+     * with {@link #requireAnyRoleIfAuthenticated(String...)}.
+     */
+    public static void requireCourseContentEditIfAuthenticated() {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth != null && !canEditCourseContent()) {
+            throw new AccessDeniedException(
+                    "Course content editing requires an explicit permission. Teaching a course does not grant content modification access.");
+        }
+    }
+
+    private static boolean hasAuthorityExact(@NonNull String expectedAuthority) {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth == null || !auth.isAuthenticated() || auth instanceof AnonymousAuthenticationToken) {
+            return false;
+        }
+        if (auth.getAuthorities() != null) {
+            for (GrantedAuthority authority : auth.getAuthorities()) {
+                if (authority != null && expectedAuthority.equals(authority.getAuthority())) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     /**

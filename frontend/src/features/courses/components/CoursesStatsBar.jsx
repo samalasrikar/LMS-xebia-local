@@ -8,10 +8,10 @@ export default function CoursesStatsBar({ courses, counts }) {
   ];
 
   return (
-    <div className="grid grid-cols-5 gap-3.5">
+    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3.5">
       {stats.map((s) => (
-        <div key={s.label} className="bg-white border border-slate-200 rounded-xl px-4 py-3.5">
-          <div className="text-[11px] font-semibold text-slate-400 uppercase tracking-wide mb-1.5">
+        <div key={s.label} className="bg-white border border-slate-200 rounded-xl px-4 py-3.5 min-w-0">
+          <div className="text-[11px] font-semibold text-slate-400 uppercase tracking-wide mb-1.5 break-words">
             {s.label}
           </div>
           <div className={`text-[22px] font-bold tracking-tight leading-none ${s.color || "text-slate-900"}`}>

@@ -3,6 +3,7 @@ package com.lms.backend.assessment;
 import com.lms.backend.exception.BadRequestException;
 import com.lms.backend.security.AuthContextUtils;
 import com.lms.backend.security.LmsUserDetails;
+import com.lms.backend.student.StudentAccessResolver;
 import jakarta.persistence.criteria.Predicate;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
@@ -22,6 +23,9 @@ public class AssessmentService {
     @Autowired
     private AssessmentRepository repository;
 
+    @Autowired(required = false)
+    private StudentAccessResolver studentAccessResolver;
+
     @Transactional(readOnly = true)
     public Page<Assessment> getAssessmentsPaginated(@Nullable String query, @NonNull Pageable pageable) {
         return repository.findAll(buildVisibilitySpec(query), pageable);
@@ -37,13 +41,14 @@ public class AssessmentService {
 
     @Transactional
     public Assessment createAssessment(@Nullable Assessment assessment) {
-        AuthContextUtils.requireAnyRoleIfAuthenticated("ADMIN", "MANAGER", "TRAINER");
+        AuthContextUtils.requireAnyRoleIfAuthenticated("ADMIN", "TRAINER");
         if (assessment == null) {
             throw new BadRequestException("Assessment payload is required");
         }
         if (assessment.getName() == null || assessment.getName().isBlank()) {
             throw new BadRequestException("Assessment name is required");
         }
+        verifyTrainerCanManageCourse(assessment.getCourse());
         if (assessment.getStatus() == null || assessment.getStatus().isBlank()) {
             assessment.setStatus("Active");
         }
@@ -55,7 +60,7 @@ public class AssessmentService {
 
     @Transactional
     public Optional<Assessment> updateAssessment(@NonNull Long id, @Nullable Assessment updated) {
-        AuthContextUtils.requireAnyRoleIfAuthenticated("ADMIN", "MANAGER", "TRAINER");
+        AuthContextUtils.requireAnyRoleIfAuthenticated("ADMIN", "TRAINER");
         if (updated == null) {
             throw new BadRequestException("Assessment update payload is required");
         }
@@ -64,6 +69,12 @@ public class AssessmentService {
             return Optional.empty();
         }
         verifyCanModify(existing);
+        if (existing.getCourse() != null && !existing.getCourse().isBlank()) {
+            verifyTrainerCanManageCourse(existing.getCourse());
+        }
+        if (updated.getCourse() != null && !updated.getCourse().isBlank()) {
+            verifyTrainerCanManageCourse(updated.getCourse());
+        }
         if (updated.getName() != null && !updated.getName().isBlank()) {
             existing.setName(updated.getName().trim());
         }
@@ -79,12 +90,15 @@ public class AssessmentService {
 
     @Transactional
     public boolean deleteAssessment(@NonNull Long id) {
-        AuthContextUtils.requireAnyRoleIfAuthenticated("ADMIN", "MANAGER", "TRAINER");
+        AuthContextUtils.requireAnyRoleIfAuthenticated("ADMIN", "TRAINER");
         Assessment existing = repository.findById(id).orElse(null);
         if (existing == null) {
             return false;
         }
         verifyCanModify(existing);
+        if (existing.getCourse() != null && !existing.getCourse().isBlank()) {
+            verifyTrainerCanManageCourse(existing.getCourse());
+        }
         repository.deleteById(id);
         return true;
     }
@@ -138,6 +152,14 @@ public class AssessmentService {
                             cb.isNull(root.get("createdBy")),
                             cb.equal(root.get("createdBy"), user.getId())
                     ));
+                    if (studentAccessResolver != null) {
+                        Set<String> taughtCourses = studentAccessResolver.resolveTrainerCourseTitlesLower(user);
+                        if (taughtCourses.isEmpty()) {
+                            predicates.add(cb.disjunction());
+                        } else {
+                            predicates.add(cb.lower(cb.trim(root.get("course"))).in(taughtCourses));
+                        }
+                    }
                 }
             }
 
@@ -166,6 +188,22 @@ public class AssessmentService {
                     && !assessment.getCreatedBy().equals(currentUserId)) {
                 throw new AccessDeniedException("Trainers cannot access another trainer's draft assessment");
             }
+        }
+    }
+
+    private void verifyTrainerCanManageCourse(@Nullable String courseTitle) {
+        if (!AuthContextUtils.isTrainer() || studentAccessResolver == null) {
+            return;
+        }
+        Optional<LmsUserDetails> currentUserOpt = AuthContextUtils.getCurrentUser();
+        if (currentUserOpt.isEmpty()) {
+            return;
+        }
+        Set<String> taughtTitles = studentAccessResolver.resolveTrainerCourseTitlesLower(
+                Objects.requireNonNull(currentUserOpt.get()));
+        String normalized = courseTitle != null ? courseTitle.trim().toLowerCase(Locale.ROOT) : "";
+        if (normalized.isEmpty() || !taughtTitles.contains(normalized)) {
+            throw new AccessDeniedException("Trainers can only manage assessments for courses they actively teach");
         }
     }
 

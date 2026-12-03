@@ -2,276 +2,376 @@ import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   BookOpen,
-  Award,
-  Calendar,
-  CheckCircle,
+  ClipboardList,
+  HelpCircle,
+  CalendarDays,
+  ArrowRight,
+  Play,
+  CheckCircle2,
   TrendingUp,
+  Layers,
   Clock,
-  AlertCircle,
-  ChevronRight,
-  PlayCircle,
-  Activity,
-  ArrowUpRight,
 } from "lucide-react";
-import courseService from "@/features/courses/services/courseService";
-import { Badge } from "@/shared/components/ui/badge";
-import { Card, CardContent } from "@/shared/components/ui/card";
-import { Progress } from "@/shared/components/ui/progress";
-import { Button } from "@/shared/components/ui/button";
-import api from "@/shared/services/api";
 import { useAuth } from "@/features/auth/context/AuthContext";
+import studentService from "@/features/student/services/studentService";
+import api from "@/shared/services/api";
+import EmptyState from "@/shared/components/EmptyState";
+import { ProtectedImage } from "@/features/courses/components/curriculum/ProtectedMedia";
 
 export default function StudentDashboard() {
   const navigate = useNavigate();
   const { user } = useAuth();
-  const activeStudentId = user?.userId || user?.id || "s4";
-  const [courses, setCourses] = useState([]);
+  const [dashboard, setDashboard] = useState(null);
   const [activities, setActivities] = useState([]);
   const [loading, setLoading] = useState(true);
 
+  const studentId = user?.userId || user?.id;
+
   useEffect(() => {
-    const fetchCourses = async () => {
-      try {
-        const data = await courseService.getAllCourses();
-        setCourses(data || []);
-      } catch (err) {
-        console.error("Failed to load student courses:", err);
-      } finally {
-        setLoading(false);
-      }
+    let active = true;
+    Promise.all([
+      studentService.getStudentDashboard().catch(() => null),
+      studentId
+        ? api
+            .get("/notifications", { params: { role: "student", userId: studentId, page: 0, size: 5 } })
+            .then((res) => (Array.isArray(res.data?.data) ? res.data.data : res.data?.data?.content || []))
+            .catch(() => [])
+        : Promise.resolve([]),
+    ])
+      .then(([dashData, notifData]) => {
+        if (!active) return;
+        setDashboard(dashData);
+        setActivities(Array.isArray(notifData) ? notifData : []);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
     };
+  }, [studentId]);
 
-    const fetchActivities = async () => {
-      try {
-        const res = await api.get("/notifications", {
-          params: { role: user?.role || "student", userId: activeStudentId, page: 0, size: 4 }
-        });
-        if (res.data && res.data.data) {
-          const content = Array.isArray(res.data.data)
-            ? res.data.data
-            : (res.data.data.content || []);
-          setActivities(content);
-        }
-      } catch (err) {
-        console.error("Failed to load activity history:", err);
-      }
-    };
-
-    fetchCourses();
-    fetchActivities();
-  }, [activeStudentId, user?.role]);
-
-  const formatRelativeTime = (dateString) => {
-    if (!dateString) return "";
-    try {
-      const date = new Date(dateString);
-      const now = new Date();
-      const diffMs = now - date;
-      const diffMins = Math.floor(diffMs / 60000);
-      const diffHours = Math.floor(diffMs / 3600000);
-      
-      if (diffMins < 60) return diffMins <= 0 ? "Just now" : `${diffMins}m ago`;
-      else if (diffHours < 24) return `${diffHours}h ago`;
-      else if (diffHours < 48) return "Yesterday";
-      else return date.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
-    } catch (e) {
-      return "";
-    }
+  const studentName = dashboard?.student?.name || user?.name || "Learner";
+  const batchSummary = dashboard?.student?.batchSummary || "Unassigned";
+  const batches = Array.isArray(dashboard?.batches) ? dashboard.batches : [];
+  const summary = dashboard?.summary || {
+    enrolledCoursesCount: 0,
+    inProgressCount: 0,
+    completedCoursesCount: 0,
+    pendingAssignmentsCount: 0,
+    availableQuizzesCount: 0,
+    upcomingEventsCount: 0,
+    overallProgressPercent: 0,
   };
-
-  const getActivityColor = (category) => {
-    switch (category) {
-      case "reminder": return "bg-[#6C1D5F]";
-      case "system": return "bg-amber-500";
-      case "community": return "bg-emerald-500";
-      default: return "bg-slate-400";
-    }
-  };
-
-  const formattedToday = new Date().toLocaleDateString("en-US", {
-    weekday: "long",
-    month: "long",
-    day: "numeric",
-    year: "numeric",
-  });
+  const courses = Array.isArray(dashboard?.courses) ? dashboard.courses : [];
+  const continueCourse = dashboard?.continueLearning || null;
 
   return (
-    <div className="max-w-[1000px] w-full mx-auto px-4 sm:px-6 md:px-8 py-6 sm:py-8 space-y-8 animate-fadeIn">
-      {/* ── Welcome Banner ── */}
-      <section className="relative overflow-hidden bg-gradient-to-br from-[#6C1D5F] via-[#84117C] to-[#4A1E47] rounded-3xl p-6 sm:p-8 text-white shadow-xl shadow-[#6C1D5F]/15">
-        <div className="absolute right-0 bottom-0 top-0 w-1/3 opacity-10 pointer-events-none hidden md:block">
-          <div className="w-full h-full border-[32px] border-white rounded-full translate-x-12 translate-y-12" />
-        </div>
-        <div className="relative z-10 space-y-2.5 max-w-[620px]">
-          <Badge className="bg-white/15 border-none text-white hover:bg-white/20 text-[10px] font-bold uppercase py-1 px-3 rounded-full shrink-0">
-            ⚡ Welcome Back
-          </Badge>
-          <h2 className="text-2xl sm:text-3xl md:text-4xl font-black tracking-tight leading-tight">
-            Welcome back, Alex!
-          </h2>
-          <p className="text-[13.5px] text-white/80 leading-relaxed">
-            Today is {formattedToday}. You're doing great this term—you have completed 78% of your weekly learning goals!
-          </p>
-        </div>
-      </section>
+    <div className="space-y-6 animate-fadeIn pb-8">
+      {/* Welcome Banner */}
+      <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-[#6C1D5F] via-[#84117C] to-[#01AC9F] p-6 sm:p-8 text-white shadow-md">
+        <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+          <div className="space-y-2 max-w-[640px]">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="bg-white/20 backdrop-blur-md px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider">
+                Student Learning Portal
+              </span>
+              {batches.length > 0 ? (
+                batches.map((b) => (
+                  <span
+                    key={b.id}
+                    className="inline-flex items-center gap-1 bg-white/15 px-2.5 py-0.5 rounded-full text-[11px] font-semibold"
+                  >
+                    <Layers size={11} /> {b.name || b.id}
+                  </span>
+                ))
+              ) : (
+                <span className="bg-white/15 px-2.5 py-0.5 rounded-full text-[11px] font-semibold">
+                  Batch: {batchSummary}
+                </span>
+              )}
+            </div>
+            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
+              Welcome back, {studentName}
+            </h1>
+            <p className="text-xs sm:text-[13.5px] text-white/85 leading-relaxed">
+              Resume your enrolled courses, track lesson completion progress, and complete scheduled assessments.
+            </p>
+          </div>
 
-      {/* ── Quick Stats Grid ── */}
-      <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-        {/* Attendance */}
-        <Card className="bg-white border-slate-200/70 shadow-sm hover:shadow-md transition-all h-[135px]">
-          <CardContent className="p-5 flex flex-col justify-between h-full">
-            <div className="flex items-center justify-between w-full">
-              <span className="text-[12px] font-bold text-slate-400 uppercase tracking-wider">Attendance</span>
-              <div className="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center border border-emerald-100">
-                <CheckCircle size={16} />
+          {continueCourse && (
+            <div className="bg-white/15 backdrop-blur-md border border-white/20 rounded-xl p-4 min-w-[260px] max-w-sm space-y-2.5">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-white/80">
+                Continue Learning
+              </span>
+              <h3 className="text-sm font-bold text-white line-clamp-1">{continueCourse.title}</h3>
+              <div className="space-y-1">
+                <div className="flex justify-between text-[11px] text-white/90 font-semibold">
+                  <span>
+                    {continueCourse.completedLessons}/{continueCourse.totalLessons} lessons
+                  </span>
+                  <span>{continueCourse.progressPercent}%</span>
+                </div>
+                <div className="w-full h-1.5 bg-white/25 rounded-full overflow-hidden">
+                  <div
+                    className="h-full bg-white rounded-full transition-all"
+                    style={{ width: `${continueCourse.progressPercent}%` }}
+                  />
+                </div>
               </div>
+              <button
+                type="button"
+                onClick={() => navigate(`/student/courses/${continueCourse.courseId}/learn`)}
+                className="w-full py-2 px-3 rounded-lg bg-white text-[#6C1D5F] hover:bg-slate-50 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+              >
+                <Play size={13} className="fill-current" />
+                {continueCourse.progressPercent > 0 ? "Resume Course" : "Start Course"}
+              </button>
             </div>
-            <div className="w-full">
-              <h3 className="text-2xl font-extrabold text-slate-800 tracking-tight">94%</h3>
-              <Progress value={94} className="h-1.5 mt-2 bg-slate-100" />
-            </div>
-          </CardContent>
-        </Card>
+          )}
+        </div>
+      </div>
 
-        {/* GPA */}
-        <Card className="bg-white border-slate-200/70 shadow-sm hover:shadow-md transition-all h-[135px]">
-          <CardContent className="p-5 flex flex-col justify-between h-full">
-            <div className="flex items-center justify-between w-full">
-              <span className="text-[12px] font-bold text-slate-400 uppercase tracking-wider">Current GPA</span>
-              <div className="w-8 h-8 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center border border-purple-100">
-                <TrendingUp size={16} />
-              </div>
-            </div>
-            <div>
-              <h3 className="text-2xl font-extrabold text-slate-800 tracking-tight">3.8</h3>
-              <p className="text-[11px] text-emerald-600 font-semibold flex items-center gap-0.5 mt-1">
-                <ArrowUpRight size={12} /> +0.2 this term
-              </p>
-            </div>
-          </CardContent>
-        </Card>
+      {/* KPI Metrics */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div
+          onClick={() => navigate("/student/courses")}
+          className="bg-white border border-slate-200 rounded-xl p-4 shadow-xs hover:shadow transition-all cursor-pointer flex items-center justify-between"
+        >
+          <div>
+            <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Enrolled Courses</p>
+            <p className="text-2xl font-black text-slate-900 mt-1">
+              {loading ? "..." : summary.enrolledCoursesCount}
+            </p>
+            <p className="text-[11px] text-slate-500 mt-0.5">
+              {summary.completedCoursesCount} completed · {summary.inProgressCount} active
+            </p>
+          </div>
+          <div className="w-10 h-10 rounded-lg bg-[#6C1D5F]/10 text-[#6C1D5F] flex items-center justify-center">
+            <BookOpen size={18} />
+          </div>
+        </div>
 
+        <div
+          onClick={() => navigate("/student/progress")}
+          className="bg-white border border-slate-200 rounded-xl p-4 shadow-xs hover:shadow transition-all cursor-pointer flex items-center justify-between"
+        >
+          <div>
+            <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Overall Progress</p>
+            <p className="text-2xl font-black text-emerald-700 mt-1">
+              {loading ? "..." : `${summary.overallProgressPercent}%`}
+            </p>
+            <p className="text-[11px] text-slate-500 mt-0.5">Across assigned courses</p>
+          </div>
+          <div className="w-10 h-10 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center">
+            <TrendingUp size={18} />
+          </div>
+        </div>
+
+        <div
+          onClick={() => navigate("/student/assignments")}
+          className="bg-white border border-slate-200 rounded-xl p-4 shadow-xs hover:shadow transition-all cursor-pointer flex items-center justify-between"
+        >
+          <div>
+            <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Pending Assignments</p>
+            <p className="text-2xl font-black text-amber-700 mt-1">
+              {loading ? "..." : summary.pendingAssignmentsCount}
+            </p>
+            <p className="text-[11px] text-slate-500 mt-0.5">Awaiting your submission</p>
+          </div>
+          <div className="w-10 h-10 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center">
+            <ClipboardList size={18} />
+          </div>
+        </div>
+
+        <div
+          onClick={() => navigate("/student/quizzes")}
+          className="bg-white border border-slate-200 rounded-xl p-4 shadow-xs hover:shadow transition-all cursor-pointer flex items-center justify-between"
+        >
+          <div>
+            <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Available Quizzes</p>
+            <p className="text-2xl font-black text-indigo-700 mt-1">
+              {loading ? "..." : summary.availableQuizzesCount}
+            </p>
+            <p className="text-[11px] text-slate-500 mt-0.5">
+              {summary.upcomingEventsCount} upcoming events
+            </p>
+          </div>
+          <div className="w-10 h-10 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center">
+            <HelpCircle size={18} />
+          </div>
+        </div>
+      </div>
+
+      {/* Main Content Grid */}
+      <div className="grid grid-cols-1 xl:grid-cols-3 gap-6 items-start">
         {/* Enrolled Courses */}
-        <Card className="bg-[#6C1D5F]/5 border-[#6C1D5F]/10 shadow-sm hover:shadow-md transition-all h-[135px]">
-          <CardContent className="p-5 flex flex-col justify-between h-full">
-            <div className="flex items-center justify-between w-full">
-              <span className="text-[12px] font-bold text-[#6C1D5F] uppercase tracking-wider">My Courses</span>
-              <div className="w-8 h-8 rounded-xl bg-[#6C1D5F] text-white flex items-center justify-center shadow-sm shadow-[#6C1D5F]/20">
-                <BookOpen size={15} />
-              </div>
-            </div>
-            <div>
-              <h3 className="text-2xl font-extrabold text-[#6C1D5F] tracking-tight">
-                {loading ? "..." : courses.length}
-              </h3>
-              <p className="text-[11px] text-[#6C1D5F]/70 font-semibold mt-1">
-                {courses.length === 1 ? "1 active course" : `${courses.length} active courses`}
-              </p>
-            </div>
-          </CardContent>
-        </Card>
-
-        {/* Pending Tasks */}
-        <Card className="bg-white border-slate-200/70 shadow-sm hover:shadow-md transition-all h-[135px]">
-          <CardContent className="p-5 flex flex-col justify-between h-full">
-            <div className="flex items-center justify-between w-full">
-              <span className="text-[12px] font-bold text-slate-400 uppercase tracking-wider">Pending Tasks</span>
-              <div className="w-8 h-8 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center border border-amber-100">
-                <AlertCircle size={16} />
-              </div>
-            </div>
-            <div>
-              <h3 className="text-2xl font-extrabold text-slate-800 tracking-tight">4</h3>
-              <p className="text-[11px] text-amber-600 font-semibold mt-1">2 due this week</p>
-            </div>
-          </CardContent>
-        </Card>
-      </section>
-
-      {/* ── Bento Grid: Course Progress & Timeline ── */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
-        {/* Course Progress */}
-        <Card className="lg:col-span-2 bg-white border-slate-200/70 shadow-sm p-6 flex flex-col space-y-6">
-          <div className="flex justify-between items-center w-full">
-            <div>
-              <h3 className="text-[16px] font-bold text-slate-800">Course Progress</h3>
-              <p className="text-[11.5px] text-slate-400">Your current standing and progression</p>
-            </div>
+        <div className="xl:col-span-2 space-y-4">
+          <div className="flex items-center justify-between">
+            <h2 className="text-sm font-bold text-slate-800 uppercase tracking-wider">
+              My Enrolled Courses
+            </h2>
             <button
+              type="button"
               onClick={() => navigate("/student/courses")}
-              className="text-[11.5px] font-bold text-[#6C1D5F] hover:underline flex items-center gap-0.5 cursor-pointer bg-transparent border-none outline-none"
+              className="text-xs font-bold text-[#6C1D5F] hover:underline flex items-center gap-1 cursor-pointer"
             >
-              View All <ChevronRight size={13} />
+              View All Courses <ArrowRight size={13} />
             </button>
           </div>
 
-          <div className="space-y-4">
-            {loading ? (
-              [1, 2, 3].map((i) => (
-                <div key={i} className="animate-pulse bg-slate-50 border border-slate-100 rounded-xl h-[80px] p-4" />
-              ))
-            ) : courses.length === 0 ? (
-              <div className="text-center py-6 text-slate-400 text-sm">
-                No active courses. Navigate to the courses tab to get started.
-              </div>
-            ) : (
-              courses.slice(0, 3).map((c, index) => {
-                const progress = [78, 92, 45][index % 3];
-                const color = ["#6C1D5F", "#01AC9F", "#FF6200"][index % 3];
+          {loading ? (
+            <div className="bg-white border border-slate-200 rounded-xl p-10 text-center text-xs text-slate-400">
+              Loading your courses...
+            </div>
+          ) : courses.length === 0 ? (
+            <div className="bg-white border border-slate-200 rounded-xl p-8">
+              <EmptyState
+                icon={BookOpen}
+                title="No courses assigned yet"
+                description="You do not have active course enrolments yet. Please contact your Administrator."
+              />
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {courses.slice(0, 4).map((course) => {
+                const isCompleted = course.status === "COMPLETED";
                 return (
-                  <button
-                    key={c.id}
-                    type="button"
-                    onClick={() => navigate(`/student/courses/${c.id}`)}
-                    className="w-full text-left p-4 rounded-xl border border-slate-100 hover:bg-slate-50/70 hover:border-[#6C1D5F]/20 transition-all flex flex-col justify-between gap-3 cursor-pointer"
+                  <div
+                    key={course.courseId}
+                    onClick={() => navigate(`/student/courses/${course.courseId}/learn`)}
+                    className="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-xs hover:shadow-md hover:border-[#6C1D5F]/40 transition-all cursor-pointer flex flex-col"
                   >
-                    <div className="flex justify-between items-start w-full">
-                      <div>
-                        <h4 className="text-[13.5px] font-bold text-slate-800 line-clamp-1">{c.title}</h4>
-                        <p className="text-[11px] text-slate-400">{c.category || "General Studies"}</p>
-                      </div>
-                      <span className="text-[13.5px] font-extrabold" style={{ color }}>
-                        {progress}%
+                    <div className="h-32 bg-slate-100 relative overflow-hidden">
+                      {course.thumbnail ? (
+                        <ProtectedImage
+                          src={course.thumbnail}
+                          alt={course.title}
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-[#6C1D5F]/15 to-[#01AC9F]/15">
+                          <BookOpen size={28} className="text-[#6C1D5F]" />
+                        </div>
+                      )}
+                      <span
+                        className={`absolute top-2.5 right-2.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${
+                          isCompleted
+                            ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                            : course.status === "IN_PROGRESS"
+                            ? "bg-amber-50 text-amber-800 border-amber-200"
+                            : "bg-white/90 text-slate-700 border-slate-200"
+                        }`}
+                      >
+                        {isCompleted ? "Completed" : course.status === "IN_PROGRESS" ? "In Progress" : "Not Started"}
                       </span>
                     </div>
-                    <Progress value={progress} className="h-2 bg-slate-100" />
-                  </button>
+                    <div className="p-4 space-y-3 flex-1 flex flex-col justify-between">
+                      <div>
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-[#6C1D5F]">
+                          {course.categoryName || "Course"}
+                        </span>
+                        <h3 className="text-sm font-bold text-slate-900 mt-0.5 line-clamp-1">
+                          {course.title}
+                        </h3>
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <div className="flex justify-between text-[11px] font-semibold text-slate-500">
+                          <span>
+                            {course.completedLessons}/{course.totalLessons} lessons
+                          </span>
+                          <span className="text-slate-800">{course.progressPercent}%</span>
+                        </div>
+                        <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                          <div
+                            className={`h-full rounded-full ${
+                              isCompleted ? "bg-emerald-600" : "bg-[#6C1D5F]"
+                            }`}
+                            style={{ width: `${course.progressPercent}%` }}
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  </div>
                 );
-              })
-            )}
-          </div>
-        </Card>
+              })}
+            </div>
+          )}
+        </div>
 
-        {/* Timeline / Recent Activity */}
-        <Card className="lg:col-span-1 bg-white border-slate-200/70 shadow-sm p-6 flex flex-col justify-between space-y-6">
-          <div>
-            <h3 className="text-[16px] font-bold text-slate-800">Recent Activity</h3>
-            <p className="text-[11.5px] text-slate-400">Updates and submissions feed</p>
+        {/* Upcoming Activity & Quick Links */}
+        <div className="space-y-4">
+          <div className="flex items-center justify-between">
+            <h2 className="text-sm font-bold text-slate-800 uppercase tracking-wider">
+              Recent Notifications
+            </h2>
+            <button
+              type="button"
+              onClick={() => navigate("/student/notifications")}
+              className="text-xs font-bold text-[#6C1D5F] hover:underline cursor-pointer"
+            >
+              View All
+            </button>
           </div>
 
-          <div className="relative border-l-2 border-slate-100 pl-4 ml-2 space-y-5 py-2 flex-1">
-            {activities.length > 0 ? (
-              activities.map((activity, idx) => (
-                <div key={activity.id || idx} className="relative space-y-0.5">
-                  <div className={`absolute w-3 h-3 ${getActivityColor(activity.category)} rounded-full -left-[22px] top-1.5 border-2 border-white shadow-sm`} />
-                  <span className="text-[10px] font-bold text-slate-400">{formatRelativeTime(activity.createdAt)}</span>
-                  <p className="text-[12px] font-bold text-slate-700">{activity.title}</p>
-                  <p className="text-[11px] text-slate-400 line-clamp-1">{activity.description}</p>
+          <div className="bg-white border border-slate-200 rounded-xl shadow-xs divide-y divide-slate-100">
+            {activities.length === 0 ? (
+              <div className="p-8 text-center text-xs text-slate-400">
+                No recent notifications yet.
+              </div>
+            ) : (
+              activities.slice(0, 5).map((item) => (
+                <div key={item.id} className="p-3.5 space-y-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-slate-800 truncate">{item.title}</span>
+                    {!item.isRead && (
+                      <span className="w-2 h-2 rounded-full bg-[#6C1D5F] shrink-0" />
+                    )}
+                  </div>
+                  <p className="text-[11px] text-slate-500 line-clamp-2">{item.description}</p>
                 </div>
               ))
-            ) : (
-              <div className="text-[12px] text-slate-400 py-4">No recent activity found.</div>
             )}
           </div>
 
-          <Button
-            onClick={() => navigate("/student/notifications")}
-            variant="outline"
-            className="w-full py-2.5 border-slate-200 hover:border-[#6C1D5F] text-[#6C1D5F] hover:bg-[#6C1D5F]/5 rounded-xl text-[12px] font-bold transition-all cursor-pointer h-10"
-          >
-            View Activity History
-          </Button>
-        </Card>
+          <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-2.5 shadow-xs">
+            <h3 className="text-xs font-bold text-slate-800 uppercase tracking-wider">
+              Quick Navigation
+            </h3>
+            <button
+              type="button"
+              onClick={() => navigate("/student/events")}
+              className="w-full p-2.5 rounded-lg border border-slate-200 hover:border-[#6C1D5F] flex items-center justify-between text-xs font-semibold text-slate-700 cursor-pointer"
+            >
+              <span className="flex items-center gap-2">
+                <CalendarDays size={14} className="text-[#6C1D5F]" /> Browse Events ({summary.upcomingEventsCount})
+              </span>
+              <ArrowRight size={13} />
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate("/student/progress")}
+              className="w-full p-2.5 rounded-lg border border-slate-200 hover:border-[#6C1D5F] flex items-center justify-between text-xs font-semibold text-slate-700 cursor-pointer"
+            >
+              <span className="flex items-center gap-2">
+                <CheckCircle2 size={14} className="text-emerald-600" /> View My Progress
+              </span>
+              <ArrowRight size={13} />
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate("/change-password")}
+              className="w-full p-2.5 rounded-lg border border-slate-200 hover:border-[#6C1D5F] flex items-center justify-between text-xs font-semibold text-slate-700 cursor-pointer"
+            >
+              <span className="flex items-center gap-2">
+                <Clock size={14} className="text-slate-500" /> Security &amp; Password
+              </span>
+              <ArrowRight size={13} />
+            </button>
+          </div>
+        </div>
       </div>
     </div>
   );

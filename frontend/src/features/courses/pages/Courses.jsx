@@ -187,19 +187,19 @@ export default function Courses() {
 
       {/* ── Course Analytics Dialog ── */}
       <Dialog open={analyticsCourse !== null} onOpenChange={(open) => !open && setAnalyticsCourse(null)}>
-        <DialogContent className="max-w-md bg-white p-6 rounded-2xl shadow-xl border border-slate-200">
+        <DialogContent size="md" className="bg-white p-6 rounded-2xl shadow-xl border border-slate-200">
           {analyticsCourse && (
             <>
               <DialogHeader className="flex flex-row items-center gap-3 border-b border-slate-100 pb-3">
-                <div className="w-10 h-10 rounded-lg bg-purple-50 text-purple-600 flex items-center justify-center">
+                <div className="w-10 h-10 rounded-lg bg-purple-50 text-purple-600 flex items-center justify-center shrink-0">
                   <TrendingUp size={20} />
                 </div>
-                <div>
+                <div className="min-w-0">
                   <DialogTitle className="text-[16px] font-black text-slate-800">Course Analytics</DialogTitle>
-                  <DialogDescription className="text-[11px] text-slate-400">Key metrics for "{analyticsCourse.title}"</DialogDescription>
+                  <DialogDescription className="text-[11px] text-slate-400 break-words [overflow-wrap:anywhere]">Key metrics for &ldquo;{analyticsCourse.title}&rdquo;</DialogDescription>
                 </div>
               </DialogHeader>
-              <div className="space-y-3.5 my-4">
+              <div className="space-y-3.5 my-4 min-w-0 [overflow-wrap:anywhere]">
                 <div className="flex justify-between items-center text-[12.5px] border-b border-slate-50 pb-2">
                   <span className="text-slate-500 font-medium">Category</span>
                   <span className="font-semibold text-slate-800">{analyticsCourse.category}</span>

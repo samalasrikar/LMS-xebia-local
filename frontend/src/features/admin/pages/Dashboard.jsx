@@ -170,7 +170,7 @@ export default function Dashboard() {
                 <DialogDescription className="text-[11px] text-slate-400">Real-time status of security controls</DialogDescription>
               </div>
             </DialogHeader>
-            <div className="space-y-3.5 my-4">
+            <div className="space-y-3.5 my-4 min-w-0 [overflow-wrap:anywhere]">
               <div className="flex justify-between items-center text-[12.5px] border-b border-slate-50 pb-2">
                 <span className="text-slate-500 font-medium">Firewall Status</span>
                 <span className="font-semibold text-emerald-600">Active & Shielded</span>
@@ -196,7 +196,7 @@ export default function Dashboard() {
                 <span className="font-semibold text-slate-700">1 session (this one)</span>
               </div>
             </div>
-            <div className="flex justify-end gap-2 mt-4 pt-2 border-t border-slate-100">
+            <div className="flex justify-end gap-2 mt-4 pt-3 border-t border-slate-100">
               <button
                 onClick={() => setShowSecurity(false)}
                 className="px-4 py-2 text-[12px] font-bold text-slate-500 hover:text-slate-700 bg-slate-50 hover:bg-slate-100 rounded-xl transition-colors border border-slate-200 cursor-pointer outline-none"
@@ -219,7 +219,7 @@ export default function Dashboard() {
                 <DialogDescription className="text-[11px] text-slate-400">Detailed latency and availability statistics</DialogDescription>
               </div>
             </DialogHeader>
-            <div className="space-y-3.5 my-4">
+            <div className="space-y-3.5 my-4 min-w-0 [overflow-wrap:anywhere]">
               {[
                 { name: "API Services", uptime: "100% Uptime", latency: "12ms avg", status: "Operational" },
                 { name: "Video Streaming", uptime: "99.98% Uptime", latency: "45ms avg", status: "Operational" },
@@ -242,7 +242,7 @@ export default function Dashboard() {
                 <span className="font-bold text-slate-800">86ms</span>
               </div>
             </div>
-            <div className="flex justify-end gap-2 mt-4 pt-2 border-t border-slate-100">
+            <div className="flex justify-end gap-2 mt-4 pt-3 border-t border-slate-100">
               <button
                 onClick={() => setShowSystemStatus(false)}
                 className="px-4 py-2 text-[12px] font-bold text-slate-500 hover:text-slate-700 bg-slate-50 hover:bg-slate-100 rounded-xl transition-colors border border-slate-200 cursor-pointer outline-none"
@@ -265,7 +265,7 @@ export default function Dashboard() {
                 <DialogDescription className="text-[11px] text-slate-400">Enterprise support contacts and guidelines</DialogDescription>
               </div>
             </DialogHeader>
-            <div className="space-y-3.5 my-4">
+            <div className="space-y-3.5 my-4 min-w-0 [overflow-wrap:anywhere]">
               <p className="text-[12.5px] text-slate-500 leading-relaxed">
                 If you encounter any platform issues, need workspace adjustments, or require infrastructure scaling, please reach out to Xebia IT Administration.
               </p>
@@ -289,7 +289,7 @@ export default function Dashboard() {
                 Operational hours are Monday through Friday, 9:00 AM – 6:00 PM EST. For high severity outages, the automated paging system is active 24/7.
               </div>
             </div>
-            <div className="flex justify-end gap-2 mt-4 pt-2 border-t border-slate-100">
+            <div className="flex justify-end gap-2 mt-4 pt-3 border-t border-slate-100">
               <button
                 onClick={() => setShowHelpDesk(false)}
                 className="px-4 py-2 text-[12px] font-bold text-slate-500 hover:text-slate-700 bg-slate-50 hover:bg-slate-100 rounded-xl transition-colors border border-slate-200 cursor-pointer outline-none"
