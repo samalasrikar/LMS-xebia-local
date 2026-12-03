@@ -45,7 +45,7 @@ const SubmissionCard = React.memo(function SubmissionCard({
         {sub.status === "Graded" && (
           <div className="bg-emerald-50/30 p-4 rounded-xl border border-emerald-100/50 space-y-2">
             <div className="flex justify-between items-center">
-              <span className="text-[10px] font-bold text-emerald-700 uppercase tracking-wider">Manager Feedback</span>
+              <span className="text-[10px] font-bold text-emerald-700 uppercase tracking-wider">Trainer Feedback</span>
               <span className="text-[13px] font-extrabold text-emerald-600">{sub.score} / 100</span>
             </div>
             <p className="text-[12.5px] text-slate-650 leading-relaxed">
@@ -58,7 +58,7 @@ const SubmissionCard = React.memo(function SubmissionCard({
           <div className="bg-slate-50 p-4 rounded-xl border border-slate-100 border-dashed flex items-center justify-center min-h-[70px]">
             <p className="text-[12px] text-slate-400 font-semibold flex items-center gap-1.5">
               <Clock size={14} className="animate-spin text-amber-500" />
-              Awaiting review from assigned manager.
+              Awaiting review from assigned trainer.
             </p>
           </div>
         )}

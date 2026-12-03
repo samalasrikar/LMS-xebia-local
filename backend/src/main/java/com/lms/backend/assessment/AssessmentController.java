@@ -46,14 +46,14 @@ public class AssessmentController {
     }
 
     @PostMapping
-    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'TRAINER')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'TRAINER')")
     public ResponseEntity<ApiResponse<Assessment>> createAssessment(@RequestBody Assessment assessment) {
         Assessment created = service.createAssessment(assessment);
         return ResponseEntity.status(HttpStatus.CREATED).body(new ApiResponse<>(created));
     }
 
     @PutMapping("/{id}")
-    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'TRAINER')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'TRAINER')")
     public ResponseEntity<ApiResponse<Assessment>> updateAssessment(
             @PathVariable @NonNull Long id,
             @RequestBody Assessment assessment) {
@@ -63,7 +63,7 @@ public class AssessmentController {
     }
 
     @DeleteMapping("/{id}")
-    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'TRAINER')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'TRAINER')")
     public ResponseEntity<ApiResponse<Boolean>> deleteAssessment(@PathVariable @NonNull Long id) {
         boolean deleted = service.deleteAssessment(id);
         return deleted

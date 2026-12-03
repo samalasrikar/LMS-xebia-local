@@ -63,9 +63,10 @@ export default function CurriculumSidebar({
   handleMoveModule,
   handleMoveSubModule,
   loadCurriculumData,
+  className = "",
 }) {
   return (
-    <aside className="w-[300px] bg-slate-50 border-r border-slate-200 flex flex-col shrink-0">
+    <aside className={`w-[300px] bg-slate-50 border-r border-slate-200 flex flex-col shrink-0 min-w-0 ${className}`}>
       {/* ── Search Header ── */}
       <div className="p-4 border-b border-slate-200/60 flex flex-col gap-2.5 shrink-0 bg-white shadow-[0_1px_2px_rgba(0,0,0,0.02)]">
         <div className="flex items-center justify-between">

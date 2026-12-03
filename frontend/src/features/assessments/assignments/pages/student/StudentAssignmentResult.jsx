@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import assignmentService from "../../services/assignmentService";
+import { useAuth } from "@/features/auth/context/AuthContext";
 import { ChevronRight, FileText, ArrowLeft } from "lucide-react";
 
 import Breadcrumbs from "../../components/shared/Breadcrumbs";
@@ -12,13 +13,18 @@ import ScoreGauge from "../../components/shared/ScoreGauge";
 export default function StudentAssignmentResult() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const { user } = useAuth();
   const [assignment, setAssignment] = useState(null);
   const [submission, setSubmission] = useState(null);
   const [loading, setLoading] = useState(true);
 
-  const studentId = "s4";
+  const studentId = user?.userId || user?.id || "";
 
   useEffect(() => {
+    if (!studentId) {
+      setLoading(false);
+      return;
+    }
     Promise.all([
       assignmentService.getAssignmentById(id),
       assignmentService.getStudentSubmissions(studentId)
@@ -33,7 +39,7 @@ export default function StudentAssignmentResult() {
     }).catch(() => {
       setLoading(false);
     });
-  }, [id]);
+  }, [id, studentId]);
 
   const breadcrumbItems = [
     { label: "Dashboard", to: "/student" },

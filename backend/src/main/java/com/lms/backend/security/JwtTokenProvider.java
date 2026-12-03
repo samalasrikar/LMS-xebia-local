@@ -45,6 +45,8 @@ public class JwtTokenProvider {
                 .claim("userId", user.getId())
                 .claim("role", user.getRole())
                 .claim("name", user.getName())
+                .claim("tv", user.getTokenVersion())
+                .claim("mcp", user.isMustChangePassword())
                 .issuedAt(now)
                 .expiration(expiry)
                 .signWith(signingKey)
@@ -70,6 +72,10 @@ public class JwtTokenProvider {
 
     public String getEmailFromToken(String token) {
         return parseClaims(token).getSubject();
+    }
+
+    public Integer getTokenVersionFromToken(String token) {
+        return parseClaims(token).get("tv", Integer.class);
     }
 
     public long getExpirationMs() {

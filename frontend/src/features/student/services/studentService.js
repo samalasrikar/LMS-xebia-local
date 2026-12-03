@@ -9,6 +9,58 @@ const studentService = {
     const response = await api.post("/students", studentData, config);
     return response.data;
   },
+  getStudentById: async (id, config) => {
+    const response = await api.get(`/students/${id}`, config);
+    return response.data;
+  },
+  updateStudent: async (id, studentData, config) => {
+    const response = await api.put(`/students/${id}`, studentData, config);
+    return response.data;
+  },
+  updateStudentStatus: async (id, active, config) => {
+    const response = await api.patch(`/students/${id}/status`, { active }, config);
+    return response.data;
+  },
+  resetStudentPassword: async (id, config) => {
+    const response = await api.post(`/students/${id}/reset-password`, null, config);
+    return response.data;
+  },
+  assignStudentBatches: async (id, batchIds, config) => {
+    const response = await api.put(`/students/${id}/batches`, { batchIds }, config);
+    return response.data;
+  },
+  assignStudentCourses: async (id, courseIds, config) => {
+    const response = await api.put(`/students/${id}/courses`, { courseIds }, config);
+    return response.data;
+  },
+  getPasswordResetAudits: async (id, config) => {
+    const response = await api.get(`/students/${id}/password-reset-audits`, config);
+    return response.data;
+  },
+  getStudentDashboard: async (config) => {
+    const response = await api.get("/student/dashboard", config);
+    return response.data?.data;
+  },
+  getEnrolledCourses: async (config) => {
+    const response = await api.get("/student/courses", config);
+    return response.data?.data || [];
+  },
+  getStudentProgress: async (config) => {
+    const response = await api.get("/student/progress", config);
+    return response.data?.data || [];
+  },
+  getCourseWorkspace: async (courseId, config) => {
+    const response = await api.get(`/student/courses/${courseId}/workspace`, config);
+    return response.data?.data;
+  },
+  recordLessonAccess: async (subModuleId, config) => {
+    const response = await api.post(`/student/lessons/${subModuleId}/access`, null, config);
+    return response.data?.data;
+  },
+  markLessonCompleted: async (subModuleId, completed = true, config) => {
+    const response = await api.post(`/student/lessons/${subModuleId}/complete`, { completed }, config);
+    return response.data?.data;
+  },
   getGradesPaginated: async (params, config) => {
     const response = await api.get("/grades", { ...config, params });
     return response.data;

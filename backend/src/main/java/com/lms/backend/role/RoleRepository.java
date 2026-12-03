@@ -5,7 +5,9 @@ import org.springframework.stereotype.Repository;
 
 import java.util.List;
 import java.util.Optional;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 /**
  * Repository for the {@link Role} entity.
@@ -31,4 +33,8 @@ public interface RoleRepository extends JpaRepository<Role, Long> {
 
     @Query("SELECT r.name FROM Role r")
     List<String> findAllNames();
+
+    @Modifying
+    @Query("DELETE FROM Role r WHERE UPPER(TRIM(r.name)) = UPPER(TRIM(:name))")
+    int deleteByNameIgnoreCase(@Param("name") String name);
 }

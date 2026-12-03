@@ -4,6 +4,7 @@ import { Search, Filter, Calendar, MapPin, ArrowRight } from "lucide-react";
 import AppLayout from "@/app/layouts/AppLayout";
 import eventService from "../services/eventService";
 import EmptyState from "@/shared/components/EmptyState";
+import { ProtectedImage } from "@/features/courses/components/curriculum/ProtectedMedia";
 
 export default function EventsCatalog() {
   const navigate = useNavigate();
@@ -73,15 +74,6 @@ export default function EventsCatalog() {
       return { text: `Ends in ${diffDays} days`, classes: "bg-amber-50 text-amber-600 border border-amber-100" };
     }
     return { text: "Open", classes: "bg-emerald-50 text-emerald-600 border border-emerald-100" };
-  };
-
-  const getEventImageUrl = (url) => {
-    if (!url) return "";
-    if (url.startsWith("/uploads/")) {
-      const backendHost = import.meta.env.VITE_API_URL?.replace("/api", "") || "http://localhost:8080";
-      return `${backendHost}${url}`;
-    }
-    return url;
   };
 
   // Filter events locally by category and search
@@ -168,22 +160,11 @@ export default function EventsCatalog() {
                 <div>
                   <div className="relative h-44 bg-slate-50 border-b border-slate-100 flex items-center justify-center overflow-hidden">
                     {event.imageUrl ? (
-                      <>
-                        <img
-                          className="w-full h-full object-cover"
-                          src={getEventImageUrl(event.imageUrl)}
-                          alt={event.title}
-                          loading="lazy"
-                          onError={(e) => {
-                            e.target.style.display = "none";
-                            const fallback = e.target.parentElement.querySelector(".img-fallback");
-                            if (fallback) fallback.style.display = "flex";
-                          }}
-                        />
-                        <div className="img-fallback hidden w-full h-full items-center justify-center text-slate-300 font-black text-xl uppercase">
-                          Xebia LMS
-                        </div>
-                      </>
+                      <ProtectedImage
+                        className="w-full h-full object-cover"
+                        src={event.imageUrl}
+                        alt={event.title}
+                      />
                     ) : (
                       <div className="text-slate-300 font-black text-xl uppercase">Xebia LMS</div>
                     )}

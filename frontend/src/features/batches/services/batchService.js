@@ -24,6 +24,20 @@ const batchService = {
   deleteBatch: async (id, config) => {
     const response = await api.delete(`/batches/${id}`, config);
     return response.data.data;
+  },
+
+  getBatchTrainerAssignments: async (id, config) => {
+    const response = await api.get(`/batches/${encodeURIComponent(id)}/trainer-assignments`, config);
+    return response.data.data;
+  },
+
+  assignTrainersToBatchCourse: async (batchId, courseId, trainerIds, config) => {
+    const response = await api.put(
+      `/batches/${encodeURIComponent(batchId)}/courses/${courseId}/trainers`,
+      { trainerIds },
+      config
+    );
+    return response.data.data;
   }
 };
 

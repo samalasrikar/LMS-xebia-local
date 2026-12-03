@@ -56,7 +56,7 @@ public class CertificateService {
 
     @Transactional
     public Certificate issueCertificate(@Nullable Certificate certificate) {
-        AuthContextUtils.requireAnyRoleIfAuthenticated("ADMIN", "MANAGER", "TRAINER");
+        AuthContextUtils.requireAnyRoleIfAuthenticated("ADMIN", "TRAINER");
         if (certificate == null) {
             throw new BadRequestException("Certificate payload is required");
         }
@@ -94,7 +94,7 @@ public class CertificateService {
 
     @Transactional
     public boolean deleteCertificate(@NonNull String id) {
-        AuthContextUtils.requireAnyRoleIfAuthenticated("ADMIN", "MANAGER");
+        AuthContextUtils.requireAnyRoleIfAuthenticated("ADMIN");
         if (id == null || id.isBlank()) {
             return false;
         }

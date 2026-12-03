@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 
 import { Button } from "@/shared/components/ui/button";
+import { useAuth } from "@/features/auth/context/AuthContext";
 import { Badge } from "@/shared/components/ui/badge";
 import { Card, CardContent } from "@/shared/components/ui/card";
 import {
@@ -27,15 +28,16 @@ import {
 
 export default function StudentAssignmentDashboard() {
   const navigate = useNavigate();
+  const { user } = useAuth();
   const [assignments, setAssignments] = useState([]);
   const [stats, setStats] = useState({ pending: 0, submitted: 0, reviewed: 0, overdue: 0, lateSubmitted: 0 });
   const [filterStatus, setFilterStatus] = useState("All");
   const [sortOrder, setSortOrder] = useState("Newest");
-  
-  // Student ID hardcoded to s4 (Jane Doe) or s1 (Alex Mercer) to match designs
-  const studentId = "s4";
+
+  const studentId = user?.userId || user?.id || "";
 
   useEffect(() => {
+    if (!studentId) return;
     assignmentService.getAssignments(studentId).then(data => {
       setAssignments(data || []);
     });
@@ -44,7 +46,7 @@ export default function StudentAssignmentDashboard() {
         setStats(data);
       }
     });
-  }, []);
+  }, [studentId]);
 
   const filteredAssignments = useMemo(() => {
     let filtered = [...assignments];

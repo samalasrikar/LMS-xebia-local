@@ -37,7 +37,7 @@ export default function StudentLayout() {
       >
         <StudentTopbar onOpenMobileMenu={() => setMobileOpen(true)} />
 
-        <main className="flex-1 overflow-y-auto">
+        <main className="flex-1 min-w-0 overflow-y-auto overflow-x-hidden">
           <Outlet />
         </main>
       </div>

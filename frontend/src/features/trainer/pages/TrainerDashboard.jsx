@@ -13,14 +13,17 @@ import {
   ChevronRight,
   TrendingUp,
   Inbox,
-  UserCheck
+  UserCheck,
+  Shield,
 } from "lucide-react";
 import AppLayout from "@/app/layouts/AppLayout";
 import assignmentService from "@/features/assessments/assignments/services/assignmentService";
 import quizService from "@/features/assessments/quizzes/services/quizService";
+import { useAuth } from "@/features/auth/context/AuthContext";
 
 export default function TrainerDashboard() {
   const navigate = useNavigate();
+  const { user } = useAuth();
   const [assignments, setAssignments] = useState([]);
   const [batches, setBatches] = useState([]);
   const [submissions, setSubmissions] = useState([]);
@@ -62,13 +65,31 @@ export default function TrainerDashboard() {
     ).slice(0, 5); // limit to top 5
   }, [submissions]);
 
+  const teachingScopeSummary = useMemo(() => {
+    const courseMap = new Map();
+    let pairsCount = 0;
+    batches.forEach((b) => {
+      const batchCourses = Array.isArray(b.courses) ? b.courses : [];
+      pairsCount += batchCourses.length;
+      batchCourses.forEach((c) => {
+        if (c?.id != null && !courseMap.has(String(c.id))) {
+          courseMap.set(String(c.id), c.title || `Course ${c.id}`);
+        }
+      });
+    });
+    return {
+      courseCount: courseMap.size,
+      pairsCount,
+    };
+  }, [batches]);
+
   // Compute stats card values
   const stats = useMemo(() => {
     return [
       {
         label: "Active Batches",
         value: batches.length,
-        description: `${batches.filter(b => b.status === "Active").length} Currently running`,
+        description: `${teachingScopeSummary.courseCount} Course${teachingScopeSummary.courseCount === 1 ? "" : "s"} · ${teachingScopeSummary.pairsCount} Teaching Pair${teachingScopeSummary.pairsCount === 1 ? "" : "s"}`,
         icon: Layers,
         color: "from-blue-500 to-indigo-600",
         bgLight: "bg-blue-50/50",
@@ -103,7 +124,7 @@ export default function TrainerDashboard() {
         iconColor: "text-emerald-600"
       }
     ];
-  }, [batches, assignments, gradebookStats, quizStats]);
+  }, [batches, assignments, gradebookStats, quizStats, teachingScopeSummary]);
 
   const quickActions = [
     {
@@ -121,9 +142,9 @@ export default function TrainerDashboard() {
       color: "border-indigo-100 hover:border-indigo-500 text-indigo-600 hover:bg-indigo-50/50"
     },
     {
-      title: "Add New Batch",
-      desc: "Initialize a new course cohort and configure capacity",
-      path: "/trainer/batches/create",
+      title: "My Batches & Courses",
+      desc: "Inspect your assigned cohorts and curriculum modules",
+      path: "/trainer/courses",
       icon: Layers,
       color: "border-blue-100 hover:border-blue-500 text-blue-600 hover:bg-blue-50/50"
     },
@@ -148,12 +169,18 @@ export default function TrainerDashboard() {
           <div className="absolute right-0 top-0 translate-x-12 -translate-y-12 w-64 h-64 rounded-full bg-white/5 pointer-events-none" />
           <div className="absolute right-12 bottom-0 translate-y-24 w-48 h-48 rounded-full bg-white/5 pointer-events-none" />
           
-          <div className="relative z-10 space-y-2.5 max-w-[620px]">
-            <span className="bg-white/25 backdrop-blur-md px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider">
-              Trainer Workspace
-            </span>
+          <div className="relative z-10 space-y-2.5 max-w-[660px]">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="bg-white/25 backdrop-blur-md px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider">
+                Trainer Workspace
+              </span>
+              <span className="inline-flex items-center gap-1 bg-white/15 backdrop-blur-md px-2.5 py-1 rounded-full text-[10px] font-semibold">
+                <Shield size={11} />
+                {user?.canEditCourseContent ? "Assigned Course Content Editor" : "Teaching Read-Only Mode"}
+              </span>
+            </div>
             <h1 className="text-2xl md:text-3xl font-extrabold tracking-tight">
-              Welcome back, Instructor! 🎓
+              Welcome back, {user?.name || "Instructor"}!
             </h1>
             <p className="text-[13.5px] text-white/80 leading-relaxed max-w-[550px]">
               Track course activities, review student submissions, and dispatch new assignments or quizzes to your active cohorts.
@@ -313,7 +340,7 @@ export default function TrainerDashboard() {
               onClick={() => navigate("/trainer/batches")}
               className="text-[11px] font-bold text-[#6C1D5F] hover:text-[#4A1E47] transition-colors flex items-center gap-1 cursor-pointer"
             >
-              Manage Batches <ArrowRight size={12} />
+              View All Batches <ArrowRight size={12} />
             </button>
           </div>
 
@@ -322,25 +349,39 @@ export default function TrainerDashboard() {
               <div className="col-span-full py-8 text-center text-slate-400 text-xs">Loading batches...</div>
             ) : batches.length === 0 ? (
               <div className="col-span-full py-12 bg-white rounded-xl border border-slate-200/80 text-center text-slate-400 text-xs">
-                No active cohorts found. Click "Add New Batch" to get started.
+                No cohorts assigned yet. Contact your Administrator to be allocated to a batch.
               </div>
             ) : (
               batches.slice(0, 3).map((batch) => {
                 const percent = Math.min(100, Math.round((batch.enrolled / (batch.capacity || 1)) * 100));
+                const taughtCourses = Array.isArray(batch.courses) ? batch.courses : [];
                 return (
                   <div
                     key={batch.id}
-                    className="bg-white rounded-xl border border-slate-200/80 p-5 shadow-sm hover:shadow transition-all space-y-4 flex flex-col justify-between"
+                    className="bg-white rounded-xl border border-slate-200/80 p-5 shadow-sm hover:shadow transition-all space-y-4 flex flex-col justify-between min-w-0"
                   >
-                    <div className="space-y-1">
-                      <div className="flex items-center justify-between">
+                    <div className="space-y-1.5 min-w-0">
+                      <div className="flex items-center justify-between gap-2">
                         <span className="bg-[#6C1D5F]/10 text-[#6C1D5F] text-[9px] font-bold px-2 py-0.5 rounded border border-[#6C1D5F]/10">
                           {batch.id}
                         </span>
                         <span className="text-[10px] text-slate-400 font-semibold uppercase">{batch.status}</span>
                       </div>
-                      <h4 className="text-xs font-bold text-slate-700 pt-1 line-clamp-1">{batch.name}</h4>
-                      <p className="text-[10px] text-slate-400 leading-normal line-clamp-1">{batch.title || batch.course}</p>
+                      <h4 className="text-xs font-bold text-slate-700 pt-1 [overflow-wrap:anywhere]">{batch.name}</h4>
+                      {taughtCourses.length > 0 ? (
+                        <div className="flex flex-wrap gap-1 pt-0.5">
+                          {taughtCourses.map((course) => (
+                            <span
+                              key={course.id}
+                              className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[10px] font-semibold [overflow-wrap:anywhere]"
+                            >
+                              {course.title}
+                            </span>
+                          ))}
+                        </div>
+                      ) : (
+                        <p className="text-[10px] text-slate-400 leading-normal">No courses assigned in this batch</p>
+                      )}
                     </div>
 
                     <div className="space-y-1.5">

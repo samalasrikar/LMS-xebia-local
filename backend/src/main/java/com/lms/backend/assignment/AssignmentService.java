@@ -1,7 +1,15 @@
 package com.lms.backend.assignment;
 
+import com.lms.backend.batch.Batch;
+import com.lms.backend.batch.BatchRepository;
+import com.lms.backend.enrolment.CourseEnrolment;
+import com.lms.backend.enrolment.CourseEnrolmentRepository;
 import com.lms.backend.exception.BadRequestException;
+import com.lms.backend.notification.NotificationService;
+import com.lms.backend.security.AuthContextUtils;
+import com.lms.backend.security.LmsUserDetails;
 import com.lms.backend.student.Student;
+import com.lms.backend.student.StudentAccessResolver;
 import com.lms.backend.student.StudentRepository;
 import com.lms.backend.submission.Submission;
 import com.lms.backend.submission.SubmissionRepository;
@@ -13,6 +21,7 @@ import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.lang.NonNull;
 import org.springframework.lang.Nullable;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -20,13 +29,16 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 
 @Service
 @Transactional(readOnly = true)
@@ -44,35 +56,90 @@ public class AssignmentService {
     private SubmissionRepository submissionRepository;
 
     @Autowired
-    private com.lms.backend.notification.NotificationService notificationService;
+    private NotificationService notificationService;
+
+    @Autowired(required = false)
+    private StudentAccessResolver studentAccessResolver;
+
+    @Autowired(required = false)
+    private BatchRepository batchRepository;
+
+    @Autowired(required = false)
+    private CourseEnrolmentRepository courseEnrolmentRepository;
 
     public List<Assignment> getAllAssignments() {
+        Optional<LmsUserDetails> currentUserOpt = AuthContextUtils.getCurrentUser();
+        if (currentUserOpt.isPresent() && AuthContextUtils.isStudent() && studentAccessResolver != null) {
+            String studentId = studentAccessResolver.resolvePrimaryStudentId(Objects.requireNonNull(currentUserOpt.get()));
+            return getAssignmentsForStudent(studentId);
+        }
+
         List<Assignment> assignments = assignmentRepository.findAll();
-        assignments.forEach(this::updateAssignmentStatusBasedOnDueDate);
+        if (currentUserOpt.isPresent() && AuthContextUtils.isTrainer() && studentAccessResolver != null) {
+            StudentAccessResolver.TrainerTeachingScope scope =
+                    studentAccessResolver.resolveTrainerTeachingScope(Objects.requireNonNull(currentUserOpt.get()));
+            List<Assignment> filtered = new ArrayList<>();
+            for (Assignment a : assignments) {
+                if (isAssignmentAccessibleToTrainer(a, scope, false)) {
+                    updateAssignmentStatusBasedOnDueDate(a);
+                    filtered.add(a);
+                }
+            }
+            return filtered;
+        }
+
+        for (Assignment a : assignments) {
+            updateAssignmentStatusBasedOnDueDate(a);
+        }
         return assignments;
     }
 
-    public List<Assignment> getAssignmentsForStudent(@NonNull String studentId) {
-        if (studentId == null || studentId.isBlank()) {
-            return Collections.emptyList();
-        }
-        Optional<Student> studentOpt = studentRepository.findById(studentId);
-        if (studentOpt.isEmpty()) {
+    public List<Assignment> getAssignmentsForStudent(@NonNull String requestedStudentId) {
+        String effectiveId = studentAccessResolver != null
+                ? studentAccessResolver.resolveEffectiveStudentId(requestedStudentId)
+                : requestedStudentId;
+        if (effectiveId == null || effectiveId.isBlank()) {
             return Collections.emptyList();
         }
 
-        Student student = studentOpt.get();
-        List<Assignment> assigned = assignmentRepository.findAll().stream()
-                .filter(assignment -> !"Draft".equalsIgnoreCase(assignment.getStatus()))
-                .filter(assignment -> isAssignmentVisibleToStudent(assignment, student))
-                .toList();
+        Student student = studentRepository.findById(effectiveId).orElse(null);
+        Set<String> ownIds = new LinkedHashSet<>();
+        ownIds.add(effectiveId);
+        Optional<LmsUserDetails> currentUserOpt = AuthContextUtils.getCurrentUser();
+        if (currentUserOpt.isPresent() && AuthContextUtils.isStudent() && studentAccessResolver != null) {
+            ownIds.addAll(studentAccessResolver.resolveOwnStudentIds(Objects.requireNonNull(currentUserOpt.get())));
+        }
+
+        Set<String> studentBatchKeys = studentAccessResolver != null
+                ? studentAccessResolver.resolveStudentBatchKeys(ownIds, student != null ? student.getBatch() : null)
+                : Set.of();
+        Set<Long> enrolledCourseIds = studentAccessResolver != null
+                ? studentAccessResolver.resolveStudentEnrolledCourseIds(ownIds)
+                : Set.of();
+        Set<String> enrolledCourseTitles = studentAccessResolver != null
+                ? studentAccessResolver.resolveStudentEnrolledCourseTitlesLower(ownIds)
+                : Set.of();
+
+        String studentName = student != null ? student.getName()
+                : currentUserOpt.map(LmsUserDetails::getName).orElse(null);
+
+        List<Assignment> assigned = new ArrayList<>();
+        for (Assignment assignment : assignmentRepository.findAll()) {
+            if ("Draft".equalsIgnoreCase(assignment.getStatus())) {
+                continue;
+            }
+            if (isAssignmentVisibleToStudent(
+                    assignment, ownIds, studentName, studentBatchKeys, enrolledCourseIds, enrolledCourseTitles)) {
+                assigned.add(assignment);
+            }
+        }
 
         if (assigned.isEmpty()) {
             return List.of();
         }
 
         Map<String, Submission> submissionsByAssignmentId = new HashMap<>();
-        for (Submission sub : submissionRepository.findByStudentId(studentId)) {
+        for (Submission sub : submissionRepository.findByStudentIdIn(ownIds)) {
             if (sub.getAssignmentId() != null) {
                 submissionsByAssignmentId.putIfAbsent(sub.getAssignmentId(), sub);
             }
@@ -95,7 +162,7 @@ public class AssignmentService {
                 }
             } else {
                 boolean isOverdue = isPastDue(a.getDueDate(), now);
-                if (isOverdue || "a5".equalsIgnoreCase(a.getId())) {
+                if (isOverdue) {
                     a.setDisplayStatus("Overdue");
                 } else if ("Active".equalsIgnoreCase(a.getStatus()) || "Pending".equalsIgnoreCase(a.getStatus())) {
                     a.setDisplayStatus("Pending");
@@ -108,71 +175,63 @@ public class AssignmentService {
         return assigned;
     }
 
-    private static boolean isAssignmentVisibleToStudent(Assignment assignment, Student student) {
-        String scope = assignment.getScope();
-        if (scope == null || scope.trim().isEmpty() || scope.equalsIgnoreCase("Entire Course")) {
-            return true;
-        }
-        String batchField = assignment.getBatch();
-        if (batchField == null || batchField.trim().isEmpty()) {
-            return false;
-        }
-        String[] items = batchField.split(",");
-        if (scope.equalsIgnoreCase("Specific Batches")) {
-            for (String item : items) {
-                if (item.trim().equalsIgnoreCase(student.getBatch())) {
-                    return true;
-                }
-            }
-            return false;
-        }
-        if (scope.equalsIgnoreCase("Individual Students")) {
-            for (String item : items) {
-                if (item.trim().equalsIgnoreCase(student.getName())) {
-                    return true;
-                }
-            }
-        }
-        return false;
-    }
-
-    private static boolean isPastDue(@Nullable String dueDateString, LocalDateTime now) {
-        if (dueDateString == null || dueDateString.isEmpty()) {
-            return false;
-        }
-        try {
-            LocalDateTime dueDateTime = parseDueDateTime(dueDateString, true);
-            return now.isAfter(dueDateTime);
-        } catch (Exception e) {
-            log.warn("Unable to parse assignment due date '{}': {}", dueDateString, e.getMessage());
-            return false;
-        }
-    }
-
-    private static LocalDateTime parseDueDateTime(String dueDateString, boolean includeSubSecond) {
-        if (dueDateString.contains("T")) {
-            return Instant.parse(dueDateString)
-                    .atZone(ZoneId.systemDefault())
-                    .toLocalDateTime();
-        }
-        LocalDate dueDate = LocalDate.parse(dueDateString);
-        return includeSubSecond ? dueDate.atTime(23, 59, 59, 999) : dueDate.atTime(23, 59);
-    }
-
     public Optional<Assignment> getAssignmentById(@NonNull String id) {
         if (id == null || id.isBlank()) {
             return Optional.empty();
         }
         Optional<Assignment> assignmentOptional = assignmentRepository.findById(id);
-        assignmentOptional.ifPresent(this::updateAssignmentStatusBasedOnDueDate);
-        return assignmentOptional;
+        if (assignmentOptional.isEmpty()) {
+            return Optional.empty();
+        }
+
+        Assignment assignment = assignmentOptional.get();
+        Optional<LmsUserDetails> currentUserOpt = AuthContextUtils.getCurrentUser();
+        if (currentUserOpt.isPresent() && studentAccessResolver != null) {
+            LmsUserDetails user = Objects.requireNonNull(currentUserOpt.get());
+            if (AuthContextUtils.isTrainer()) {
+                StudentAccessResolver.TrainerTeachingScope scope =
+                        studentAccessResolver.resolveTrainerTeachingScope(user);
+                if (!isAssignmentAccessibleToTrainer(assignment, scope, false)) {
+                    throw new AccessDeniedException("Trainers can only access assignments for their assigned batch courses");
+                }
+            } else if (AuthContextUtils.isStudent()) {
+                if ("Draft".equalsIgnoreCase(assignment.getStatus())) {
+                    throw new AccessDeniedException("Assignment is not available");
+                }
+                Set<String> ownIds = studentAccessResolver.resolveOwnStudentIds(user);
+                Student student = studentRepository.findById(studentAccessResolver.resolvePrimaryStudentId(user)).orElse(null);
+                Set<String> studentBatchKeys = studentAccessResolver.resolveStudentBatchKeys(
+                        ownIds, student != null ? student.getBatch() : null);
+                Set<Long> enrolledCourseIds = studentAccessResolver.resolveStudentEnrolledCourseIds(ownIds);
+                Set<String> enrolledCourseTitles = studentAccessResolver.resolveStudentEnrolledCourseTitlesLower(ownIds);
+                String studentName = student != null ? student.getName() : user.getName();
+                if (!isAssignmentVisibleToStudent(
+                        assignment, ownIds, studentName, studentBatchKeys, enrolledCourseIds, enrolledCourseTitles)) {
+                    throw new AccessDeniedException("You do not have access to this assignment");
+                }
+            }
+        }
+
+        updateAssignmentStatusBasedOnDueDate(assignment);
+        return Optional.of(assignment);
     }
 
     @Transactional
     public Assignment createAssignment(@Nullable Assignment assignment) {
+        AuthContextUtils.requireAnyRoleIfAuthenticated("ADMIN", "TRAINER");
         if (assignment == null) {
             throw new BadRequestException("Assignment payload is required");
         }
+
+        Optional<LmsUserDetails> currentUserOpt = AuthContextUtils.getCurrentUser();
+        if (currentUserOpt.isPresent() && AuthContextUtils.isTrainer() && studentAccessResolver != null) {
+            StudentAccessResolver.TrainerTeachingScope scope =
+                    studentAccessResolver.resolveTrainerTeachingScope(Objects.requireNonNull(currentUserOpt.get()));
+            if (!isAssignmentAccessibleToTrainer(assignment, scope, true)) {
+                throw new AccessDeniedException("Trainers can only create assignments for their assigned batch courses");
+            }
+        }
+
         if (assignment.getId() == null || assignment.getId().trim().isEmpty()) {
             assignment.setId("a_" + System.currentTimeMillis());
         }
@@ -182,19 +241,13 @@ public class AssignmentService {
         updateAssignmentStatusBasedOnDueDate(assignment);
 
         Assignment saved = assignmentRepository.save(assignment);
-        try {
-            notificationService.createNotification(
-                    "s4", "student", "reminder", "ClipboardList",
-                    "New Assignment Assigned",
-                    "Assignment '" + saved.getTitle() + "' has been published. Due date: " + saved.getDueDate());
-        } catch (Exception ignored) {
-            // Suppress exception during tests or if seeding
-        }
+        notifyEnrolledLearners(saved);
         return saved;
     }
 
     @Transactional
     public Optional<Assignment> updateAssignment(@NonNull String id, @Nullable Assignment updatedAssignment) {
+        AuthContextUtils.requireAnyRoleIfAuthenticated("ADMIN", "TRAINER");
         if (id == null || id.isBlank()) {
             return Optional.empty();
         }
@@ -206,6 +259,15 @@ public class AssignmentService {
             return Optional.empty();
         }
 
+        Optional<LmsUserDetails> currentUserOpt = AuthContextUtils.getCurrentUser();
+        if (currentUserOpt.isPresent() && AuthContextUtils.isTrainer() && studentAccessResolver != null) {
+            StudentAccessResolver.TrainerTeachingScope scope =
+                    studentAccessResolver.resolveTrainerTeachingScope(Objects.requireNonNull(currentUserOpt.get()));
+            if (!isAssignmentAccessibleToTrainer(existing, scope, false)) {
+                throw new AccessDeniedException("Trainers can only update assignments for their assigned batch courses");
+            }
+        }
+
         if (updatedAssignment.getTitle() != null) existing.setTitle(updatedAssignment.getTitle());
         if (updatedAssignment.getCourse() != null) existing.setCourse(updatedAssignment.getCourse());
         if (updatedAssignment.getCourseId() != null) existing.setCourseId(updatedAssignment.getCourseId());
@@ -213,16 +275,24 @@ public class AssignmentService {
         if (updatedAssignment.getBatchId() != null) existing.setBatchId(updatedAssignment.getBatchId());
         if (updatedAssignment.getScope() != null) existing.setScope(updatedAssignment.getScope());
         if (updatedAssignment.getDueDate() != null) existing.setDueDate(updatedAssignment.getDueDate());
-        if (updatedAssignment.getStatus() != null && !updatedAssignment.getStatus().isBlank()) {
-            existing.setStatus(updatedAssignment.getStatus());
-        }
+        if (updatedAssignment.getStatus() != null) existing.setStatus(updatedAssignment.getStatus());
         if (updatedAssignment.getMaxMarks() != null) existing.setMaxMarks(updatedAssignment.getMaxMarks());
         if (updatedAssignment.getWeightage() != null) existing.setWeightage(updatedAssignment.getWeightage());
         if (updatedAssignment.getAttemptsAllowed() != null) existing.setAttemptsAllowed(updatedAssignment.getAttemptsAllowed());
         if (updatedAssignment.getDescription() != null) existing.setDescription(updatedAssignment.getDescription());
         if (updatedAssignment.getInstructions() != null) existing.setInstructions(updatedAssignment.getInstructions());
         if (updatedAssignment.getAttachments() != null) existing.setAttachments(updatedAssignment.getAttachments());
-        existing.setSubmissionFormats(updatedAssignment.getSubmissionFormats());
+        if (updatedAssignment.getSubmissionFormats() != null) {
+            existing.setSubmissionFormats(updatedAssignment.getSubmissionFormats());
+        }
+
+        if (currentUserOpt.isPresent() && AuthContextUtils.isTrainer() && studentAccessResolver != null) {
+            StudentAccessResolver.TrainerTeachingScope scope =
+                    studentAccessResolver.resolveTrainerTeachingScope(Objects.requireNonNull(currentUserOpt.get()));
+            if (!isAssignmentAccessibleToTrainer(existing, scope, true)) {
+                throw new AccessDeniedException("Trainers cannot assign work outside their assigned batch courses");
+            }
+        }
 
         updateAssignmentStatusBasedOnDueDate(existing);
         return Optional.of(assignmentRepository.save(existing));
@@ -230,31 +300,24 @@ public class AssignmentService {
 
     @Transactional
     public boolean deleteAssignment(@NonNull String id) {
+        AuthContextUtils.requireAnyRoleIfAuthenticated("ADMIN", "TRAINER");
         if (id == null || id.isBlank()) {
             return false;
         }
-        if (assignmentRepository.existsById(id)) {
-            assignmentRepository.deleteById(id);
-            return true;
+        Assignment existing = assignmentRepository.findById(id).orElse(null);
+        if (existing == null) {
+            return false;
         }
-        return false;
-    }
-
-    private void updateAssignmentStatusBasedOnDueDate(Assignment assignment) {
-        try {
-            if ("Draft".equalsIgnoreCase(assignment.getStatus())) {
-                return;
+        Optional<LmsUserDetails> currentUserOpt = AuthContextUtils.getCurrentUser();
+        if (currentUserOpt.isPresent() && AuthContextUtils.isTrainer() && studentAccessResolver != null) {
+            StudentAccessResolver.TrainerTeachingScope scope =
+                    studentAccessResolver.resolveTrainerTeachingScope(Objects.requireNonNull(currentUserOpt.get()));
+            if (!isAssignmentAccessibleToTrainer(existing, scope, false)) {
+                throw new AccessDeniedException("Trainers can only delete assignments for their assigned batch courses");
             }
-            if (assignment.getDueDate() == null || assignment.getDueDate().isEmpty()) {
-                assignment.setStatus("Active");
-                return;
-            }
-            LocalDateTime dueDateTime = parseDueDateTime(assignment.getDueDate(), false);
-            assignment.setStatus(LocalDateTime.now().isAfter(dueDateTime) ? "Completed" : "Active");
-        } catch (Exception e) {
-            log.warn("Unable to parse assignment due date '{}': {}", assignment.getDueDate(), e.getMessage());
-            assignment.setStatus("Active");
         }
+        assignmentRepository.deleteById(id);
+        return true;
     }
 
     public Page<Assignment> getAssignmentsForStudentPaginated(
@@ -289,5 +352,191 @@ public class AssignmentService {
         int end = Math.min(start + pageable.getPageSize(), list.size());
         List<Assignment> subList = (start <= end && start < list.size()) ? list.subList(start, end) : Collections.emptyList();
         return new PageImpl<>(Objects.requireNonNull(subList), pageable, list.size());
+    }
+
+    private void notifyEnrolledLearners(Assignment saved) {
+        if (notificationService == null || "Draft".equalsIgnoreCase(saved.getStatus())) {
+            return;
+        }
+        try {
+            Set<String> targetLearnerIds = new LinkedHashSet<>();
+            if (batchRepository != null && saved.getBatchId() != null && !saved.getBatchId().isBlank()) {
+                batchRepository.findById(saved.getBatchId().trim())
+                        .ifPresent(b -> {
+                            if (b.getStudentIds() != null) {
+                                targetLearnerIds.addAll(b.getStudentIds());
+                            }
+                        });
+            }
+            if (targetLearnerIds.isEmpty() && batchRepository != null && saved.getBatch() != null && !saved.getBatch().isBlank()) {
+                for (String token : saved.getBatch().split(",")) {
+                    String normalized = token.trim().toLowerCase(Locale.ROOT);
+                    if (!normalized.isEmpty()) {
+                        targetLearnerIds.addAll(batchRepository.findStudentIdsByBatchIdentifier(normalized));
+                    }
+                }
+            }
+            Long parsedCourseId = StudentAccessResolver.parseLongSafe(saved.getCourseId());
+            if (targetLearnerIds.isEmpty() && courseEnrolmentRepository != null && parsedCourseId != null) {
+                for (CourseEnrolment ce : courseEnrolmentRepository.findByCourseIdAndActiveTrue(parsedCourseId)) {
+                    if (ce.getLearnerId() != null) {
+                        targetLearnerIds.add(ce.getLearnerId());
+                    }
+                }
+            }
+            if (!targetLearnerIds.isEmpty()) {
+                notificationService.createNotificationsBatch(
+                        targetLearnerIds,
+                        "student",
+                        "reminder",
+                        "ClipboardList",
+                        "New Assignment Assigned",
+                        "Assignment '" + saved.getTitle() + "' has been published. Due date: " + saved.getDueDate(),
+                        saved.getId(),
+                        "assignment");
+            }
+        } catch (Exception e) {
+            log.warn("Unable to dispatch assignment notifications for {}: {}", saved.getId(), e.getMessage());
+        }
+    }
+
+    public boolean isAssignmentAccessibleToTrainer(Assignment assignment, LmsUserDetails trainerUser) {
+        return isAssignmentAccessibleToTrainer(
+                assignment,
+                studentAccessResolver.resolveTrainerTeachingScope(trainerUser),
+                false);
+    }
+
+    private static boolean isAssignmentAccessibleToTrainer(
+            Assignment assignment,
+            StudentAccessResolver.TrainerTeachingScope scope,
+            boolean requireAllBatches) {
+        Long cid = StudentAccessResolver.parseLongSafe(assignment.getCourseId());
+        String courseTitle = assignment.getCourse();
+        if (!scope.teachesCourse(cid, courseTitle)) {
+            return false;
+        }
+
+        if (assignment.getBatchId() != null && !assignment.getBatchId().isBlank()) {
+            return scope.teachesBatchAndCourse(assignment.getBatchId(), cid, courseTitle);
+        }
+
+        String assignmentScope = assignment.getScope() != null ? assignment.getScope().trim() : "";
+        if ("Individual Students".equalsIgnoreCase(assignmentScope)) {
+            return true;
+        }
+
+        if (assignment.getBatch() != null && !assignment.getBatch().isBlank()
+                && !"All Batches".equalsIgnoreCase(assignment.getBatch().trim())) {
+            int validTokens = 0;
+            int matchedTokens = 0;
+            for (String token : assignment.getBatch().split(",")) {
+                String trimmed = token.trim();
+                if (trimmed.isEmpty()) {
+                    continue;
+                }
+                validTokens++;
+                if (scope.teachesBatchAndCourse(trimmed, cid, courseTitle)) {
+                    matchedTokens++;
+                }
+            }
+            if (validTokens == 0) {
+                return false;
+            }
+            return requireAllBatches ? matchedTokens == validTokens : matchedTokens > 0;
+        }
+
+        return true;
+    }
+
+    private static boolean isAssignmentVisibleToStudent(
+            Assignment assignment,
+            Set<String> ownIds,
+            @Nullable String studentName,
+            Set<String> studentBatchKeys,
+            Set<Long> enrolledCourseIds,
+            Set<String> enrolledCourseTitles) {
+        String scope = assignment.getScope() != null ? assignment.getScope().trim() : "";
+
+        if ("Specific Batches".equalsIgnoreCase(scope)) {
+            if (assignment.getBatchId() != null && !assignment.getBatchId().isBlank()
+                    && studentBatchKeys.contains(assignment.getBatchId().trim().toLowerCase(Locale.ROOT))) {
+                return true;
+            }
+            String batchField = assignment.getBatch();
+            if (batchField == null || batchField.isBlank()) {
+                return false;
+            }
+            for (String item : batchField.split(",")) {
+                if (studentBatchKeys.contains(item.trim().toLowerCase(Locale.ROOT))) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        if ("Individual Students".equalsIgnoreCase(scope)) {
+            String batchField = assignment.getBatch();
+            if (batchField == null || batchField.isBlank()) {
+                return false;
+            }
+            for (String item : batchField.split(",")) {
+                String token = item.trim();
+                if (ownIds.contains(token) || (studentName != null && token.equalsIgnoreCase(studentName.trim()))) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        // Entire Course or default scope requires active enrolment in the target course
+        Long cid = StudentAccessResolver.parseLongSafe(assignment.getCourseId());
+        if (cid != null) {
+            return enrolledCourseIds.contains(cid);
+        }
+        if (assignment.getCourse() != null && !assignment.getCourse().isBlank()) {
+            return enrolledCourseTitles.contains(assignment.getCourse().trim().toLowerCase(Locale.ROOT));
+        }
+        return false;
+    }
+
+    private static boolean isPastDue(@Nullable String dueDateString, LocalDateTime now) {
+        if (dueDateString == null || dueDateString.isEmpty()) {
+            return false;
+        }
+        try {
+            LocalDateTime dueDateTime = parseDueDateTime(dueDateString, true);
+            return now.isAfter(dueDateTime);
+        } catch (Exception e) {
+            log.warn("Unable to parse assignment due date '{}': {}", dueDateString, e.getMessage());
+            return false;
+        }
+    }
+
+    private static LocalDateTime parseDueDateTime(String dueDateString, boolean includeSubSecond) {
+        if (dueDateString.contains("T")) {
+            return Instant.parse(dueDateString)
+                    .atZone(ZoneId.systemDefault())
+                    .toLocalDateTime();
+        }
+        LocalDate dueDate = LocalDate.parse(dueDateString);
+        return includeSubSecond ? dueDate.atTime(23, 59, 59, 999) : dueDate.atTime(23, 59);
+    }
+
+    private void updateAssignmentStatusBasedOnDueDate(Assignment assignment) {
+        try {
+            if ("Draft".equalsIgnoreCase(assignment.getStatus())) {
+                return;
+            }
+            if (assignment.getDueDate() == null || assignment.getDueDate().isEmpty()) {
+                assignment.setStatus("Active");
+                return;
+            }
+            LocalDateTime dueDateTime = parseDueDateTime(assignment.getDueDate(), false);
+            assignment.setStatus(LocalDateTime.now().isAfter(dueDateTime) ? "Completed" : "Active");
+        } catch (Exception e) {
+            log.warn("Unable to parse assignment due date '{}': {}", assignment.getDueDate(), e.getMessage());
+            assignment.setStatus("Active");
+        }
     }
 }

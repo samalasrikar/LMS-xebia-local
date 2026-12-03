@@ -46,7 +46,10 @@ api.interceptors.response.use(
             }
         } else if (error.response.status === 401) {
             const requestUrl = error.config?.url ?? "";
-            const isAuthRequest = requestUrl.includes("/auth/login") || requestUrl.includes("/auth/register");
+            const isAuthRequest =
+                requestUrl.includes("/auth/login") ||
+                requestUrl.includes("/auth/register") ||
+                requestUrl.includes("/auth/logout");
             if (!isAuthRequest) {
                 try {
                     localStorage.removeItem(AUTH_STORAGE_KEY);

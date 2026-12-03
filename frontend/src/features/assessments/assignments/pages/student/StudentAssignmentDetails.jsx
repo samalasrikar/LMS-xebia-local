@@ -9,10 +9,13 @@ import FileCard from "../../components/shared/FileCard";
 import AssignmentOverview from "../../components/shared/AssignmentOverview";
 import AssignmentMetadataCard from "../../components/shared/AssignmentMetadataCard";
 import SubmissionUploadForm from "../../components/student/SubmissionUploadForm";
+import { useAuth } from "@/features/auth/context/AuthContext";
 
 export default function StudentAssignmentDetails() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const { user } = useAuth();
+  const studentId = user?.userId || user?.id || "";
   const [assignment, setAssignment] = useState(null);
   
   const [toast, setToast] = useState(null);
@@ -82,13 +85,17 @@ export default function StudentAssignmentDetails() {
       studentNote: notes
     };
 
-    await assignmentService.submitAssignment("s4", payload);
+    if (!studentId) {
+      setToast("Unable to determine logged-in learner account.");
+      return;
+    }
+    await assignmentService.submitAssignment(studentId, payload);
     setToast("Assignment submitted successfully!");
     
     setTimeout(() => {
       navigate(`/student/assignments/${assignment.id}/submissions`);
     }, 1000);
-  }, [assignment, uploadedFiles, notes, navigate]);
+  }, [assignment, uploadedFiles, notes, navigate, studentId]);
 
   const handleCancel = useCallback(() => {
     navigate("/student/assignments");

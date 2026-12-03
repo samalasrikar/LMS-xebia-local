@@ -1,397 +1,401 @@
-import React, { useState } from "react";
-import { useParams, useNavigate } from "react-router-dom";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useNavigate, useParams } from "react-router-dom";
 import {
-  CheckCircle,
-  Lock,
-  Clock,
-  TrendingUp,
-  Target,
-  Sparkles,
-  FileText,
-  MessageSquare,
-  PlayCircle,
+  ArrowLeft,
+  BookOpen,
+  CheckCircle2,
+  ChevronLeft,
   ChevronRight,
-  AlignLeft,
+  Circle,
+  Lock,
+  Menu,
+  X,
+  Trophy,
 } from "lucide-react";
 import { toast } from "sonner";
-
-/* ── Mock Data ─────────────────────────────────────────────────── */
-const LESSON = {
-  id: "2.1",
-  title: "Custom Hooks & Performance Optimization",
-  description:
-    "Learn how to extract component logic into reusable functions and implement useMemo and useCallback to prevent unnecessary re-renders in complex React applications.",
-};
-
-const TABS = ["Overview", "Resources", "Notes", "Discussion", "Q&A"];
-
-const OVERVIEW_CARDS = [
-  {
-    icon: TrendingUp,
-    iconColor: "text-[#6C1D5F]",
-    iconBg: "bg-[#6C1D5F]/10",
-    title: "Skill Level",
-    description: "Advanced React Patterns & Performance",
-  },
-  {
-    icon: Clock,
-    iconColor: "text-[#01AC9F]",
-    iconBg: "bg-[#01AC9F]/10",
-    title: "Time Invested",
-    description: "45 mins remaining of 2.5 hours total",
-  },
-  {
-    icon: Target,
-    iconColor: "text-emerald-600",
-    iconBg: "bg-emerald-50",
-    title: "Learning Goal",
-    description: "Mastering Memoization & State Lifting",
-  },
-];
-
-const AI_SUMMARY =
-  "In this module, we dive deep into the architecture of React components. Key takeaways include the difference between logic-heavy hooks and presentation-only components. You'll learn to identify performance bottlenecks using React DevTools and how to strategically apply useMemo only where necessary to avoid the overhead of unnecessary memoization.";
-
-const MODULE_LESSONS = [
-  { id: "1.9", title: "useRef and ...", duration: "12:04", status: "completed" },
-  { id: "2.1", title: "Custom Ho...", duration: "18:20", status: "current" },
-  { id: "2.2", title: "Render Pro...", duration: "15:55", status: "locked" },
-  { id: "2.3", title: "High Order ...", duration: "22:10", status: "locked" },
-];
-
-const COURSE_PROGRESS = {
-  percent: 70,
-  title: "Advanced React",
-  completedLessons: 14,
-  totalLessons: 20,
-};
+import studentService from "@/features/student/services/studentService";
+import ContentBlockRenderer from "@/features/courses/components/curriculum/ContentBlockRenderer";
 
 export default function StudentLessonDetail() {
-  const { courseId, moduleId, lessonId } = useParams();
+  const { courseId, lessonId } = useParams();
   const navigate = useNavigate();
-  const [activeTab, setActiveTab] = useState("Overview");
-  const [isPlaying, setIsPlaying] = useState(false);
-  const [notesText, setNotesText] = useState(() => {
-    try {
-      return localStorage.getItem(`lms_lesson_notes_${lessonId || "2.1"}`) || "";
-    } catch {
-      return "";
-    }
-  });
 
-  const handleSaveNotes = () => {
+  const [workspace, setWorkspace] = useState(null);
+  const [activeSubId, setActiveSubId] = useState(lessonId ? Number(lessonId) : null);
+  const [loading, setLoading] = useState(true);
+  const [forbidden, setForbidden] = useState(false);
+  const [markingComplete, setMarkingComplete] = useState(false);
+  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const lastRecordedSubIdRef = useRef(null);
+
+  const loadWorkspace = useCallback(async () => {
+    setLoading(true);
+    setForbidden(false);
     try {
-      localStorage.setItem(`lms_lesson_notes_${lessonId || "2.1"}`, notesText);
-    } catch { /* ignore */ }
-    toast.success("Lesson notes saved");
+      const data = await studentService.getCourseWorkspace(courseId);
+      setWorkspace(data);
+      const requestedId = lessonId ? Number(lessonId) : null;
+      const flatLessons = (data?.modules || []).flatMap((m) => m.subModules || []);
+      const validRequested = requestedId && flatLessons.some((l) => l.id === requestedId);
+      const initialSubId = validRequested
+        ? requestedId
+        : data?.recommendedSubModuleId || flatLessons[0]?.id || null;
+      setActiveSubId(initialSubId);
+    } catch (err) {
+      if (err.response?.status === 403) {
+        setForbidden(true);
+      } else {
+        toast.error(err.response?.data?.message || "Unable to load course workspace.");
+      }
+      setWorkspace(null);
+    } finally {
+      setLoading(false);
+    }
+  }, [courseId, lessonId]);
+
+  useEffect(() => {
+    loadWorkspace();
+  }, [loadWorkspace]);
+
+  const flatLessons = useMemo(() => {
+    if (!workspace?.modules) return [];
+    const items = [];
+    workspace.modules.forEach((mod) => {
+      (mod.subModules || []).forEach((sub) => {
+        items.push({ ...sub, moduleId: mod.id, moduleTitle: mod.title });
+      });
+    });
+    return items;
+  }, [workspace]);
+
+  const activeLesson = useMemo(
+    () => flatLessons.find((l) => l.id === activeSubId) || flatLessons[0] || null,
+    [flatLessons, activeSubId]
+  );
+
+  const activeIndex = useMemo(
+    () => (activeLesson ? flatLessons.findIndex((l) => l.id === activeLesson.id) : -1),
+    [flatLessons, activeLesson]
+  );
+
+  const prevLesson = activeIndex > 0 ? flatLessons[activeIndex - 1] : null;
+  const nextLesson =
+    activeIndex >= 0 && activeIndex < flatLessons.length - 1 ? flatLessons[activeIndex + 1] : null;
+
+  useEffect(() => {
+    if (!activeLesson?.id || forbidden) return;
+    if (lastRecordedSubIdRef.current === activeLesson.id) return;
+    lastRecordedSubIdRef.current = activeLesson.id;
+
+    studentService
+      .recordLessonAccess(activeLesson.id)
+      .then((res) => {
+        if (!res) return;
+        setWorkspace((prev) =>
+          prev
+            ? {
+                ...prev,
+                course: {
+                  ...prev.course,
+                  status: res.enrolmentStatus || prev.course.status,
+                  progressPercent: res.progressPercent ?? prev.course.progressPercent,
+                  lastSubModuleId: activeLesson.id,
+                },
+              }
+            : prev
+        );
+      })
+      .catch(() => {});
+  }, [activeLesson?.id, forbidden]);
+
+  const handleSelectLesson = (sub) => {
+    setActiveSubId(sub.id);
+    navigate(`/student/courses/${courseId}/modules/${sub.moduleId}/lessons/${sub.id}`, {
+      replace: true,
+    });
   };
 
+  const handleMarkComplete = async () => {
+    if (!activeLesson || markingComplete) return;
+    setMarkingComplete(true);
+    try {
+      const updated = await studentService.markLessonCompleted(activeLesson.id, true);
+      setWorkspace((prev) => {
+        if (!prev) return prev;
+        const nextModules = (prev.modules || []).map((mod) => ({
+          ...mod,
+          subModules: (mod.subModules || []).map((sm) =>
+            sm.id === activeLesson.id
+              ? { ...sm, completed: true, completedAt: updated.completedAt }
+              : sm
+          ),
+        }));
+        return {
+          ...prev,
+          course: {
+            ...prev.course,
+            completedLessons: updated.completedLessons,
+            totalLessons: updated.totalLessons,
+            progressPercent: updated.progressPercent,
+            status: updated.enrolmentStatus,
+            completedAt: updated.courseCompletedAt,
+          },
+          modules: nextModules,
+        };
+      });
+
+      if (updated.enrolmentStatus === "COMPLETED") {
+        toast.success("Congratulations! You have completed all lessons in this course.");
+      } else {
+        toast.success(`Lesson marked complete (${updated.progressPercent}% course progress)`);
+      }
+    } catch (err) {
+      toast.error(err.response?.data?.message || "Failed to update lesson progress.");
+    } finally {
+      setMarkingComplete(false);
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="p-12 text-center text-xs text-slate-400 font-semibold">
+        Loading Course Learning Workspace...
+      </div>
+    );
+  }
+
+  if (forbidden) {
+    return (
+      <div className="max-w-md mx-auto my-14 bg-white border border-rose-200 rounded-2xl p-8 text-center space-y-4 shadow-sm">
+        <div className="w-12 h-12 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center mx-auto">
+          <Lock size={22} />
+        </div>
+        <h2 className="text-lg font-bold text-slate-900">Access Restricted</h2>
+        <p className="text-xs text-slate-500 leading-relaxed">
+          You are not actively enrolled in this course. Contact your Administrator if you believe you should have access.
+        </p>
+        <button
+          type="button"
+          onClick={() => navigate("/student/courses")}
+          className="px-4 py-2 rounded-lg bg-[#6C1D5F] text-white text-xs font-bold cursor-pointer"
+        >
+          Back to My Courses
+        </button>
+      </div>
+    );
+  }
+
+  if (!workspace?.course) {
+    return (
+      <div className="max-w-md mx-auto my-14 bg-white border border-slate-200 rounded-2xl p-8 text-center space-y-4">
+        <h2 className="text-base font-bold text-slate-800">Course Not Found</h2>
+        <button
+          type="button"
+          onClick={() => navigate("/student/courses")}
+          className="px-4 py-2 rounded-lg bg-[#6C1D5F] text-white text-xs font-bold cursor-pointer"
+        >
+          Back to My Courses
+        </button>
+      </div>
+    );
+  }
+
+  const course = workspace.course;
+
   return (
-    <div className="max-w-[1100px] w-full mx-auto px-4 sm:px-6 md:px-8 py-6 sm:py-8 animate-fadeIn">
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* ── Left Column: Main Content ─────────────────────────── */}
-        <div className="lg:col-span-2 space-y-6">
-          {/* Video Player Area */}
-          <div className="relative rounded-2xl overflow-hidden bg-slate-900 aspect-video">
-            <div className="absolute inset-0 bg-gradient-to-br from-slate-800 via-slate-900 to-slate-950 flex flex-col items-center justify-center">
-              {/* Grid pattern overlay */}
-              <div className="absolute inset-0 opacity-5"
-                style={{
-                  backgroundImage: `repeating-linear-gradient(0deg, transparent, transparent 50px, rgba(255,255,255,0.03) 50px, rgba(255,255,255,0.03) 51px),
-                                    repeating-linear-gradient(90deg, transparent, transparent 50px, rgba(255,255,255,0.03) 50px, rgba(255,255,255,0.03) 51px)`,
-                }}
+    <div className="flex flex-col h-[calc(100vh-4rem)] -m-4 sm:-m-6 bg-slate-50">
+      {/* Workspace Header */}
+      <header className="bg-white border-b border-slate-200 px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3 shrink-0">
+        <div className="flex items-center gap-3 min-w-0">
+          <button
+            type="button"
+            onClick={() => navigate("/student/courses")}
+            className="p-2 rounded-lg border border-slate-200 hover:border-[#6C1D5F] text-slate-600 hover:text-[#6C1D5F] cursor-pointer shrink-0"
+            title="Back to My Courses"
+          >
+            <ArrowLeft size={15} />
+          </button>
+          <button
+            type="button"
+            onClick={() => setSidebarOpen((v) => !v)}
+            className="p-2 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 cursor-pointer shrink-0"
+            title="Toggle Curriculum Tree"
+          >
+            {sidebarOpen ? <X size={15} /> : <Menu size={15} />}
+          </button>
+          <div className="min-w-0">
+            <h1 className="text-sm sm:text-base font-extrabold text-slate-900 truncate">
+              {course.title}
+            </h1>
+            <p className="text-[11px] text-slate-500">
+              {course.completedLessons} of {course.totalLessons} lessons completed
+            </p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-3">
+          <div className="w-36 sm:w-48 space-y-1">
+            <div className="flex justify-between text-[10.5px] font-bold">
+              <span className="text-slate-500">Course Progress</span>
+              <span className="text-[#6C1D5F]">{course.progressPercent}%</span>
+            </div>
+            <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
+              <div
+                className={`h-full rounded-full transition-all ${
+                  course.progressPercent >= 100 ? "bg-emerald-600" : "bg-[#6C1D5F]"
+                }`}
+                style={{ width: `${course.progressPercent}%` }}
               />
-              {/* Code-like imagery */}
-              <div className={`absolute inset-0 flex items-center justify-center transition-opacity ${isPlaying ? "opacity-80" : "opacity-30"}`}>
-                <div className="text-center space-y-2 px-4">
-                  <div className="flex gap-2 justify-center">
-                    <div className="w-3 h-3 rounded-full bg-red-500" />
-                    <div className="w-3 h-3 rounded-full bg-yellow-500" />
-                    <div className="w-3 h-3 rounded-full bg-green-500" />
-                  </div>
-                  <div className="font-mono text-xs text-emerald-400 space-y-1 mt-4 text-left">
-                    <p>{"const useCustomHook = () => {"}</p>
-                    <p className="pl-4">{"const [state, setState] = useState();"}</p>
-                    <p className="pl-4">{"return useMemo(() => state, [state]);"}</p>
-                    <p>{"};"}</p>
-                  </div>
-                </div>
-              </div>
-              {/* Play / Pause button */}
-              <button
-                type="button"
-                aria-label={isPlaying ? "Pause lesson video" : "Play lesson video"}
-                onClick={() => setIsPlaying((p) => !p)}
-                className="relative z-10 w-16 h-16 rounded-full bg-white/20 backdrop-blur-sm flex items-center justify-center hover:bg-white/30 transition-all cursor-pointer group"
-              >
-                <div className="w-12 h-12 rounded-full bg-white flex items-center justify-center shadow-lg group-hover:scale-105 transition-transform">
-                  <PlayCircle size={24} className="text-[#6C1D5F]" />
-                </div>
-              </button>
-              <div className="absolute bottom-3 left-4 right-4 z-10 flex items-center gap-3 text-[11px] text-white/80 font-mono">
-                <span>{isPlaying ? "Playing" : "Paused"}</span>
-                <div className="flex-1 h-1.5 bg-white/20 rounded-full overflow-hidden">
-                  <div className={`h-full bg-[#01ac9f] transition-all duration-500 ${isPlaying ? "w-1/2" : "w-1/4"}`} />
-                </div>
-                <span>18:20</span>
-              </div>
             </div>
           </div>
 
-          {/* Lesson Title + Actions */}
-          <div className="flex flex-col md:flex-row md:items-start md:justify-between gap-4">
-            <div className="space-y-2 flex-1">
-              <h1 className="text-xl md:text-2xl font-black text-slate-800 tracking-tight leading-tight">
-                {LESSON.id} {LESSON.title}
-              </h1>
-              <p className="text-[13px] text-slate-500 leading-relaxed max-w-[500px]">
-                {LESSON.description}
-              </p>
-            </div>
-            <div className="flex items-center gap-3 shrink-0">
-              <button 
-                onClick={() => setActiveTab("Notes")}
-                className="flex items-center gap-2 px-4 py-2.5 rounded-xl border border-slate-200 bg-white text-slate-700 text-[12px] font-bold hover:bg-slate-50 transition-all cursor-pointer outline-none"
-              >
-                <AlignLeft size={15} />
-                Take Notes
-              </button>
-              <button 
-                onClick={() => {
-                  toast.success("Lesson marked as complete!");
-                }}
-                className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#6C1D5F] text-white text-[12px] font-bold hover:bg-[#521347] transition-all cursor-pointer border-none outline-none shadow-sm shadow-[#6C1D5F]/15"
-              >
-                <CheckCircle size={15} />
-                Mark Complete
-              </button>
-            </div>
-          </div>
+          {course.status === "COMPLETED" && (
+            <button
+              type="button"
+              onClick={() => navigate(`/student/courses/${courseId}/completed`)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer"
+            >
+              <Trophy size={13} /> Completed
+            </button>
+          )}
+        </div>
+      </header>
 
-          {/* Tabs */}
-          <div className="border-b border-slate-200">
-            <div className="flex items-center gap-6">
-              {TABS.map((tab) => (
-                <button
-                  key={tab}
-                  onClick={() => setActiveTab(tab)}
-                  className={`pb-3 text-[13px] font-semibold border-b-2 transition-all cursor-pointer bg-transparent outline-none ${
-                    activeTab === tab
-                      ? "border-[#6C1D5F] text-[#6C1D5F]"
-                      : "border-transparent text-slate-400 hover:text-slate-600"
-                  }`}
-                >
-                  {tab}
-                </button>
-              ))}
+      {/* Workspace Split Body */}
+      <div className="flex-1 flex overflow-hidden">
+        {/* Curriculum Tree Sidebar */}
+        {sidebarOpen && (
+          <aside className="w-72 sm:w-80 bg-white border-r border-slate-200 overflow-y-auto shrink-0">
+            <div className="p-4 border-b border-slate-100">
+              <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                Course Curriculum
+              </h2>
             </div>
-          </div>
 
-          {/* Tab Content */}
-          {activeTab === "Overview" && (
-            <div className="space-y-6">
-              {/* Info Cards */}
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                {OVERVIEW_CARDS.map((card) => {
-                  const Icon = card.icon;
-                  return (
-                    <div
-                      key={card.title}
-                      className="bg-white border border-slate-200/80 rounded-2xl p-4 space-y-2"
-                    >
-                      <div className="flex items-center gap-2">
-                        <div className={`w-8 h-8 rounded-lg ${card.iconBg} flex items-center justify-center`}>
-                          <Icon size={16} className={card.iconColor} />
-                        </div>
-                        <span className="text-[13px] font-bold text-slate-800">{card.title}</span>
-                      </div>
-                      <p className="text-[12px] text-slate-500 leading-relaxed">{card.description}</p>
+            {workspace.modules.length === 0 ? (
+              <div className="p-6 text-xs text-slate-400">No modules added yet.</div>
+            ) : (
+              <div className="divide-y divide-slate-100">
+                {workspace.modules.map((mod, modIdx) => (
+                  <div key={mod.id} className="py-2">
+                    <div className="px-4 py-2 text-xs font-bold text-slate-800 flex items-center gap-2">
+                      <span className="w-5 h-5 rounded bg-[#6C1D5F]/10 text-[#6C1D5F] flex items-center justify-center text-[10px] shrink-0">
+                        {modIdx + 1}
+                      </span>
+                      <span className="truncate">{mod.title}</span>
                     </div>
-                  );
-                })}
+                    <div className="space-y-0.5 px-2">
+                      {(mod.subModules || []).map((sub) => {
+                        const isActive = activeLesson?.id === sub.id;
+                        return (
+                          <button
+                            key={sub.id}
+                            type="button"
+                            onClick={() => handleSelectLesson({ ...sub, moduleId: mod.id })}
+                            className={`w-full text-left px-3 py-2 rounded-lg text-xs flex items-center gap-2.5 transition-colors cursor-pointer ${
+                              isActive
+                                ? "bg-[#6C1D5F]/10 text-[#6C1D5F] font-bold"
+                                : "text-slate-600 hover:bg-slate-50"
+                            }`}
+                          >
+                            {sub.completed ? (
+                              <CheckCircle2 size={14} className="text-emerald-600 shrink-0" />
+                            ) : (
+                              <Circle
+                                size={14}
+                                className={isActive ? "text-[#6C1D5F] shrink-0" : "text-slate-300 shrink-0"}
+                              />
+                            )}
+                            <span className="truncate">{sub.title}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))}
               </div>
+            )}
+          </aside>
+        )}
 
-              {/* AI Summary */}
-              <div className="bg-white border border-slate-200/80 rounded-2xl p-6 space-y-3">
-                <div className="flex items-center justify-between">
-                  <h3 className="text-[16px] font-bold text-slate-800">AI Summary</h3>
-                  <button 
-                    onClick={() => toast("Regenerating AI Summary...", { icon: '✨' })}
-                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#6C1D5F] text-white text-[11px] font-bold hover:bg-[#521347] transition-all cursor-pointer border-none outline-none"
+        {/* Main Lesson Canvas */}
+        <main className="flex-1 overflow-y-auto p-4 sm:p-8">
+          <div className="max-w-3xl mx-auto space-y-6 pb-12">
+            {!activeLesson ? (
+              <div className="bg-white border border-slate-200 rounded-2xl p-10 text-center space-y-2">
+                <BookOpen size={28} className="mx-auto text-slate-400" />
+                <h2 className="text-sm font-bold text-slate-800">No Lessons Available Yet</h2>
+                <p className="text-xs text-slate-500">
+                  Your instructors have not published lesson blocks for this course yet.
+                </p>
+              </div>
+            ) : (
+              <>
+                <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-xs space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-[#6C1D5F]">
+                      {activeLesson.moduleTitle}
+                    </span>
+                    {activeLesson.completed && (
+                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                        <CheckCircle2 size={12} /> Completed
+                      </span>
+                    )}
+                  </div>
+                  <h2 className="text-xl sm:text-2xl font-extrabold text-slate-900">
+                    {activeLesson.title}
+                  </h2>
+                  {activeLesson.description && (
+                    <p className="text-xs sm:text-sm text-slate-500 leading-relaxed">
+                      {activeLesson.description}
+                    </p>
+                  )}
+                </div>
+
+                <ContentBlockRenderer blocks={activeLesson.contents} />
+
+                {/* Lesson Footer Navigation & Completion Action */}
+                <div className="bg-white border border-slate-200 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3 shadow-xs">
+                  <button
+                    type="button"
+                    disabled={!prevLesson}
+                    onClick={() => prevLesson && handleSelectLesson(prevLesson)}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-700 hover:border-[#6C1D5F] hover:text-[#6C1D5F] disabled:opacity-40 cursor-pointer"
                   >
-                    <Sparkles size={12} />
-                    Regenerate
+                    <ChevronLeft size={14} /> Previous Lesson
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={markingComplete || activeLesson.completed}
+                    onClick={handleMarkComplete}
+                    className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
+                      activeLesson.completed
+                        ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                        : "bg-[#6C1D5F] hover:bg-[#4A1E47] text-white"
+                    }`}
+                  >
+                    <CheckCircle2 size={14} />
+                    {activeLesson.completed
+                      ? "Lesson Completed"
+                      : markingComplete
+                      ? "Saving..."
+                      : "Mark as Complete"}
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={!nextLesson}
+                    onClick={() => nextLesson && handleSelectLesson(nextLesson)}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-700 hover:border-[#6C1D5F] hover:text-[#6C1D5F] disabled:opacity-40 cursor-pointer"
+                  >
+                    Next Lesson <ChevronRight size={14} />
                   </button>
                 </div>
-                <p className="text-[13.5px] text-slate-600 leading-relaxed">
-                  {AI_SUMMARY.split("useMemo").map((part, i, arr) =>
-                    i < arr.length - 1 ? (
-                      <React.Fragment key={i}>
-                        {part}
-                        <code className="px-1.5 py-0.5 rounded bg-slate-100 text-[#6C1D5F] text-[12.5px] font-mono font-semibold border border-slate-200">
-                          useMemo
-                        </code>
-                      </React.Fragment>
-                    ) : (
-                      part
-                    )
-                  )}
-                </p>
-              </div>
-            </div>
-          )}
-
-          {activeTab === "Resources" && (
-            <div className="bg-white border border-slate-200/80 rounded-2xl p-8 text-center">
-              <FileText size={32} className="mx-auto text-slate-300 mb-3" />
-              <p className="text-[14px] font-bold text-slate-700">Resources</p>
-              <p className="text-[12px] text-slate-400 mt-1">
-                Downloadable materials and supplementary content will appear here.
-              </p>
-            </div>
-          )}
-
-          {activeTab === "Notes" && (
-            <div className="bg-white border border-slate-200/80 rounded-2xl p-6 space-y-4">
-              <div className="flex items-center justify-between">
-                <p className="text-[14px] font-bold text-slate-800">Your Lesson Notes</p>
-                <button
-                  type="button"
-                  onClick={handleSaveNotes}
-                  className="px-3.5 py-1.5 rounded-lg bg-[#6C1D5F] hover:bg-[#521347] text-white text-[12px] font-bold cursor-pointer"
-                >
-                  Save Notes
-                </button>
-              </div>
-              <textarea
-                rows={5}
-                value={notesText}
-                onChange={(e) => setNotesText(e.target.value)}
-                placeholder="Write your notes for this lesson..."
-                className="w-full p-3.5 border border-slate-200 rounded-xl text-[13px] text-slate-700 focus:outline-none focus:border-[#6C1D5F] focus:ring-1 focus:ring-[#6C1D5F]"
-              />
-            </div>
-          )}
-
-          {activeTab === "Discussion" && (
-            <div className="bg-white border border-slate-200/80 rounded-2xl p-8 text-center">
-              <MessageSquare size={32} className="mx-auto text-slate-300 mb-3" />
-              <p className="text-[14px] font-bold text-slate-700">Discussion Forum</p>
-              <p className="text-[12px] text-slate-400 mt-1">
-                Share thoughts and interact with fellow learners.
-              </p>
-            </div>
-          )}
-
-          {activeTab === "Q&A" && (
-            <div className="bg-white border border-slate-200/80 rounded-2xl p-8 text-center">
-              <MessageSquare size={32} className="mx-auto text-slate-300 mb-3" />
-              <p className="text-[14px] font-bold text-slate-700">Questions & Answers</p>
-              <p className="text-[12px] text-slate-400 mt-1">
-                Ask questions about this lesson and get answers from instructors.
-              </p>
-            </div>
-          )}
-        </div>
-
-        {/* ── Right Column: Sidebar ──────────────────────────────── */}
-        <div className="space-y-5">
-          {/* Course Progress */}
-          <div className="bg-white border border-slate-200/80 rounded-2xl p-5 space-y-4">
-            <h3 className="text-[14px] font-bold text-slate-800">Course Progress</h3>
-
-            <div className="flex items-center gap-4">
-              {/* Circular progress indicator */}
-              <div className="relative w-16 h-16 shrink-0">
-                <svg viewBox="0 0 64 64" className="w-full h-full -rotate-90">
-                  <circle
-                    cx="32" cy="32" r="26"
-                    stroke="#e2e8f0" strokeWidth="5" fill="none"
-                  />
-                  <circle
-                    cx="32" cy="32" r="26"
-                    stroke="#6C1D5F" strokeWidth="5" fill="none"
-                    strokeLinecap="round"
-                    strokeDasharray={`${2 * Math.PI * 26}`}
-                    strokeDashoffset={`${2 * Math.PI * 26 * (1 - COURSE_PROGRESS.percent / 100)}`}
-                  />
-                </svg>
-                <div className="absolute inset-0 flex items-center justify-center">
-                  <span className="text-[13px] font-black text-slate-800">
-                    {COURSE_PROGRESS.percent}%
-                  </span>
-                </div>
-              </div>
-              <div>
-                <p className="text-[13px] font-bold text-slate-800">{COURSE_PROGRESS.title}</p>
-                <p className="text-[11.5px] text-slate-400">
-                  {COURSE_PROGRESS.completedLessons} of {COURSE_PROGRESS.totalLessons} lessons done
-                </p>
-              </div>
-            </div>
+              </>
+            )}
           </div>
-
-          {/* Module Lessons List */}
-          <div className="bg-white border border-slate-200/80 rounded-2xl p-4 space-y-2">
-            <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest px-1 mb-2">
-              MODULE 2: ADVANCED HOOKS
-            </p>
-
-            {MODULE_LESSONS.map((lesson) => {
-              const isCurrent = lesson.status === "current";
-              const isCompleted = lesson.status === "completed";
-              const isLocked = lesson.status === "locked";
-
-              return (
-                <button
-                  key={lesson.id}
-                  className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-left transition-all bg-transparent border-none outline-none ${
-                    isCurrent
-                      ? "bg-[#6C1D5F] text-white cursor-pointer"
-                      : isLocked
-                      ? "text-slate-400 cursor-default"
-                      : "text-slate-700 hover:bg-slate-50 cursor-pointer"
-                  }`}
-                >
-                  {isCompleted ? (
-                    <CheckCircle size={16} className="text-emerald-500 shrink-0" />
-                  ) : isCurrent ? (
-                    <div className="w-4 h-4 rounded-full border-2 border-white flex items-center justify-center shrink-0">
-                      <div className="w-1.5 h-1.5 rounded-full bg-white" />
-                    </div>
-                  ) : (
-                    <Lock size={14} className="text-slate-300 shrink-0" />
-                  )}
-                  <div className="flex-1 min-w-0">
-                    <p
-                      className={`text-[12px] font-semibold truncate ${
-                        isCurrent ? "text-white" : isLocked ? "text-slate-400" : "text-slate-700"
-                      }`}
-                    >
-                      {lesson.id} {lesson.title}
-                    </p>
-                    <p
-                      className={`text-[10px] ${
-                        isCurrent ? "text-white/70" : "text-slate-400"
-                      }`}
-                    >
-                      {lesson.duration}
-                    </p>
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-
-          {/* AI Assistant Floating Button */}
-          <button 
-            onClick={() => navigate("/student/assistant")}
-            className="w-full flex items-center justify-center gap-2 py-3 rounded-2xl bg-slate-100 text-slate-700 text-[13px] font-bold hover:bg-slate-200 transition-all cursor-pointer border border-slate-200 outline-none"
-          >
-            <MessageSquare size={16} />
-            Ask AI Assistant
-          </button>
-        </div>
+        </main>
       </div>
     </div>
   );

@@ -7,6 +7,7 @@ import DeleteDialog from "@/shared/components/DeleteDialog";
 import EmptyState from "@/shared/components/EmptyState";
 import { Button } from "@/shared/components/ui/button";
 import { Input } from "@/shared/components/ui/input";
+import { ProtectedImage } from "@/features/courses/components/curriculum/ProtectedMedia";
 
 export default function EventsManagement() {
   const navigate = useNavigate();
@@ -80,15 +81,6 @@ export default function EventsManagement() {
     if (!dateStr) return "-";
     const date = new Date(dateStr);
     return date.toLocaleDateString("en-US", { month: "short", day: "numeric" });
-  };
-
-  const getEventImageUrl = (imageUrl) => {
-    if (!imageUrl) return "";
-    if (imageUrl.startsWith("http://") || imageUrl.startsWith("https://") || imageUrl.startsWith("data:")) {
-      return imageUrl;
-    }
-    const backendUrl = "http://localhost:8080";
-    return `${backendUrl}${imageUrl}`;
   };
 
   // Filter events locally by active tab and search query
@@ -237,14 +229,10 @@ export default function EventsManagement() {
                         <div className="flex items-center gap-3">
                           <div className="w-10 h-10 rounded-lg bg-slate-100 flex items-center justify-center text-slate-400 overflow-hidden shrink-0 border border-slate-200">
                             {event.imageUrl ? (
-                              <img
-                                src={getEventImageUrl(event.imageUrl)}
+                              <ProtectedImage
+                                src={event.imageUrl}
                                 alt={event.title}
                                 className="w-full h-full object-cover"
-                                onError={(e) => {
-                                  e.target.onerror = null;
-                                  e.target.parentNode.innerHTML = '<span class="text-[#6C1D5F] font-bold text-xs">EV</span>';
-                                }}
                               />
                             ) : (
                               <span className="text-[#6C1D5F] font-bold text-xs">EV</span>

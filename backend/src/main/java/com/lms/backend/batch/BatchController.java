@@ -1,7 +1,9 @@
 package com.lms.backend.batch;
 
 import com.lms.backend.common.ApiResponse;
-import org.springframework.beans.factory.annotation.Autowired;
+import com.lms.backend.trainer.TrainerAssignmentService;
+import com.lms.backend.trainer.dto.TrainerAssignmentDtos.BatchCourseTrainersWorkspaceResponse;
+import com.lms.backend.trainer.dto.TrainerAssignmentDtos.CourseTrainersUpdateRequest;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
@@ -17,8 +19,13 @@ import java.util.Map;
 @RequestMapping("/api/batches")
 public class BatchController {
 
-    @Autowired
-    private BatchService batchService;
+    private final BatchService batchService;
+    private final TrainerAssignmentService trainerAssignmentService;
+
+    public BatchController(BatchService batchService, TrainerAssignmentService trainerAssignmentService) {
+        this.batchService = batchService;
+        this.trainerAssignmentService = trainerAssignmentService;
+    }
 
     @ExceptionHandler(IllegalArgumentException.class)
     public ResponseEntity<ApiResponse<String>> handleValidation(IllegalArgumentException ex) {
@@ -60,14 +67,14 @@ public class BatchController {
     }
 
     @PostMapping
-    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'TRAINER')")
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ApiResponse<Batch>> createBatch(@RequestBody Batch batch) {
         Batch created = batchService.createBatch(batch);
         return ResponseEntity.status(HttpStatus.CREATED).body(new ApiResponse<>(created));
     }
 
     @PutMapping("/{id}")
-    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'TRAINER')")
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ApiResponse<Batch>> updateBatch(@PathVariable @NonNull String id, @RequestBody Batch batch) {
         return batchService.updateBatch(id, batch)
                 .map(updated -> ResponseEntity.ok(new ApiResponse<>(updated)))
@@ -75,7 +82,7 @@ public class BatchController {
     }
 
     @DeleteMapping("/{id}")
-    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'TRAINER')")
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ApiResponse<Boolean>> deleteBatch(@PathVariable @NonNull String id) {
         boolean deleted = batchService.deleteBatch(id);
         if (deleted) {
@@ -83,5 +90,25 @@ public class BatchController {
         } else {
             return ResponseEntity.status(HttpStatus.NOT_FOUND).build();
         }
+    }
+
+    @GetMapping("/{id}/trainer-assignments")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<ApiResponse<BatchCourseTrainersWorkspaceResponse>> getBatchTrainerAssignments(
+            @PathVariable @NonNull String id) {
+        return ResponseEntity.ok(new ApiResponse<>(trainerAssignmentService.getBatchCourseTrainersWorkspace(id)));
+    }
+
+    @PutMapping("/{id}/courses/{courseId}/trainers")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<ApiResponse<BatchCourseTrainersWorkspaceResponse>> assignTrainersToBatchCourse(
+            @PathVariable @NonNull String id,
+            @PathVariable @NonNull Long courseId,
+            @RequestBody(required = false) CourseTrainersUpdateRequest request) {
+        return ResponseEntity.ok(new ApiResponse<>(
+                trainerAssignmentService.setTrainersForBatchCourse(
+                        id,
+                        courseId,
+                        request != null ? request.trainerIds() : java.util.List.of())));
     }
 }

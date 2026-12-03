@@ -17,9 +17,12 @@ public class LmsUserDetailsService implements UserDetailsService {
     }
 
     @Override
-    public UserDetails loadUserByUsername(String email) throws UsernameNotFoundException {
-        AppUser user = userRepository.findByEmailIgnoreCase(email)
-                .orElseThrow(() -> new UsernameNotFoundException("User not found with email: " + email));
+    public UserDetails loadUserByUsername(String identifier) throws UsernameNotFoundException {
+        String trimmed = identifier == null ? "" : identifier.trim();
+        AppUser user = PhoneNumberUtils.tryNormalizeIndianMobile(trimmed)
+                .flatMap(userRepository::findFirstByPhoneNumber)
+                .or(() -> userRepository.findByEmailIgnoreCase(trimmed))
+                .orElseThrow(() -> new UsernameNotFoundException("User not found with identifier: " + trimmed));
         return new LmsUserDetails(Objects.requireNonNull(user));
     }
 }

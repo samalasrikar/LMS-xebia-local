@@ -10,6 +10,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/shared/components/ui/
 import { Calendar as CalendarComponent } from "@/shared/components/ui/calendar";
 import { cn } from "@/lib/utils";
 import SafeMediaEmbed from "../SafeMediaEmbed";
+import { ProtectedImage } from "../ProtectedMedia";
 
 export default function BlockConfigDialog({
     blockConfigOpen,
@@ -357,7 +358,7 @@ export default function BlockConfigDialog({
                             {downloadUrl ? (
                                 <div className="space-y-2">
                                     <div className="relative aspect-video rounded-xl overflow-hidden border border-slate-200 bg-slate-100 shadow-md">
-                                        <img src={downloadUrl} alt={imageAlt || "Uploaded image"} className="w-full h-full object-contain" />
+                                        <ProtectedImage src={downloadUrl} alt={imageAlt || "Uploaded image"} className="w-full h-full object-contain" />
                                     </div>
                                     <div className="flex items-center justify-between">
                                         <p className="text-[11px] text-slate-500 font-medium truncate">{uploadedFileName}</p>

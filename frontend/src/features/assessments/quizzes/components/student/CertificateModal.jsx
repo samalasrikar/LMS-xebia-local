@@ -7,7 +7,7 @@ import xebiaLogo from "../../../../../assets/xebia-logo.png";
 export default function CertificateModal({
   isOpen,
   onClose,
-  studentName = "Jane Doe",
+  studentName = "Learner",
   courseName = "Cloud Native Engineering",
   quizName = "React State Management",
   date = "Jul 9, 2026",

@@ -10,7 +10,6 @@ import {
   EyeOff,
   Shield,
   Users,
-  Briefcase,
   BookOpen,
   CheckCircle2,
   Sparkles,
@@ -28,18 +27,25 @@ import {
 } from "@/shared/components/ui/dialog";
 import { Button } from "@/shared/components/ui/button";
 
-/* ─── Demo credentials (unchanged) ─── */
+/* ─── Development-only Quick Access credentials (never shown in production builds) ─── */
+const SHOW_DEMO_QUICK_ACCESS =
+  import.meta.env.DEV || import.meta.env.VITE_ENABLE_DEMO_LOGIN === "true";
+
 const DEMO_CREDS = {
   admin:   { email: "admin@xebia.com",   password: "Xebia@2024", role: "admin",   label: "Admin Console",     route: "/admin" },
   trainer: { email: "trainer@xebia.com", password: "Xebia@2024", role: "trainer", label: "Trainer Workspace",  route: "/trainer" },
   student: { email: "student@xebia.com", password: "Xebia@2024", role: "student", label: "Student Portal",     route: "/student" },
-  manager: { email: "manager@xebia.com", password: "Xebia@2024", role: "manager", label: "Manager Console",    route: "/manager" },
+};
+
+const ROLE_HOME_ROUTES = {
+  admin: "/admin",
+  trainer: "/trainer",
+  student: "/student",
 };
 
 const CARD_META = [
   { key: "admin",   icon: Shield,    accentClass: "text-[#6C1D5F] bg-[#6C1D5F]/10 border-[#6C1D5F]/20", activeClass: "bg-[#6C1D5F]/10 border-[#6C1D5F]/40" },
   { key: "trainer", icon: BookOpen,  accentClass: "text-[#84117C] bg-[#84117C]/10 border-[#84117C]/20", activeClass: "bg-[#84117C]/10 border-[#84117C]/40" },
-  { key: "manager", icon: Briefcase, accentClass: "text-[#84117C] bg-[#84117C]/10 border-[#84117C]/20", activeClass: "bg-[#84117C]/10 border-[#84117C]/40" },
   { key: "student", icon: Users,     accentClass: "text-[#01ac9f] bg-[#01ac9f]/10 border-[#01ac9f]/25", activeClass: "bg-[#01ac9f]/10 border-[#01ac9f]/40" },
 ];
 
@@ -56,10 +62,8 @@ export default function Login() {
   const [error, setError] = useState("");
   const [activeCard, setActiveCard] = useState(null);
 
-  // Forgot password dialog
+  // Admin contact / forgot password dialog
   const [forgotOpen, setForgotOpen] = useState(false);
-  const [resetEmail, setResetEmail] = useState("");
-  const [resetSending, setResetSending] = useState(false);
 
   const fromPath = location.state?.from;
 
@@ -68,10 +72,15 @@ export default function Login() {
     setError("");
     try {
       const sessionUser = await loginWithCredentials(loginEmail.trim().toLowerCase(), loginPassword);
+      if (sessionUser.mustChangePassword) {
+        toast.info("For your security, please set a new password before continuing.");
+        navigate("/change-password", { replace: true });
+        return;
+      }
       const roleKey = sessionUser.role || "student";
-      const defaultRoute = sessionUser.homeRoute || DEMO_CREDS[roleKey]?.route || "/student";
+      const defaultRoute = sessionUser.homeRoute || ROLE_HOME_ROUTES[roleKey] || "/student";
       const target = fromPath && isPathAllowedForRole(fromPath, roleKey) ? fromPath : defaultRoute;
-      toast.success(`Signed in to ${sessionUser.label || DEMO_CREDS[roleKey]?.label || "LMS"}`);
+      toast.success(`Signed in to ${sessionUser.label || "Xebia LMS"}`);
       navigate(target, { replace: true });
     } catch (err) {
       const msg =
@@ -86,6 +95,7 @@ export default function Login() {
   };
 
   const handleQuickLogin = (type) => {
+    if (!SHOW_DEMO_QUICK_ACCESS) return;
     const cred = DEMO_CREDS[type];
     setActiveCard(type);
     setEmail(cred.email);
@@ -97,28 +107,16 @@ export default function Login() {
   const handleSubmit = (e) => {
     e.preventDefault();
     if (!email.trim() || !password) {
-      setError("Please enter both email and password.");
+      setError("Please enter your email or mobile number and password.");
       return;
     }
     doLogin(email, password);
   };
 
-  const handleResetPassword = (e) => {
-    e.preventDefault();
-    if (!resetEmail.trim()) return;
-    setResetSending(true);
-    setTimeout(() => {
-      setResetSending(false);
-      setForgotOpen(false);
-      toast.success(`Password reset instructions sent to ${resetEmail.trim()}`);
-      setResetEmail("");
-    }, 500);
-  };
-
   const submitGradient =
     role === "admin"
       ? "bg-gradient-to-r from-[#6C1D5F] to-[#84117C] shadow-[#6C1D5F]/25"
-      : role === "manager" || role === "trainer"
+      : role === "trainer"
       ? "bg-gradient-to-r from-[#84117C] to-[#a8249f] shadow-[#84117C]/20"
       : "bg-gradient-to-r from-[#009e92] to-[#01ac9f] shadow-[#01ac9f]/20";
 
@@ -201,51 +199,55 @@ export default function Login() {
           <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight mb-1.5">Welcome Back</h1>
           <p className="text-[13px] text-slate-500 mb-6">Sign in to access your learning portal</p>
 
-          {/* ── Quick Access Cards ── */}
-          <div className="mb-6">
-            <div className="flex items-center gap-1.5 text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-2.5">
-              <Sparkles size={12} className="text-[#84117C]" />
-              Quick Access
-            </div>
-            <div className="grid grid-cols-1 xs:grid-cols-2 sm:grid-cols-2 gap-2.5">
-              {CARD_META.map(({ key, icon: Icon, accentClass, activeClass }) => {
-                const cred = DEMO_CREDS[key];
-                const isActive = activeCard === key;
-                return (
-                  <button
-                    key={key}
-                    type="button"
-                    disabled={loading}
-                    onClick={() => handleQuickLogin(key)}
-                    className={`p-3 rounded-xl border text-left transition-all cursor-pointer disabled:opacity-60 ${
-                      isActive
-                        ? activeClass
-                        : "bg-slate-50/80 border-slate-200 hover:bg-white hover:border-[#6C1D5F]/30 hover:shadow-sm"
-                    }`}
-                  >
-                    <div className={`w-8 h-8 rounded-lg border flex items-center justify-center mb-2.5 ${accentClass}`}>
-                      <Icon size={15} />
-                    </div>
-                    <div className="text-[12px] font-bold text-slate-900 truncate">{cred.label}</div>
-                    <div className="text-[11px] text-slate-500 truncate mt-0.5">{cred.email}</div>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
+          {/* ── Quick Access Cards (dev only) ── */}
+          {SHOW_DEMO_QUICK_ACCESS && (
+            <>
+              <div className="mb-6">
+                <div className="flex items-center gap-1.5 text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-2.5">
+                  <Sparkles size={12} className="text-[#84117C]" />
+                  Quick Access (Dev Only)
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                  {CARD_META.map(({ key, icon: Icon, accentClass, activeClass }) => {
+                    const cred = DEMO_CREDS[key];
+                    const isActive = activeCard === key;
+                    return (
+                      <button
+                        key={key}
+                        type="button"
+                        disabled={loading}
+                        onClick={() => handleQuickLogin(key)}
+                        className={`p-3 rounded-xl border text-left transition-all cursor-pointer disabled:opacity-60 ${
+                          isActive
+                            ? activeClass
+                            : "bg-slate-50/80 border-slate-200 hover:bg-white hover:border-[#6C1D5F]/30 hover:shadow-sm"
+                        }`}
+                      >
+                        <div className={`w-8 h-8 rounded-lg border flex items-center justify-center mb-2.5 ${accentClass}`}>
+                          <Icon size={15} />
+                        </div>
+                        <div className="text-[12px] font-bold text-slate-900 truncate">{cred.label}</div>
+                        <div className="text-[11px] text-slate-500 truncate mt-0.5">{cred.email}</div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
 
-          {/* Divider */}
-          <div className="flex items-center gap-3 mb-5">
-            <div className="flex-1 h-px bg-slate-200" />
-            <span className="text-[11px] text-slate-500 font-bold uppercase tracking-wider shrink-0">
-              Or sign in manually
-            </span>
-            <div className="flex-1 h-px bg-slate-200" />
-          </div>
+              {/* Divider */}
+              <div className="flex items-center gap-3 mb-5">
+                <div className="flex-1 h-px bg-slate-200" />
+                <span className="text-[11px] text-slate-500 font-bold uppercase tracking-wider shrink-0">
+                  Or sign in manually
+                </span>
+                <div className="flex-1 h-px bg-slate-200" />
+              </div>
+            </>
+          )}
 
           {/* ── Form ── */}
           <form onSubmit={handleSubmit} className="flex flex-col gap-4" noValidate>
-            {/* Role selector */}
+            {/* Role visual theme selector */}
             <div>
               <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block mb-2">
                 Login Profile
@@ -253,9 +255,9 @@ export default function Login() {
               <div
                 role="radiogroup"
                 aria-label="Login Profile"
-                className="grid grid-cols-2 sm:grid-cols-4 gap-1 bg-slate-100 border border-slate-200 rounded-xl p-1"
+                className="grid grid-cols-3 gap-1 bg-slate-100 border border-slate-200 rounded-xl p-1"
               >
-                {["student", "trainer", "manager", "admin"].map((r) => {
+                {["student", "trainer", "admin"].map((r) => {
                   const isSelected = role === r;
                   const activeBg =
                     r === "student"
@@ -272,8 +274,17 @@ export default function Login() {
                       aria-checked={isSelected}
                       onClick={() => {
                         setRole(r);
-                        setEmail(DEMO_CREDS[r].email);
-                        setPassword(DEMO_CREDS[r].password);
+                        if (SHOW_DEMO_QUICK_ACCESS) {
+                          const isUntouchedOrDemo =
+                            (!email.trim() && !password) ||
+                            Object.values(DEMO_CREDS).some(
+                              (c) => c.email === email.trim() && c.password === password
+                            );
+                          if (isUntouchedOrDemo) {
+                            setEmail(DEMO_CREDS[r].email);
+                            setPassword(DEMO_CREDS[r].password);
+                          }
+                        }
                         setError("");
                       }}
                       className={`py-2 px-2 rounded-lg text-[12px] font-bold transition-all cursor-pointer ${
@@ -293,7 +304,7 @@ export default function Login() {
                 htmlFor="login-email"
                 className="text-[11px] font-bold text-slate-600 uppercase tracking-wider block mb-1.5"
               >
-                Email Address
+                Email or Mobile Number
               </label>
               <div className="relative">
                 <Mail
@@ -302,12 +313,12 @@ export default function Login() {
                 />
                 <input
                   id="login-email"
-                  type="email"
+                  type="text"
                   required
-                  autoComplete="email"
+                  autoComplete="username"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder={DEMO_CREDS[role]?.email}
+                  placeholder="name@xebia.com or 9876543210"
                   className="w-full pl-10 pr-3.5 py-2.5 bg-white border border-slate-300 rounded-xl text-[13px] text-slate-900 placeholder:text-slate-400 focus:border-[#6C1D5F] focus:ring-2 focus:ring-[#6C1D5F]/15 transition-all"
                 />
               </div>
@@ -324,13 +335,10 @@ export default function Login() {
                 </label>
                 <button
                   type="button"
-                  onClick={() => {
-                    setResetEmail(email);
-                    setForgotOpen(true);
-                  }}
+                  onClick={() => setForgotOpen(true)}
                   className="text-[11.5px] font-semibold text-[#84117C] hover:underline bg-transparent border-none p-0 cursor-pointer"
                 >
-                  Forgot password?
+                  Need help signing in?
                 </button>
               </div>
               <div className="relative">
@@ -390,48 +398,35 @@ export default function Login() {
         </div>
       </main>
 
-      {/* Forgot Password Modal */}
+      {/* Admin Contact / Password Reset Guidance Modal */}
       <Dialog open={forgotOpen} onOpenChange={setForgotOpen}>
-        <DialogContent className="max-w-[420px] bg-white rounded-2xl border border-slate-200 p-6">
+        <DialogContent className="max-w-[440px] bg-white rounded-2xl border border-slate-200 p-6">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2.5 text-base font-bold text-slate-900">
               <div className="w-9 h-9 rounded-lg bg-[#6C1D5F]/10 text-[#6C1D5F] flex items-center justify-center shrink-0">
                 <KeyRound size={18} />
               </div>
-              <span>Reset Your Password</span>
+              <span>Account Access &amp; Password Support</span>
             </DialogTitle>
-            <DialogDescription className="text-[12.5px] text-slate-500 pt-1">
-              Enter your registered Xebia LMS email address and we will send password recovery instructions.
+            <DialogDescription className="text-[13px] text-slate-600 pt-2 leading-relaxed">
+              Trainer and learner accounts in Xebia LMS are managed centrally by Administrators for corporate security.
             </DialogDescription>
           </DialogHeader>
-          <form onSubmit={handleResetPassword} className="space-y-4 pt-2">
-            <div>
-              <label htmlFor="reset-email" className="text-[11px] font-bold text-slate-600 uppercase tracking-wider block mb-1.5">
-                Work Email
-              </label>
-              <input
-                id="reset-email"
-                type="email"
-                required
-                value={resetEmail}
-                onChange={(e) => setResetEmail(e.target.value)}
-                placeholder="name@xebia.com"
-                className="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl text-[13px] text-slate-900 focus:border-[#6C1D5F] focus:ring-2 focus:ring-[#6C1D5F]/15"
-              />
+          <div className="space-y-3 py-2 text-[12.5px] text-slate-600">
+            <div className="rounded-xl bg-slate-50 border border-slate-200 p-3.5 space-y-1.5">
+              <p className="font-bold text-slate-800">First-time trainers &amp; learners:</p>
+              <p>Sign in with your registered work email (or 10-digit mobile number) and your 10-digit mobile number (excluding +91) as your temporary initial password. You will be prompted to set a new password immediately.</p>
             </div>
-            <DialogFooter className="bg-transparent border-t border-slate-100 pt-4 -mx-0 -mb-0 p-0">
-              <Button type="button" variant="outline" onClick={() => setForgotOpen(false)}>
-                Cancel
-              </Button>
-              <Button
-                type="submit"
-                disabled={resetSending}
-                className="bg-[#6C1D5F] hover:bg-[#4A1E47] text-white"
-              >
-                {resetSending ? "Sending..." : "Send Reset Link"}
-              </Button>
-            </DialogFooter>
-          </form>
+            <div className="rounded-xl bg-amber-50/70 border border-amber-200 p-3.5 space-y-1.5">
+              <p className="font-bold text-amber-900">Forgot or expired temporary password?</p>
+              <p className="text-amber-800">Please contact your LMS Administrator. An administrator can issue a new one-time temporary password (valid for 48 hours) from the Trainers or Learners directory.</p>
+            </div>
+          </div>
+          <DialogFooter className="bg-transparent border-t border-slate-100 pt-4 p-0">
+            <Button type="button" onClick={() => setForgotOpen(false)} className="bg-[#6C1D5F] hover:bg-[#4A1E47] text-white">
+              Got It
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     </div>

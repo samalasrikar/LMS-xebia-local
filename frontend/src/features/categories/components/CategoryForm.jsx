@@ -16,6 +16,7 @@ import CategoryIcon from "@/shared/components/CategoryIcon";
 import { Button } from "@/shared/components/ui/button";
 import { FormTabs, FormTabPanel, FieldError } from "@/shared/components/form/FormTabs";
 import { cn } from "@/lib/utils";
+import { ProtectedImage } from "@/features/courses/components/curriculum/ProtectedMedia";
 
 const PRESET_COLORS = [
   "#6C1D5F",
@@ -310,7 +311,7 @@ export default function CategoryForm({
             >
               {imagePreview ? (
                 <div className="flex flex-col items-center">
-                  <img src={imagePreview} className="max-h-32 object-contain rounded mb-2" alt="Category cover preview" />
+                  <ProtectedImage src={imagePreview} className="max-h-32 object-contain rounded mb-2" alt="Category cover preview" />
                   <button
                     type="button"
                     onClick={(e) => {

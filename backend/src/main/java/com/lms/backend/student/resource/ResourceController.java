@@ -54,14 +54,14 @@ public class ResourceController {
     }
 
     @PostMapping
-    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'TRAINER')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'TRAINER')")
     public ResponseEntity<ApiResponse<Resource>> createResource(@RequestBody Resource resource) {
         Resource created = service.createResource(resource);
         return ResponseEntity.status(HttpStatus.CREATED).body(new ApiResponse<>(created));
     }
 
     @PutMapping("/{id}")
-    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'TRAINER')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'TRAINER')")
     public ResponseEntity<ApiResponse<Resource>> updateResource(@PathVariable @NonNull Long id, @RequestBody Resource resource) {
         return service.updateResource(id, resource)
                 .map(updated -> ResponseEntity.ok(new ApiResponse<>(updated)))
@@ -76,7 +76,7 @@ public class ResourceController {
     }
 
     @DeleteMapping("/{id}")
-    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'TRAINER')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'TRAINER')")
     public ResponseEntity<ApiResponse<Boolean>> deleteResource(@PathVariable @NonNull Long id) {
         boolean deleted = service.deleteResource(id);
         return deleted

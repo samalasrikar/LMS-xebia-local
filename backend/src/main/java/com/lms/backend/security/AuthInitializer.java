@@ -39,7 +39,6 @@ public class AuthInitializer implements CommandLineRunner {
 
     private static final List<SeedUser> DEFAULT_USERS = List.of(
             new SeedUser("a1", "Super Admin", "admin@xebia.com", "ADMIN", "Administration"),
-            new SeedUser("m1", "Manager", "manager@xebia.com", "MANAGER", "Learning & Development"),
             new SeedUser("t1", "Lead Instructor", "trainer@xebia.com", "TRAINER", "Engineering"),
             new SeedUser("s4", "Alex Johnson", "student@xebia.com", "STUDENT", "Computer Science")
     );

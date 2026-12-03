@@ -7,15 +7,19 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.lang.NonNull;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.lms.backend.enrolment.EnrolmentService;
 import com.lms.backend.exception.ResourceAlreadyExistsException;
 import com.lms.backend.exception.ResourceNotFoundException;
 import com.lms.backend.learning.CurriculumVisibilityUtils;
@@ -34,6 +38,12 @@ public class ModuleService {
     private final ModuleRepository repository;
     private final CourseRepository courseRepository;
     private final ModuleMapper mapper;
+    private ObjectProvider<EnrolmentService> enrolmentServiceProvider;
+
+    @Autowired(required = false)
+    public void setEnrolmentServiceProvider(ObjectProvider<EnrolmentService> enrolmentServiceProvider) {
+        this.enrolmentServiceProvider = enrolmentServiceProvider;
+    }
 
     public ModuleService(
             ModuleRepository repository,
@@ -46,14 +56,29 @@ public class ModuleService {
     }
 
     public List<ModuleResponse> getAllModules() {
+        EnrolmentService enrolmentService = enrolmentServiceProvider != null
+                ? enrolmentServiceProvider.getIfAvailable()
+                : null;
+        Optional<Set<Long>> restrictedIds = enrolmentService != null
+                ? enrolmentService.resolveRestrictedCourseIdsForCurrentUser()
+                : Optional.empty();
+
         return repository.findAll()
                 .stream()
                 .filter(module -> CurriculumVisibilityUtils.isCourseVisibleToCurrentUser(module.getCourse()))
+                .filter(module -> restrictedIds.isEmpty()
+                        || (module.getCourse() != null && restrictedIds.get().contains(module.getCourse().getId())))
                 .map(mapper::toResponse)
                 .collect(Collectors.toList());
     }
 
     public List<ModuleResponse> getModulesByCourseId(Long courseId) {
+        EnrolmentService enrolmentService = enrolmentServiceProvider != null
+                ? enrolmentServiceProvider.getIfAvailable()
+                : null;
+        if (enrolmentService != null && courseId != null) {
+            enrolmentService.verifyCurrentUserCanAccessCourse(courseId);
+        }
         return repository.findByCourse_IdOrderBySortOrderAsc(courseId)
                 .stream()
                 .filter(module -> CurriculumVisibilityUtils.isCourseVisibleToCurrentUser(module.getCourse()))
@@ -63,7 +88,8 @@ public class ModuleService {
 
     @Transactional
     public ModuleResponse createModule(ModuleRequest request) {
-        AuthContextUtils.requireAnyRoleIfAuthenticated("ADMIN", "MANAGER", "TRAINER");
+        AuthContextUtils.requireCourseContentEditIfAuthenticated();
+        verifyTrainerCanEditCourseContent(request.getCourseId());
 
         if (repository.existsByTitleAndCourse_Id(request.getTitle(), request.getCourseId())) {
             throw new ResourceAlreadyExistsException("Module with this title already exists in this course");
@@ -85,14 +111,16 @@ public class ModuleService {
     public ModuleResponse updateModule(
             @NonNull Long id,
             ModuleRequest request) {
-        AuthContextUtils.requireAnyRoleIfAuthenticated("ADMIN", "MANAGER", "TRAINER");
+        AuthContextUtils.requireCourseContentEditIfAuthenticated();
 
         Module existing = repository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Module not found"));
         Long previousCourseId = existing.getCourse() != null ? existing.getCourse().getId() : null;
+        verifyTrainerCanEditCourseContent(previousCourseId);
 
         Course course = courseRepository.findById(Objects.requireNonNull(request.getCourseId()))
                 .orElseThrow(() -> new ResourceNotFoundException("Course not found"));
+        verifyTrainerCanEditCourseContent(course.getId());
 
         mapper.updateEntity(existing, request, course);
 
@@ -106,17 +134,18 @@ public class ModuleService {
 
     @Transactional
     public void deleteModule(@NonNull Long id) {
-        AuthContextUtils.requireAnyRoleIfAuthenticated("ADMIN", "MANAGER", "TRAINER");
+        AuthContextUtils.requireCourseContentEditIfAuthenticated();
         Module existing = repository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Module not found"));
         Long courseId = existing.getCourse() != null ? existing.getCourse().getId() : null;
+        verifyTrainerCanEditCourseContent(courseId);
         repository.delete(existing);
         touchCourse(courseId);
     }
 
     @Transactional
     public void reorderModules(List<Map<String, Long>> reorderList) {
-        AuthContextUtils.requireAnyRoleIfAuthenticated("ADMIN", "MANAGER", "TRAINER");
+        AuthContextUtils.requireCourseContentEditIfAuthenticated();
         if (reorderList == null || reorderList.isEmpty()) {
             return;
         }
@@ -136,6 +165,7 @@ public class ModuleService {
         Map<Long, Module> modulesById = new HashMap<>(moduleIds.size() * 2);
         for (Module module : repository.findAllById(moduleIds)) {
             if (module.getId() != null) {
+                verifyTrainerCanEditCourseContent(module.getCourse() != null ? module.getCourse().getId() : null);
                 modulesById.put(module.getId(), module);
             }
         }
@@ -166,6 +196,18 @@ public class ModuleService {
     private void touchCourse(Long courseId) {
         if (courseId != null) {
             courseRepository.touchUpdatedAt(courseId, LocalDateTime.now());
+        }
+    }
+
+    private void verifyTrainerCanEditCourseContent(Long courseId) {
+        if (!AuthContextUtils.isTrainer()) {
+            return;
+        }
+        EnrolmentService enrolmentService = enrolmentServiceProvider != null
+                ? enrolmentServiceProvider.getIfAvailable()
+                : null;
+        if (enrolmentService != null) {
+            enrolmentService.verifyCurrentUserCanAccessCourse(courseId);
         }
     }
 }

@@ -4,5 +4,5 @@ import { useAuth } from "@/features/auth/context/AuthContext";
 
 export default function StudentNotifications() {
   const { user } = useAuth();
-  return <NotificationsPage role={user?.role || "student"} userId={user?.userId || user?.id || "s4"} />;
+  return <NotificationsPage role={user?.role || "student"} userId={user?.userId || user?.id || ""} />;
 }

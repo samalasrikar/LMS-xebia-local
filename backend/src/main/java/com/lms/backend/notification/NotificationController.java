@@ -33,7 +33,7 @@ import java.util.Set;
 public class NotificationController {
 
     private static final int MAX_PAGE_SIZE = 100;
-    private static final Set<String> VALID_RECIPIENT_ROLES = Set.of("student", "trainer", "manager", "admin");
+    private static final Set<String> VALID_RECIPIENT_ROLES = Set.of("student", "trainer", "admin");
     private static final Set<String> VALID_CATEGORIES = Set.of("reminder", "system", "community");
 
     private final NotificationService service;
@@ -72,10 +72,10 @@ public class NotificationController {
     }
 
     /**
-     * Create a notification targeting a user (restricted to Admin, Manager, or Trainer).
+     * Create a notification targeting a user (restricted to Admin or Trainer).
      */
     @PostMapping
-    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'TRAINER')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'TRAINER')")
     public ResponseEntity<ApiResponse<Notification>> createNotification(
             @Valid @RequestBody CreateNotificationRequest request) {
         String recipientRole = request.getRecipientRole().trim().toLowerCase(Locale.ROOT);

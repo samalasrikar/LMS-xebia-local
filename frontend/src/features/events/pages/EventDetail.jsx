@@ -3,6 +3,8 @@ import { useParams, useNavigate, useLocation } from "react-router-dom";
 import { ArrowLeft, Calendar, MapPin, Users, Timer, CheckCircle, Info, ChevronRight } from "lucide-react";
 import AppLayout from "@/app/layouts/AppLayout";
 import eventService from "../services/eventService";
+import { useAuth } from "@/features/auth/context/AuthContext";
+import { ProtectedImage } from "@/features/courses/components/curriculum/ProtectedMedia";
 
 export default function EventDetail() {
   const { id } = useParams();
@@ -16,7 +18,8 @@ export default function EventDetail() {
   const [registering, setRegistering] = useState(false);
   const [toast, setToast] = useState(null);
 
-  const studentId = "s4"; // Active student
+  const { user } = useAuth();
+  const studentId = user?.userId || user?.id || "";
 
   const showToast = (message, type = "success") => {
     setToast({ message, type });
@@ -32,7 +35,7 @@ export default function EventDetail() {
     try {
       const [eventData, registrations] = await Promise.all([
         eventService.getEventById(id),
-        eventService.getRegistrations(id)
+        eventService.getRegistrations(id).catch(() => [])
       ]);
       setEvent(eventData);
       
@@ -101,15 +104,6 @@ export default function EventDetail() {
     return now > deadline;
   };
 
-  const getEventImageUrl = (url) => {
-    if (!url) return "";
-    if (url.startsWith("/uploads/")) {
-      const backendHost = import.meta.env.VITE_API_URL?.replace("/api", "") || "http://localhost:8080";
-      return `${backendHost}${url}`;
-    }
-    return url;
-  };
-
   const content = (
     <div className="max-w-[1100px] w-full mx-auto px-6 md:px-8 py-8 space-y-6 animate-fadeIn">
       {/* Back button */}
@@ -130,7 +124,7 @@ export default function EventDetail() {
           {/* Hero Section */}
           <div className="relative h-80 rounded-2xl overflow-hidden shadow-md">
             {event.imageUrl ? (
-              <img className="absolute inset-0 w-full h-full object-cover" src={getEventImageUrl(event.imageUrl)} alt={event.title} />
+              <ProtectedImage className="absolute inset-0 w-full h-full object-cover" src={event.imageUrl} alt={event.title} />
             ) : (
               <div className="absolute inset-0 bg-[#510047]" />
             )}

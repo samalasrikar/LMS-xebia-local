@@ -2,14 +2,16 @@ import React, { useState, useEffect } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { ArrowLeft, Timer, ChevronLeft, ChevronRight, CheckCircle2, Flag } from "lucide-react";
 import quizService from "../../services/quizService";
+import { useAuth } from "@/features/auth/context/AuthContext";
 
 import { Progress } from "@/shared/components/ui/progress";
 
 export default function StudentQuizPlayer() {
   const { id: quizId } = useParams();
   const navigate = useNavigate();
-  const studentId = "s4";
-  const studentName = "Jane Doe";
+  const { user } = useAuth();
+  const studentId = user?.userId || user?.id || "";
+  const studentName = user?.name || "Learner";
 
   const [quiz, setQuiz] = useState(null);
   const [activeIdx, setActiveIdx] = useState(0);
@@ -64,7 +66,7 @@ export default function StudentQuizPlayer() {
   };
 
   const handleSubmit = async () => {
-    if (isSubmitting || !quiz) return;
+    if (isSubmitting || !quiz || !studentId) return;
     setIsSubmitting(true);
 
     const questions = quiz.questions;

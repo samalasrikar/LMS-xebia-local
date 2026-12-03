@@ -716,7 +716,7 @@ public class StudentService {
 
     @Transactional
     public Student createStudent(Student student) {
-        AuthContextUtils.requireAnyRoleIfAuthenticated("ADMIN", "MANAGER");
+        AuthContextUtils.requireAnyRoleIfAuthenticated("ADMIN");
         if (student == null) {
             throw new BadRequestException("Student payload is required");
         }

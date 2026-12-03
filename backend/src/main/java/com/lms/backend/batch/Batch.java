@@ -1,5 +1,6 @@
 package com.lms.backend.batch;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
 import java.util.ArrayList;
 import java.util.List;
@@ -24,9 +25,47 @@ public class Batch {
     private String status;
     private String instructor;
 
+    @Column(name = "trainer_id", length = 100)
+    private String trainerId;
+
+    @Column(length = 60)
+    private String timezone;
+
+    @Column(name = "min_enrollment")
+    private Integer minEnrollment;
+
     @ElementCollection(fetch = FetchType.EAGER)
     @CollectionTable(name = "batches_student_ids", joinColumns = @JoinColumn(name = "batch_id"))
     private List<String> studentIds = new ArrayList<>();
+
+    @Transient
+    private List<Long> courseIds = new ArrayList<>();
+
+    @Transient
+    private List<CourseSummary> courses = new ArrayList<>();
+
+    @Transient
+    private List<TrainerCourseSummary> courseTrainerSummaries = new ArrayList<>();
+
+    @Transient
+    private int assignedTrainerCount;
+
+    @Transient
+    private int unassignedCourseCount;
+
+    @Transient
+    private List<CourseTrainerInput> courseTrainers;
+
+    @Transient
+    private boolean confirmRemoveAssignedCourses = false;
+
+    @Transient
+    @JsonIgnore
+    private boolean studentIdsSpecified = false;
+
+    @Transient
+    @JsonIgnore
+    private boolean courseIdsSpecified = false;
 
     public Batch() {}
 
@@ -123,7 +162,107 @@ public class Batch {
     }
 
     public void setStudentIds(List<String> studentIds) {
-        this.studentIds = studentIds;
-        this.enrolled = studentIds != null ? studentIds.size() : 0;
+        this.studentIds = studentIds != null ? studentIds : new ArrayList<>();
+        this.enrolled = this.studentIds.size();
+        this.studentIdsSpecified = true;
     }
+
+    @JsonIgnore
+    public boolean isStudentIdsSpecified() {
+        return studentIdsSpecified;
+    }
+
+    public String getTrainerId() {
+        return trainerId;
+    }
+
+    public void setTrainerId(String trainerId) {
+        this.trainerId = trainerId;
+    }
+
+    public String getTimezone() {
+        return timezone;
+    }
+
+    public void setTimezone(String timezone) {
+        this.timezone = timezone;
+    }
+
+    public Integer getMinEnrollment() {
+        return minEnrollment;
+    }
+
+    public void setMinEnrollment(Integer minEnrollment) {
+        this.minEnrollment = minEnrollment;
+    }
+
+    public List<Long> getCourseIds() {
+        return courseIds;
+    }
+
+    public void setCourseIds(List<Long> courseIds) {
+        this.courseIds = courseIds != null ? courseIds : new ArrayList<>();
+        this.courseIdsSpecified = true;
+    }
+
+    @JsonIgnore
+    public boolean isCourseIdsSpecified() {
+        return courseIdsSpecified;
+    }
+
+    public List<CourseSummary> getCourses() {
+        return courses;
+    }
+
+    public void setCourses(List<CourseSummary> courses) {
+        this.courses = courses != null ? courses : new ArrayList<>();
+    }
+
+    public List<TrainerCourseSummary> getCourseTrainerSummaries() {
+        return courseTrainerSummaries;
+    }
+
+    public void setCourseTrainerSummaries(List<TrainerCourseSummary> courseTrainerSummaries) {
+        this.courseTrainerSummaries = courseTrainerSummaries != null ? courseTrainerSummaries : new ArrayList<>();
+    }
+
+    public int getAssignedTrainerCount() {
+        return assignedTrainerCount;
+    }
+
+    public void setAssignedTrainerCount(int assignedTrainerCount) {
+        this.assignedTrainerCount = assignedTrainerCount;
+    }
+
+    public int getUnassignedCourseCount() {
+        return unassignedCourseCount;
+    }
+
+    public void setUnassignedCourseCount(int unassignedCourseCount) {
+        this.unassignedCourseCount = unassignedCourseCount;
+    }
+
+    public List<CourseTrainerInput> getCourseTrainers() {
+        return courseTrainers;
+    }
+
+    public void setCourseTrainers(List<CourseTrainerInput> courseTrainers) {
+        this.courseTrainers = courseTrainers;
+    }
+
+    public boolean isConfirmRemoveAssignedCourses() {
+        return confirmRemoveAssignedCourses;
+    }
+
+    public void setConfirmRemoveAssignedCourses(boolean confirmRemoveAssignedCourses) {
+        this.confirmRemoveAssignedCourses = confirmRemoveAssignedCourses;
+    }
+
+    public record CourseSummary(Long id, String title) {}
+
+    public record TrainerSummary(String id, String name, String email) {}
+
+    public record TrainerCourseSummary(Long courseId, String courseTitle, List<TrainerSummary> trainers) {}
+
+    public record CourseTrainerInput(Long courseId, List<String> trainerIds) {}
 }

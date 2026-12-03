@@ -46,7 +46,7 @@ import { useAuth } from "@/features/auth/context/AuthContext";
 export default function StudentAssessments() {
   const navigate = useNavigate();
   const { user } = useAuth();
-  const studentId = user?.userId || user?.id || "s4";
+  const studentId = user?.userId || user?.id || "";
 
   const [loading, setLoading] = useState(true);
   const [assignments, setAssignments] = useState([]);
@@ -63,6 +63,10 @@ export default function StudentAssessments() {
   const [totalElements, setTotalElements] = useState(0);
 
   useEffect(() => {
+    if (!studentId) {
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     if (filterType === "Assignment") {
       api.get("/assignments/paginated", {
@@ -122,7 +126,7 @@ export default function StudentAssessments() {
       }).catch(() => {})
         .finally(() => setLoading(false));
     }
-  }, [searchQuery, filterType, filterStatus, currentPage]);
+  }, [studentId, searchQuery, filterType, filterStatus, currentPage]);
 
   // Compute consolidated list of assessments
   const consolidatedList = useMemo(() => {

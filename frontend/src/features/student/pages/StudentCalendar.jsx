@@ -15,6 +15,14 @@ import {
 
 import { toast } from "sonner";
 import { useNavigate } from "react-router-dom";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
+} from "@/shared/components/ui/dialog";
 
 // ─── Static event data ────────────────────────────────────────────────────────
 const EVENTS = {
@@ -103,17 +111,14 @@ function AddEventModal({ onClose, onSave }) {
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/30 backdrop-blur-sm" onClick={onClose}>
-      <div
-        className="bg-white rounded-3xl shadow-2xl w-full max-w-[420px] p-6 space-y-5 border border-slate-200"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-center justify-between">
-          <h3 className="font-black text-[16px] text-slate-800">Add New Event</h3>
-          <button onClick={onClose} className="w-8 h-8 rounded-full flex items-center justify-center hover:bg-slate-100 text-slate-500 transition cursor-pointer border-none outline-none">
-            <X size={16} />
-          </button>
-        </div>
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent size="sm" className="bg-white rounded-2xl border border-slate-200 p-6 gap-4">
+        <DialogHeader className="border-b border-slate-100 pb-3">
+          <DialogTitle className="font-black text-[16px] text-slate-800">Add New Event</DialogTitle>
+          <DialogDescription className="text-[12px] text-slate-500">
+            Schedule a personal assignment, quiz, or live session reminder.
+          </DialogDescription>
+        </DialogHeader>
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="space-y-1.5">
@@ -122,7 +127,7 @@ function AddEventModal({ onClose, onSave }) {
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               placeholder="e.g. Assignment Due, Quiz, Lecture…"
-              className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-[13px] text-slate-700 focus:outline-none focus:ring-2 focus:ring-[#6C1D5F]/20 focus:border-[#6C1D5F] placeholder:text-slate-400"
+              className="w-full h-10 px-3.5 border border-slate-200 rounded-xl text-[13px] text-slate-700 focus:outline-none focus:ring-2 focus:ring-[#6C1D5F]/20 focus:border-[#6C1D5F] placeholder:text-slate-400"
             />
           </div>
 
@@ -131,7 +136,7 @@ function AddEventModal({ onClose, onSave }) {
             <select
               value={type}
               onChange={(e) => setType(e.target.value)}
-              className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-[13px] text-slate-700 focus:outline-none focus:ring-2 focus:ring-[#6C1D5F]/20 focus:border-[#6C1D5F] bg-white"
+              className="w-full h-10 px-3.5 border border-slate-200 rounded-xl text-[13px] text-slate-700 focus:outline-none focus:ring-2 focus:ring-[#6C1D5F]/20 focus:border-[#6C1D5F] bg-white"
             >
               <option value="assignment">Assignment</option>
               <option value="quiz">Quiz</option>
@@ -145,21 +150,21 @@ function AddEventModal({ onClose, onSave }) {
               type="time"
               value={time}
               onChange={(e) => setTime(e.target.value)}
-              className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-[13px] text-slate-700 focus:outline-none focus:ring-2 focus:ring-[#6C1D5F]/20 focus:border-[#6C1D5F]"
+              className="w-full h-10 px-3.5 border border-slate-200 rounded-xl text-[13px] text-slate-700 focus:outline-none focus:ring-2 focus:ring-[#6C1D5F]/20 focus:border-[#6C1D5F]"
             />
           </div>
 
-          <div className="flex gap-3 pt-1">
-            <button type="button" onClick={onClose} className="flex-1 py-2.5 rounded-xl border border-slate-200 text-slate-600 text-[12px] font-bold hover:bg-slate-50 transition cursor-pointer outline-none">
+          <DialogFooter className="pt-2 border-t border-slate-100">
+            <button type="button" onClick={onClose} className="px-4 py-2 rounded-xl border border-slate-200 text-slate-600 text-[12px] font-bold hover:bg-slate-50 transition cursor-pointer outline-none">
               Cancel
             </button>
-            <button type="submit" className="flex-1 py-2.5 rounded-xl bg-[#6C1D5F] hover:bg-[#521347] text-white text-[12px] font-bold shadow-sm transition cursor-pointer border-none outline-none">
+            <button type="submit" className="px-5 py-2 rounded-xl bg-[#6C1D5F] hover:bg-[#521347] text-white text-[12px] font-bold shadow-sm transition cursor-pointer border-none outline-none">
               Add Event
             </button>
-          </div>
+          </DialogFooter>
         </form>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }
 

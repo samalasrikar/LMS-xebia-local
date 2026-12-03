@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import courseService from "@/features/courses/services/courseService";
 import moduleService from "@/features/courses/services/moduleService";
@@ -10,6 +10,9 @@ export default function useModules() {
   const location = useLocation();
   const [courses, setCourses] = useState([]);
   const [selectedCourseId, setSelectedCourseId] = useState("");
+  const selectedCourseIdRef = useRef("");
+  const submittingModuleRef = useRef(false);
+  const submittingSubModuleRef = useRef(false);
   const [loading, setLoading] = useState(false);
   const [toast, setToast] = useState(null);
 
@@ -17,6 +20,7 @@ export default function useModules() {
   const [modules, setModules] = useState([]);
   const [submodules, setSubmodules] = useState([]);
   const [activeModuleId, setActiveModuleId] = useState(null);
+  const activeModuleIdRef = useRef(null);
 
   // Content Library confirmation dialog
   const [cbDialogTarget, setCbDialogTarget] = useState(null); // { subModuleId?, label }
@@ -33,9 +37,17 @@ export default function useModules() {
   const [subModuleDescription, setSubModuleDescription] = useState("");
 
   useEffect(() => {
+    selectedCourseIdRef.current = selectedCourseId;
+  }, [selectedCourseId]);
+
+  useEffect(() => {
+    activeModuleIdRef.current = activeModuleId;
+  }, [activeModuleId]);
+
+  useEffect(() => {
     loadCourses();
     return subscribeDataSync(["courses", "curriculum"], () => {
-      loadCourses();
+      loadCourses({ preserveSelection: true });
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -45,10 +57,11 @@ export default function useModules() {
     setTimeout(() => setToast(null), 3000);
   };
 
-  async function loadCourses() {
+  async function loadCourses({ preserveSelection = false } = {}) {
     try {
       const data = await courseService.getAllCourses();
-      setCourses(data || []);
+      const courseList = data || [];
+      setCourses(courseList);
 
       // Check if courseId is passed through navigation state or search params
       const stateCourseId = location.state?.courseId || location.state?.selectedCourseId || location.state?.id;
@@ -56,14 +69,23 @@ export default function useModules() {
       const searchParams = new URLSearchParams(location.search);
       const queryCourseId = searchParams.get("courseId") || searchParams.get("id");
       
-      const targetCourseId = stateCourseId || queryCourseId;
+      const currentSelected = selectedCourseIdRef.current;
+      const hasCurrentSelected =
+        preserveSelection &&
+        currentSelected &&
+        courseList.some((c) => String(c.id) === String(currentSelected));
+      const targetCourseId = hasCurrentSelected
+        ? currentSelected
+        : stateCourseId || queryCourseId;
 
       if (targetCourseId) {
         const idStr = String(targetCourseId);
         setSelectedCourseId(idStr);
+        selectedCourseIdRef.current = idStr;
         loadCurriculum(idStr);
       } else {
         setSelectedCourseId("");
+        selectedCourseIdRef.current = "";
         loadCurriculum("");
       }
     } catch (err) {
@@ -95,13 +117,16 @@ export default function useModules() {
       setSubmodules(allSubModules);
 
       if (filteredModules.length > 0) {
-        if (activeModuleId && filteredModules.some((m) => m.id === activeModuleId)) {
-          // Keep active module
+        const currentActiveMod = activeModuleIdRef.current;
+        if (currentActiveMod && filteredModules.some((m) => m.id === currentActiveMod)) {
+          setActiveModuleId(currentActiveMod);
         } else {
           setActiveModuleId(filteredModules[0].id);
+          activeModuleIdRef.current = filteredModules[0].id;
         }
       } else {
         setActiveModuleId(null);
+        activeModuleIdRef.current = null;
       }
     } catch (err) {
       console.error(err);
@@ -113,6 +138,7 @@ export default function useModules() {
 
   const handleCourseSelect = (val) => {
     setSelectedCourseId(val);
+    selectedCourseIdRef.current = val;
     loadCurriculum(val);
   };
 
@@ -135,12 +161,26 @@ export default function useModules() {
 
   const handleSaveModule = async (e) => {
     e.preventDefault();
-    if (!moduleTitle.trim()) return;
+    if (submittingModuleRef.current) return;
+    const trimmedTitle = moduleTitle.trim();
+    if (!trimmedTitle) {
+      showToast("Module title is required.", "error");
+      return;
+    }
+    if (trimmedTitle.length > 200) {
+      showToast("Module title must be 200 characters or less.", "error");
+      return;
+    }
+    if (moduleDescription.trim().length > 1000) {
+      showToast("Module description must be 1000 characters or less.", "error");
+      return;
+    }
 
+    submittingModuleRef.current = true;
     try {
       const payload = {
-        title: moduleTitle,
-        description: moduleDescription,
+        title: trimmedTitle,
+        description: moduleDescription.trim(),
         courseId: Number(selectedCourseId),
       };
 
@@ -150,9 +190,8 @@ export default function useModules() {
       } else {
         const newMod = await moduleService.createModule(payload);
         showToast("Module created successfully.", "success");
-        if (!activeModuleId) {
-          setActiveModuleId(newMod.id);
-        }
+        setActiveModuleId(newMod.id);
+        activeModuleIdRef.current = newMod.id;
       }
       setIsModuleModalOpen(false);
       await loadCurriculum();
@@ -160,6 +199,8 @@ export default function useModules() {
     } catch (err) {
       console.error(err);
       showToast(err.response?.data?.message || "Failed to save module.", "error");
+    } finally {
+      submittingModuleRef.current = false;
     }
   };
 
@@ -186,12 +227,30 @@ export default function useModules() {
 
   const handleSaveSubModule = async (e) => {
     e.preventDefault();
-    if (!subModuleTitle.trim() || !activeModuleId) return;
+    if (submittingSubModuleRef.current) return;
+    const trimmedTitle = subModuleTitle.trim();
+    if (!trimmedTitle) {
+      showToast("Submodule title is required.", "error");
+      return;
+    }
+    if (!activeModuleId) {
+      showToast("Please select a module first.", "error");
+      return;
+    }
+    if (trimmedTitle.length > 200) {
+      showToast("Submodule title must be 200 characters or less.", "error");
+      return;
+    }
+    if (subModuleDescription.trim().length > 1000) {
+      showToast("Submodule description must be 1000 characters or less.", "error");
+      return;
+    }
 
+    submittingSubModuleRef.current = true;
     try {
       const payload = {
-        title: subModuleTitle,
-        description: subModuleDescription,
+        title: trimmedTitle,
+        description: subModuleDescription.trim(),
         moduleId: activeModuleId,
       };
 
@@ -208,6 +267,8 @@ export default function useModules() {
     } catch (err) {
       console.error(err);
       showToast(err.response?.data?.message || "Failed to save submodule.", "error");
+    } finally {
+      submittingSubModuleRef.current = false;
     }
   };
 

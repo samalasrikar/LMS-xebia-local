@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   ArrowLeft,
@@ -222,6 +222,8 @@ export default function CurriculumBuilder() {
     handleSaveDraft,
   } = useCurriculumBuilder();
 
+  const [mobilePanel, setMobilePanel] = useState("editor");
+
   const activeCourse = loadedCourses.find(c => c.id === activeCourseId);
   const activeCourseModules = activeCourse?.modules || [];
 
@@ -245,9 +247,9 @@ export default function CurriculumBuilder() {
       {/* ══════════════════════════════════════════════════════════
           STICKY TOP BAR
       ══════════════════════════════════════════════════════════ */}
-      <header className="h-[54px] bg-white border-b border-slate-200 flex items-center justify-between px-5 shrink-0 z-40 shadow-[0_1px_0_0_#e2e8f0]">
+      <header className="min-h-[54px] bg-white border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 px-3 sm:px-5 py-2 sm:py-0 shrink-0 z-40 shadow-[0_1px_0_0_#e2e8f0]">
         {/* Left: back + breadcrumb */}
-        <div className="flex items-center gap-3 flex-1 min-w-0">
+        <div className="flex items-center gap-2 sm:gap-3 flex-1 min-w-0">
           <button
             onClick={() => fromModuleManagement ? navigate("/module-management") : navigate("/courses")}
             className="flex items-center gap-1.5 text-slate-500 hover:text-[#6C1D5F] text-[12px] font-semibold transition-colors shrink-0 cursor-pointer animate-none bg-transparent border-none outline-none"
@@ -259,24 +261,24 @@ export default function CurriculumBuilder() {
 
           {/* Breadcrumb */}
           <nav className="flex items-center gap-1.5 text-[11.5px] font-medium text-slate-400 min-w-0 truncate">
-            {course && <span className="truncate max-w-[140px] hover:text-slate-600 cursor-default">{course.title}</span>}
+            {course && <span className="truncate max-w-[110px] sm:max-w-[140px] hover:text-slate-600 cursor-default">{course.title}</span>}
             {parentModuleLabel && (
               <>
-                <ChevronRight size={10} className="shrink-0" />
-                <span className="truncate max-w-[130px] hover:text-slate-600 cursor-default">{parentModuleLabel}</span>
+                <ChevronRight size={10} className="shrink-0 hidden sm:inline" />
+                <span className="truncate max-w-[130px] hover:text-slate-600 cursor-default hidden sm:inline">{parentModuleLabel}</span>
               </>
             )}
             {activeSubModule && (
               <>
                 <ChevronRight size={10} className="shrink-0" />
-                <span className="text-slate-800 font-semibold truncate max-w-[140px]">{activeSubModule.title}</span>
+                <span className="text-slate-800 font-semibold truncate max-w-[120px] sm:max-w-[140px]">{activeSubModule.title}</span>
               </>
             )}
           </nav>
         </div>
 
         {/* Center: Save status */}
-        <div className="flex items-center justify-center flex-shrink-0 px-4">
+        <div className="hidden md:flex items-center justify-center flex-shrink-0 px-3">
           {saveStatus === "saving" && (
             <div className="flex items-center gap-1.5 text-[11px] text-slate-400 font-medium">
               <Cloud size={12} className="animate-pulse" /> Saving...
@@ -295,7 +297,7 @@ export default function CurriculumBuilder() {
         </div>
 
         {/* Right: actions */}
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 flex-wrap">
           {course && (
             <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
               course.status === "Published"
@@ -306,12 +308,12 @@ export default function CurriculumBuilder() {
             </span>
           )}
 
-          <div className="w-px h-4 bg-slate-200" />
+          <div className="hidden sm:block w-px h-4 bg-slate-200" />
 
           <button
             onClick={() => course && navigate(`/courses/${course.id}`)}
             disabled={!course}
-            className="flex items-center gap-1.5 px-3 py-1.5 text-slate-600 hover:text-[#6C1D5F] hover:bg-slate-50 rounded-lg text-[12px] font-semibold transition-colors cursor-pointer bg-transparent border-none outline-none disabled:opacity-40 disabled:cursor-not-allowed"
+            className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 text-slate-600 hover:text-[#6C1D5F] hover:bg-slate-50 rounded-lg text-[12px] font-semibold transition-colors cursor-pointer bg-transparent border-none outline-none disabled:opacity-40 disabled:cursor-not-allowed"
           >
             <Eye size={13} /> Preview
           </button>
@@ -319,7 +321,7 @@ export default function CurriculumBuilder() {
           <button
             onClick={handleSaveDraft}
             disabled={!course}
-            className="flex items-center gap-1.5 px-3 py-1.5 border border-slate-200 text-slate-600 hover:bg-slate-50 rounded-lg text-[12px] font-semibold transition-colors cursor-pointer bg-transparent outline-none disabled:opacity-40 disabled:cursor-not-allowed"
+            className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 border border-slate-200 text-slate-600 hover:bg-slate-50 rounded-lg text-[12px] font-semibold transition-colors cursor-pointer bg-transparent outline-none disabled:opacity-40 disabled:cursor-not-allowed"
           >
             <Save size={13} /> Save Draft
           </button>
@@ -327,7 +329,7 @@ export default function CurriculumBuilder() {
           <button
             onClick={handlePublishCourse}
             disabled={!course || course?.status === "Published"}
-            className="px-4 py-1.5 bg-[#6C1D5F] text-white hover:bg-[#521347] disabled:bg-slate-200 disabled:text-slate-400 rounded-lg text-[12px] font-bold shadow-sm shadow-[#6C1D5F]/20 transition-all cursor-pointer disabled:cursor-not-allowed border-none outline-none"
+            className="px-3 sm:px-4 py-1.5 bg-[#6C1D5F] text-white hover:bg-[#521347] disabled:bg-slate-200 disabled:text-slate-400 rounded-lg text-[12px] font-bold shadow-sm shadow-[#6C1D5F]/20 transition-all cursor-pointer disabled:cursor-not-allowed border-none outline-none"
           >
             {course?.status === "Published" ? "Published ✓" : "Publish"}
           </button>
@@ -353,18 +355,44 @@ export default function CurriculumBuilder() {
         </div>
       )}
 
+      {/* Mobile/Tablet Panel Switcher */}
+      <div className="lg:hidden shrink-0 bg-white border-b border-slate-200 px-3 py-2 flex items-center gap-1.5">
+        {[
+          { id: "explorer", label: "Curriculum Tree" },
+          { id: "editor", label: "Lesson Canvas" },
+          ...(course ? [{ id: "properties", label: "Properties" }] : []),
+        ].map((tab) => (
+          <button
+            key={tab.id}
+            type="button"
+            onClick={() => setMobilePanel(tab.id)}
+            className={`flex-1 py-1.5 px-2 rounded-lg text-[11.5px] font-bold transition-colors cursor-pointer ${
+              mobilePanel === tab.id
+                ? "bg-[#6C1D5F] text-white shadow-xs"
+                : "bg-slate-100 text-slate-600 hover:bg-slate-200/70"
+            }`}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
+
       {/* ══════════════════════════════════════════════════════════
           3-COLUMN LAYOUT
       ══════════════════════════════════════════════════════════ */}
-      <div className="flex flex-1 overflow-hidden">
+      <div className="flex flex-1 min-w-0 overflow-hidden">
         <CurriculumSidebar
+          className={mobilePanel === "explorer" ? "flex w-full lg:w-[300px]" : "hidden lg:flex"}
           loadingCurriculum={loadingCurriculum}
           treeSearch={treeSearch}
           setTreeSearch={setTreeSearch}
           expandedModules={expandedModules}
           setExpandedModules={setExpandedModules}
           activeSubModule={activeSubModule}
-          setActiveSubModule={setActiveSubModule}
+          setActiveSubModule={(sub) => {
+            setActiveSubModule(sub);
+            setMobilePanel("editor");
+          }}
           expandedSubModules={expandedSubModules}
           toggleSubModuleExpand={toggleSubModuleExpand}
           openAddModuleModal={openAddModuleModal}
@@ -389,6 +417,7 @@ export default function CurriculumBuilder() {
         />
 
         <CurriculumEditor
+          className={mobilePanel === "editor" ? "flex" : "hidden lg:flex"}
           activeSubModule={activeSubModule}
           parentModuleLabel={parentModuleLabel}
           modules={activeCourseModules}
@@ -406,6 +435,7 @@ export default function CurriculumBuilder() {
 
         {course && (
           <CurriculumRightPanel
+            className={mobilePanel === "properties" ? "flex w-full lg:w-[264px]" : "hidden lg:flex"}
             activeSubModule={activeSubModule}
             activeRightTab={activeRightTab}
             setActiveRightTab={setActiveRightTab}

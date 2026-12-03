@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -18,9 +19,12 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.lang.NonNull;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 
 import com.lms.backend.batch.BatchRepository;
+import com.lms.backend.enrolment.CourseEnrolmentRepository;
+import com.lms.backend.enrolment.EnrolmentService;
 import com.lms.backend.exception.ResourceAlreadyExistsException;
 import com.lms.backend.exception.ResourceNotFoundException;
 import com.lms.backend.learning.CurriculumVisibilityUtils;
@@ -53,6 +57,26 @@ public class CourseService {
     private final ObjectProvider<ContentRepository> contentRepositoryProvider;
     private final ObjectProvider<BatchRepository> batchRepositoryProvider;
     private final ObjectProvider<StudentRepository> studentRepositoryProvider;
+    private ObjectProvider<CourseEnrolmentRepository> courseEnrolmentRepositoryProvider;
+    private ObjectProvider<EnrolmentService> enrolmentServiceProvider;
+    private ObjectProvider<com.lms.backend.trainer.TrainerAssignmentService> trainerAssignmentServiceProvider;
+
+    @Autowired(required = false)
+    public void setTrainerAssignmentServiceProvider(
+            ObjectProvider<com.lms.backend.trainer.TrainerAssignmentService> trainerAssignmentServiceProvider) {
+        this.trainerAssignmentServiceProvider = trainerAssignmentServiceProvider;
+    }
+
+    @Autowired(required = false)
+    public void setCourseEnrolmentRepositoryProvider(
+            ObjectProvider<CourseEnrolmentRepository> courseEnrolmentRepositoryProvider) {
+        this.courseEnrolmentRepositoryProvider = courseEnrolmentRepositoryProvider;
+    }
+
+    @Autowired(required = false)
+    public void setEnrolmentServiceProvider(ObjectProvider<EnrolmentService> enrolmentServiceProvider) {
+        this.enrolmentServiceProvider = enrolmentServiceProvider;
+    }
 
     public CourseService(
             CourseRepository repository,
@@ -94,9 +118,18 @@ public class CourseService {
     }
 
     public List<CourseResponse> getAllCourses() {
+        EnrolmentService enrolmentService = enrolmentServiceProvider != null
+                ? enrolmentServiceProvider.getIfAvailable()
+                : null;
+        Optional<Set<Long>> restrictedIds = enrolmentService != null
+                ? enrolmentService.resolveRestrictedCourseIdsForCurrentUser()
+                : Optional.empty();
+
         List<Course> visibleCourses = repository.findAllWithCategory()
                 .stream()
                 .filter(CurriculumVisibilityUtils::isCourseVisibleToCurrentUser)
+                .filter(course -> restrictedIds.isEmpty()
+                        || (course.getId() != null && restrictedIds.get().contains(course.getId())))
                 .collect(Collectors.toList());
         return toEnrichedResponses(visibleCourses);
     }
@@ -106,12 +139,21 @@ public class CourseService {
         Course course = repository.findById(id)
                 .orElseThrow(() ->
                         new ResourceNotFoundException("Course not found"));
+        if (!CurriculumVisibilityUtils.isCourseVisibleToCurrentUser(course)) {
+            throw new AccessDeniedException("This course is not available");
+        }
+        EnrolmentService enrolmentService = enrolmentServiceProvider != null
+                ? enrolmentServiceProvider.getIfAvailable()
+                : null;
+        if (enrolmentService != null) {
+            enrolmentService.verifyCurrentUserCanAccessCourse(course.getId());
+        }
         return toEnrichedResponse(course);
     }
 
     @Transactional
     public CourseResponse createCourse(CourseRequest request) {
-        AuthContextUtils.requireAnyRoleIfAuthenticated("ADMIN", "MANAGER", "TRAINER");
+        AuthContextUtils.requireAnyRoleIfAuthenticated("ADMIN");
 
         if (repository.existsByTitle(request.getTitle())) {
             throw new ResourceAlreadyExistsException("Course already exists");
@@ -133,7 +175,7 @@ public class CourseService {
     public CourseResponse updateCourse(
             @NonNull Long id,
             CourseRequest request) {
-        AuthContextUtils.requireAnyRoleIfAuthenticated("ADMIN", "MANAGER", "TRAINER");
+        AuthContextUtils.requireAnyRoleIfAuthenticated("ADMIN");
 
         Course existing = repository.findById(id)
                 .orElseThrow(() ->
@@ -156,7 +198,7 @@ public class CourseService {
             @NonNull Long id,
             Boolean active,
             Boolean featured) {
-        AuthContextUtils.requireAnyRoleIfAuthenticated("ADMIN", "MANAGER", "TRAINER");
+        AuthContextUtils.requireAnyRoleIfAuthenticated("ADMIN");
 
         Course existing = repository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Course not found"));
@@ -175,7 +217,7 @@ public class CourseService {
 
     @Transactional
     public CourseResponse duplicateCourse(@NonNull Long id) {
-        AuthContextUtils.requireAnyRoleIfAuthenticated("ADMIN", "MANAGER", "TRAINER");
+        AuthContextUtils.requireAnyRoleIfAuthenticated("ADMIN");
 
         Course source = repository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Course not found"));
@@ -213,7 +255,13 @@ public class CourseService {
 
     @Transactional
     public void deleteCourse(@NonNull Long id) {
-        AuthContextUtils.requireAnyRoleIfAuthenticated("ADMIN", "MANAGER", "TRAINER");
+        AuthContextUtils.requireAnyRoleIfAuthenticated("ADMIN");
+        if (trainerAssignmentServiceProvider != null) {
+            com.lms.backend.trainer.TrainerAssignmentService tas = trainerAssignmentServiceProvider.getIfAvailable();
+            if (tas != null) {
+                tas.deleteAllForCourse(id);
+            }
+        }
         repository.deleteById(id);
     }
 
@@ -306,6 +354,15 @@ public class CourseService {
             addLearnerRows(
                     uniqueStudentIdsByTitle,
                     studentRepository.findStudentIdsByNormalizedCourseIn(normalizedTitles));
+        }
+
+        CourseEnrolmentRepository courseEnrolmentRepository = courseEnrolmentRepositoryProvider != null
+                ? courseEnrolmentRepositoryProvider.getIfAvailable()
+                : null;
+        if (courseEnrolmentRepository != null) {
+            addLearnerRows(
+                    uniqueStudentIdsByTitle,
+                    courseEnrolmentRepository.findActiveLearnerIdsByNormalizedCourseTitleIn(normalizedTitles));
         }
 
         Map<String, Integer> counts = new HashMap<>(uniqueStudentIdsByTitle.size());

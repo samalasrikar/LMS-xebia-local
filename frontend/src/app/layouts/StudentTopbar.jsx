@@ -81,7 +81,15 @@ export default function StudentTopbar({ onOpenMobileMenu }) {
   const location = useLocation();
   const navigate = useNavigate();
   const { user, logout } = useAuth();
-  const activeStudentId = user?.userId || user?.id || "s4";
+  const activeStudentId = user?.userId || user?.id || "";
+  const studentDisplayName = user?.name || "Learner";
+  const studentEmail = user?.email || "";
+  const studentInitials = studentDisplayName
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() || "")
+    .join("") || "LR";
   const searchRef = useRef(null);
   const searchWrapperRef = useRef(null);
 
@@ -97,6 +105,7 @@ export default function StudentTopbar({ onOpenMobileMenu }) {
   const [helpOpen, setHelpOpen] = useState(false);
 
   const fetchNotificationsData = useCallback(async () => {
+    if (!activeStudentId) return;
     try {
       const [countRes, listRes] = await Promise.all([
         api.get("/notifications/unread-count", { params: { role: user?.role || "student", userId: activeStudentId } }),
@@ -496,11 +505,9 @@ export default function StudentTopbar({ onOpenMobileMenu }) {
                 className="flex items-center justify-center rounded-full w-8 h-8 hover:bg-slate-100 transition-colors cursor-pointer select-none"
               >
                 <Avatar className="h-7 w-7">
-                  <AvatarImage
-                    src="https://lh3.googleusercontent.com/aida-public/AB6AXuDsyA0vivV0CljyXSlO3SYa2Gmz4zhiGm-b2jr6sz5y0X9zQ-2QYxVIQhFznZswh2oWy6CWbcilrt8DuhXIY0hoZEOwfoLXSXKJq52lwOp6TKpxMxvu5i3PCQBHmpCcMEo0bLB2uhWCNxh2gzo_NV6W4SMp5KSErR1EIEyk4e4ofvihdR7bax6PuGE-LHAsxwQQukHG1AU3DzIR_ILy3eVATJfuedxBS0V9ieM5lajis6SdRBJVU5kxbTcn5VlGWjqCkr786KglsMs"
-                    alt="Alex Johnson"
-                  />
-                  <AvatarFallback className="text-xs bg-[#6C1D5F] text-white">AJ</AvatarFallback>
+                  <AvatarFallback className="text-xs bg-[#6C1D5F] text-white">
+                    {studentInitials}
+                  </AvatarFallback>
                 </Avatar>
               </button>
             </DropdownMenuTrigger>
@@ -509,8 +516,10 @@ export default function StudentTopbar({ onOpenMobileMenu }) {
               className="w-52 rounded-xl shadow-lg border border-slate-200 p-1 bg-white"
             >
               <div className="px-3 py-2.5">
-                <p className="text-[13px] font-semibold text-slate-800">Alex Johnson</p>
-                <p className="text-[11px] text-slate-500 mt-0.5">student@xebia.com</p>
+                <p className="text-[13px] font-semibold text-slate-800">{studentDisplayName}</p>
+                {studentEmail && (
+                  <p className="text-[11px] text-slate-500 mt-0.5">{studentEmail}</p>
+                )}
               </div>
               <DropdownMenuSeparator className="bg-slate-100" />
 

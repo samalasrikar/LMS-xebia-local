@@ -99,32 +99,24 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/", "/health", "/error").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/uploads/**").permitAll()
-                        .requestMatchers(HttpMethod.HEAD, "/uploads/**").permitAll()
                         .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
-                        .requestMatchers(HttpMethod.POST, "/api/auth/login", "/api/auth/register").permitAll()
-                        .requestMatchers("/api/auth/me").authenticated()
+                        .requestMatchers(HttpMethod.POST, "/api/auth/login").permitAll()
+                        .requestMatchers("/api/auth/me", "/api/auth/change-password", "/api/auth/logout").authenticated()
 
                         // Roles management
                         .requestMatchers(HttpMethod.GET, "/api/roles/**").authenticated()
                         .requestMatchers("/api/roles/**").hasRole("ADMIN")
 
-                        // Executive Analytics & Admin/Manager Dashboards
-                        .requestMatchers("/api/analytics/**", "/api/coverage/**", "/api/dashboard/**").hasAnyRole("ADMIN", "MANAGER")
-
-                        // Approval requests
-                        .requestMatchers(HttpMethod.GET, "/api/approval-requests/**").authenticated()
-                        .requestMatchers(HttpMethod.POST, "/api/approval-requests/**").authenticated()
-                        .requestMatchers(HttpMethod.PUT, "/api/approval-requests/**").hasAnyRole("ADMIN", "MANAGER")
-                        .requestMatchers(HttpMethod.DELETE, "/api/approval-requests/**").hasAnyRole("ADMIN", "MANAGER")
+                        .requestMatchers("/api/analytics/**", "/api/coverage/**", "/api/dashboard/**").hasRole("ADMIN")
 
                         // Assessments
                         .requestMatchers(HttpMethod.GET, "/api/assessments/**").authenticated()
-                        .requestMatchers("/api/assessments/**").hasAnyRole("ADMIN", "MANAGER", "TRAINER")
+                        .requestMatchers("/api/assessments/**").hasAnyRole("ADMIN", "TRAINER")
 
-                        // Batches
+                        // Batches (read-only for trainers/students scoped in service; write strictly Admin-only)
+                        .requestMatchers(HttpMethod.GET, "/api/batches/*/trainer-assignments").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.GET, "/api/batches/**").authenticated()
-                        .requestMatchers("/api/batches/**").hasAnyRole("ADMIN", "MANAGER", "TRAINER")
+                        .requestMatchers("/api/batches/**").hasRole("ADMIN")
 
                         // Events
                         .requestMatchers(HttpMethod.POST, "/api/events/*/register").authenticated()
@@ -132,52 +124,61 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/events/**").authenticated()
                         .requestMatchers("/api/events/**").hasAnyRole("ADMIN", "TRAINER")
 
-                        // Curriculum hierarchy
+                        // Curriculum hierarchy (read scoped in services; course/category writes Admin-only; module/submodule/content writes require Admin or explicit content permission)
                         .requestMatchers(HttpMethod.GET, "/api/categories/**", "/api/courses/**", "/api/modules/**", "/api/submodules/**", "/api/contents/**").authenticated()
-                        .requestMatchers("/api/categories/**", "/api/courses/**", "/api/modules/**", "/api/submodules/**", "/api/contents/**").hasAnyRole("ADMIN", "MANAGER", "TRAINER")
+                        .requestMatchers("/api/categories/**", "/api/courses/**").hasRole("ADMIN")
+                        .requestMatchers("/api/modules/**", "/api/submodules/**", "/api/contents/**")
+                                .hasAnyAuthority("ROLE_ADMIN", LmsUserDetails.PERM_COURSE_CONTENT_EDIT)
 
                         // Trainers
+                        .requestMatchers(HttpMethod.GET, "/api/trainers/*/password-reset-audits", "/api/trainers/*/assignments").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.GET, "/api/trainers/**").authenticated()
-                        .requestMatchers("/api/trainers/**").hasAnyRole("ADMIN", "MANAGER")
+                        .requestMatchers(HttpMethod.PUT, "/api/trainers/*").hasAnyRole("ADMIN", "TRAINER")
+                        .requestMatchers("/api/trainers/**").hasRole("ADMIN")
 
                         // Student Submissions (placed before /api/student/** so specific rules are not shadowed)
                         .requestMatchers(HttpMethod.GET, "/api/student/*/submissions").authenticated()
                         .requestMatchers(HttpMethod.POST, "/api/student/*/submit").authenticated()
 
                         // Students & Student Portal
-                        .requestMatchers("/api/student/**").hasAnyRole("STUDENT", "ADMIN", "MANAGER", "TRAINER")
+                        .requestMatchers("/api/student/**").hasAnyRole("STUDENT", "ADMIN", "TRAINER")
+                        .requestMatchers(HttpMethod.GET, "/api/students/*/password-reset-audits").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.GET, "/api/students/**").authenticated()
-                        .requestMatchers("/api/students/**").hasAnyRole("ADMIN", "MANAGER")
+                        .requestMatchers("/api/students/**").hasRole("ADMIN")
 
                         // Grades & Certificates
                         .requestMatchers(HttpMethod.GET, "/api/grades/**").authenticated()
-                        .requestMatchers(HttpMethod.DELETE, "/api/grades/**").hasAnyRole("ADMIN", "MANAGER")
-                        .requestMatchers("/api/grades/**").hasAnyRole("ADMIN", "MANAGER", "TRAINER")
+                        .requestMatchers(HttpMethod.DELETE, "/api/grades/**").hasRole("ADMIN")
+                        .requestMatchers("/api/grades/**").hasAnyRole("ADMIN", "TRAINER")
                         .requestMatchers(HttpMethod.GET, "/api/certificates/**").authenticated()
-                        .requestMatchers(HttpMethod.DELETE, "/api/certificates/**").hasAnyRole("ADMIN", "MANAGER")
-                        .requestMatchers("/api/certificates/**").hasAnyRole("ADMIN", "MANAGER", "TRAINER")
+                        .requestMatchers(HttpMethod.DELETE, "/api/certificates/**").hasRole("ADMIN")
+                        .requestMatchers("/api/certificates/**").hasAnyRole("ADMIN", "TRAINER")
 
                         // Resources
                         .requestMatchers(HttpMethod.GET, "/api/resources/**").authenticated()
                         .requestMatchers(HttpMethod.POST, "/api/resources/*/download").authenticated()
-                        .requestMatchers("/api/resources/**").hasAnyRole("ADMIN", "MANAGER", "TRAINER")
+                        .requestMatchers("/api/resources/**").hasAnyRole("ADMIN", "TRAINER")
 
                         // Notifications
                         .requestMatchers("/api/notifications/**").authenticated()
 
                         // Assignments, Quizzes, Submissions, Files
-                        .requestMatchers(HttpMethod.GET, "/api/quizzes/*/results").hasAnyRole("ADMIN", "MANAGER", "TRAINER")
+                        .requestMatchers(HttpMethod.GET, "/api/quizzes/*/results").hasAnyRole("ADMIN", "TRAINER")
                         .requestMatchers(HttpMethod.GET, "/api/assignments/**", "/api/quizzes/**").authenticated()
                         .requestMatchers(HttpMethod.POST, "/api/quizzes/*/submit").authenticated()
-                        .requestMatchers("/api/assignments/**", "/api/quizzes/**").hasAnyRole("ADMIN", "MANAGER", "TRAINER")
-                        .requestMatchers(HttpMethod.GET, "/api/submissions", "/api/submissions/stats").hasAnyRole("ADMIN", "MANAGER", "TRAINER")
-                        .requestMatchers("/api/submissions/*/grade", "/api/submissions/*/reject").hasAnyRole("ADMIN", "MANAGER", "TRAINER")
+                        .requestMatchers("/api/assignments/**", "/api/quizzes/**").hasAnyRole("ADMIN", "TRAINER")
+                        .requestMatchers(HttpMethod.GET, "/api/submissions", "/api/submissions/stats").hasAnyRole("ADMIN", "TRAINER")
+                        .requestMatchers("/api/submissions/*/grade", "/api/submissions/*/reject").hasAnyRole("ADMIN", "TRAINER")
                         .requestMatchers("/api/submissions/**").authenticated()
-                        .requestMatchers("/api/files/**").authenticated()
+                        .requestMatchers(HttpMethod.POST, "/api/files/upload").hasAnyRole("ADMIN", "TRAINER")
+                        .requestMatchers(HttpMethod.GET, "/api/files/**", "/uploads/**").authenticated()
+                        .requestMatchers(HttpMethod.HEAD, "/api/files/**", "/uploads/**").authenticated()
+                        .requestMatchers("/api/files/**", "/uploads/**").authenticated()
 
                         .anyRequest().authenticated()
                 )
-                .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
+                .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)
+                .addFilterAfter(new PasswordChangeEnforcementFilter(objectMapper), JwtAuthenticationFilter.class);
 
         return http.build();
     }

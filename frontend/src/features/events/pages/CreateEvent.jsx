@@ -23,6 +23,7 @@ import { Label } from "@/shared/components/ui/label";
 import { Textarea } from "@/shared/components/ui/textarea";
 import { Calendar } from "@/shared/components/ui/calendar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/shared/components/ui/popover";
+import { ProtectedImage } from "@/features/courses/components/curriculum/ProtectedMedia";
 import { Spinner } from "@/shared/components/ui/spinner";
 import { format, parseISO, isValid } from "date-fns";
 import { cn } from "@/lib/utils";
@@ -284,15 +285,6 @@ export default function CreateEvent() {
     const { name, value } = e.target;
     setFormData((prev) => ({ ...prev, [name]: value }));
     clearFieldError(name);
-  };
-
-  const getEventImageUrl = (url) => {
-    if (!url) return "";
-    if (url.startsWith("/uploads/")) {
-      const backendHost = import.meta.env.VITE_API_URL?.replace("/api", "") || "http://localhost:8080";
-      return `${backendHost}${url}`;
-    }
-    return url;
   };
 
   const handleFileChange = (file) => {
@@ -634,9 +626,9 @@ export default function CreateEvent() {
                         alt="New Banner Preview"
                       />
                     ) : formData.imageUrl ? (
-                      <img
+                      <ProtectedImage
                         className="absolute inset-0 w-full h-full object-cover"
-                        src={getEventImageUrl(formData.imageUrl)}
+                        src={formData.imageUrl}
                         alt="Existing Banner Preview"
                       />
                     ) : (

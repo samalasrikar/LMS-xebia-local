@@ -5,6 +5,7 @@ import assignmentService from "../../services/assignmentService";
 import { ChevronLeft } from "lucide-react";
 
 import { Button } from "@/shared/components/ui/button";
+import { getApiErrorMessage } from "@/shared/utils/apiError";
 
 import Toast from "../../components/shared/Toast";
 import PageHeader from "../../components/shared/PageHeader";
@@ -23,12 +24,16 @@ export default function CreateAssignment() {
   const isEdit = !!id;
 
   const [toast, setToast] = useState(null);
+  const [courses, setCourses] = useState([]);
+  const [batches, setBatches] = useState([]);
   const [isBatchesModalOpen, setIsBatchesModalOpen] = useState(false);
   const [isStudentsModalOpen, setIsStudentsModalOpen] = useState(false);
   const [isCourseModalOpen, setIsCourseModalOpen] = useState(false);
 
   const [formData, setFormData] = useState({
     title: "",
+    courseId: "",
+    course: "",
     type: "pdf",
     maxMarks: 100,
     description: "",
@@ -44,6 +49,34 @@ export default function CreateAssignment() {
     selectedStudents: [],
     autoAssign: false
   });
+
+  useEffect(() => {
+    let active = true;
+    Promise.all([
+      assignmentService.getCourses().catch(() => []),
+      assignmentService.getBatches().catch(() => []),
+    ]).then(([courseList, batchList]) => {
+      if (!active) return;
+      const normalizedCourses = Array.isArray(courseList) ? courseList : [];
+      const normalizedBatches = Array.isArray(batchList) ? batchList : [];
+      setCourses(normalizedCourses);
+      setBatches(normalizedBatches);
+      if (!isEdit && normalizedCourses.length > 0) {
+        setFormData((prev) =>
+          prev.courseId
+            ? prev
+            : {
+                ...prev,
+                courseId: String(normalizedCourses[0].id),
+                course: normalizedCourses[0].title || "",
+              }
+        );
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [isEdit]);
 
   useEffect(() => {
     if (isEdit) {
@@ -75,6 +108,8 @@ export default function CreateAssignment() {
 
           setFormData({
             title: data.title || "",
+            courseId: data.courseId ? String(data.courseId) : "",
+            course: data.course || "",
             type: data.type || "pdf",
             maxMarks: data.maxMarks || 100,
             description: data.description || "",
@@ -96,6 +131,26 @@ export default function CreateAssignment() {
   }, [id, isEdit]);
 
   const handleInputChange = (field, value) => {
+    if (field === "courseId") {
+      const courseObj = courses.find((c) => String(c.id) === String(value));
+      const allowedBatchIds = new Set(
+        batches
+          .filter(
+            (b) =>
+              (b.courseIds || []).some((cid) => String(cid) === String(value)) ||
+              (b.courses || []).some((c) => String(c.id) === String(value))
+          )
+          .map((b) => b.id)
+      );
+      setFormData((prev) => ({
+        ...prev,
+        courseId: String(value),
+        course: courseObj?.title || prev.course,
+        selectedBatches: prev.selectedBatches.filter((bId) => allowedBatchIds.has(bId)),
+        selectedStudents: [],
+      }));
+      return;
+    }
     setFormData(prev => ({ ...prev, [field]: value }));
   };
 
@@ -112,22 +167,35 @@ export default function CreateAssignment() {
   };
 
   const handleSave = async (status = "Active") => {
-    if (!formData.title) {
+    if (!formData.title?.trim()) {
       setToast("Assignment Title is required.");
       return;
     }
+    if (!formData.courseId) {
+      setToast("Please select a target course from your assigned courses.");
+      return;
+    }
+    if (formData.scope === "Specific Batches" && formData.selectedBatches.length === 0) {
+      setToast("Please select at least one assigned batch teaching this course.");
+      return;
+    }
+    if (formData.scope === "Individual Students" && formData.selectedStudents.length === 0) {
+      setToast("Please select at least one learner enrolled in this course.");
+      return;
+    }
 
-    let batch = "B-2024-Q1"; // default
+    const courseObj = courses.find((c) => String(c.id) === String(formData.courseId));
+    let batch = "";
     if (formData.scope === "Specific Batches") {
-      batch = formData.selectedBatches.length > 0 ? formData.selectedBatches.join(", ") : "No Batches Selected";
+      batch = formData.selectedBatches.join(", ");
     } else if (formData.scope === "Individual Students") {
-      batch = formData.selectedStudents.length > 0 ? formData.selectedStudents.join(", ") : "No Students Selected";
+      batch = formData.selectedStudents.join(", ");
     }
 
     const payload = {
-      title: formData.title,
-      course: "Cloud Native Engineering",
-      courseId: "c1",
+      title: formData.title.trim(),
+      course: courseObj?.title || formData.course || "",
+      courseId: String(formData.courseId),
       batch,
       scope: formData.scope,
       dueDate: formData.dueDate
@@ -140,15 +208,19 @@ export default function CreateAssignment() {
       attachments: formData.attachments
     };
 
-    if (isEdit) {
-      await assignmentService.updateAssignment(id, payload);
-      setToast("Assignment updated successfully!");
-    } else {
-      await assignmentService.createAssignment(payload);
-      setToast("Assignment created successfully!");
-    }
+    try {
+      if (isEdit) {
+        await assignmentService.updateAssignment(id, payload);
+        setToast("Assignment updated successfully!");
+      } else {
+        await assignmentService.createAssignment(payload);
+        setToast("Assignment created successfully!");
+      }
 
-    setTimeout(() => navigate("/trainer/assignments"), 1000);
+      setTimeout(() => navigate("/trainer/assignments"), 1000);
+    } catch (err) {
+      setToast(getApiErrorMessage(err, "Failed to save assignment."));
+    }
   };
 
   const handleFileUpload = (e) => {
@@ -224,7 +296,7 @@ export default function CreateAssignment() {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
           {/* Left Column */}
           <div className="lg:col-span-8 space-y-6">
-            <AssignmentBasicInfoForm formData={formData} onChange={handleInputChange} />
+            <AssignmentBasicInfoForm formData={formData} onChange={handleInputChange} courses={courses} />
             <ResourceAttachments
               attachments={formData.attachments}
               onFileUpload={handleFileUpload}
@@ -260,7 +332,9 @@ export default function CreateAssignment() {
           isOpen={isBatchesModalOpen}
           onClose={() => setIsBatchesModalOpen(false)}
           selectedBatches={formData.selectedBatches}
-          onApply={(batches) => handleInputChange("selectedBatches", batches)}
+          courseId={formData.courseId}
+          courseTitle={courses.find((c) => String(c.id) === String(formData.courseId))?.title || formData.course}
+          onApply={(nextBatches) => handleInputChange("selectedBatches", nextBatches)}
         />
       )}
       {isStudentsModalOpen && (
@@ -268,6 +342,8 @@ export default function CreateAssignment() {
           isOpen={isStudentsModalOpen}
           onClose={() => setIsStudentsModalOpen(false)}
           selectedStudents={formData.selectedStudents}
+          courseId={formData.courseId}
+          courseTitle={courses.find((c) => String(c.id) === String(formData.courseId))?.title || formData.course}
           onApply={(students) => handleInputChange("selectedStudents", students)}
         />
       )}

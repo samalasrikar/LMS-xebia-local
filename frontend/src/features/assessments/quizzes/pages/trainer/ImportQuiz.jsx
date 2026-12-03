@@ -36,7 +36,7 @@ export default function ImportQuiz() {
   // Quiz Metadata fields
   const [quizName, setQuizName] = useState("");
   const [description, setDescription] = useState("");
-  const [selectedCourse, setSelectedCourse] = useState("c1");
+  const [selectedCourse, setSelectedCourse] = useState("");
   
   // Scope states
   const [scope, setScope] = useState("Entire Course");
@@ -54,6 +54,7 @@ export default function ImportQuiz() {
 
   // Loaded metadata options
   const [courses, setCourses] = useState([]);
+  const [batches, setBatches] = useState([]);
 
   // Parsed Questionnaire
   const [questions, setQuestions] = useState([]);
@@ -72,9 +73,16 @@ export default function ImportQuiz() {
   const [previewDifficultyFilter, setPreviewDifficultyFilter] = useState("All");
 
   useEffect(() => {
-    assignmentService.getCourses().then(data => {
-      setCourses(data || []);
-      if (data && data.length > 0) setSelectedCourse(data[0].id);
+    Promise.all([
+      assignmentService.getCourses().catch(() => []),
+      assignmentService.getBatches().catch(() => []),
+    ]).then(([courseList, batchList]) => {
+      const normalizedCourses = Array.isArray(courseList) ? courseList : [];
+      setCourses(normalizedCourses);
+      setBatches(Array.isArray(batchList) ? batchList : []);
+      if (normalizedCourses.length > 0) {
+        setSelectedCourse((prev) => prev || String(normalizedCourses[0].id));
+      }
     });
   }, []);
 
@@ -310,9 +318,13 @@ export default function ImportQuiz() {
       setValidationError("Quiz Name is required.");
       return;
     }
+    if (!selectedCourse) {
+      setValidationError("Please select a target course from your teaching assignments.");
+      return;
+    }
 
-    const courseObj = courses.find(c => c.id === selectedCourse);
-    const courseTitle = courseObj ? courseObj.title : "Cloud Native Engineering";
+    const courseObj = courses.find(c => String(c.id) === String(selectedCourse));
+    const courseTitle = courseObj ? courseObj.title : "";
 
     let batchVal = "";
     if (scope === "Specific Batches") {
@@ -399,6 +411,43 @@ export default function ImportQuiz() {
                       value={quizName}
                       onChange={(e) => setQuizName(e.target.value)}
                     />
+                  </div>
+
+                  <div className="md:col-span-2 space-y-1">
+                    <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                      Target Course <span className="text-rose-500">*</span>
+                    </label>
+                    <Select
+                      value={selectedCourse}
+                      onValueChange={(nextCourseId) => {
+                        setSelectedCourse(nextCourseId);
+                        const allowedBatchIds = new Set(
+                          batches
+                            .filter(
+                              (b) =>
+                                (b.courseIds || []).some((cid) => String(cid) === String(nextCourseId)) ||
+                                (b.courses || []).some((c) => String(c.id) === String(nextCourseId))
+                            )
+                            .map((b) => b.id)
+                        );
+                        setSelectedBatches((prev) => prev.filter((id) => allowedBatchIds.has(id)));
+                        setSelectedStudents([]);
+                      }}
+                      disabled={courses.length === 0}
+                    >
+                      <SelectTrigger className="w-full h-9 text-xs bg-white border-slate-200 font-semibold text-slate-700">
+                        <SelectValue
+                          placeholder={courses.length === 0 ? "No assigned courses available" : "Select target course"}
+                        />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {courses.map((c) => (
+                          <SelectItem key={c.id} value={String(c.id)}>
+                            {c.title}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
                   </div>
 
                   <div className="md:col-span-2 space-y-1">
@@ -1008,7 +1057,9 @@ export default function ImportQuiz() {
           isOpen={isBatchesModalOpen}
           onClose={() => setIsBatchesModalOpen(false)}
           selectedBatches={selectedBatches}
-          onApply={(batches) => setSelectedBatches(batches)}
+          courseId={selectedCourse}
+          courseTitle={courses.find((c) => String(c.id) === String(selectedCourse))?.title}
+          onApply={(nextBatches) => setSelectedBatches(nextBatches)}
         />
       )}
       {isStudentsModalOpen && (
@@ -1016,6 +1067,8 @@ export default function ImportQuiz() {
           isOpen={isStudentsModalOpen}
           onClose={() => setIsStudentsModalOpen(false)}
           selectedStudents={selectedStudents}
+          courseId={selectedCourse}
+          courseTitle={courses.find((c) => String(c.id) === String(selectedCourse))?.title}
           onApply={(students) => setSelectedStudents(students)}
         />
       )}

@@ -14,7 +14,7 @@ import java.util.Objects;
 import java.util.Set;
 
 /**
- * Seeds the four default LMS roles into the database on every application startup.
+ * Seeds the three default LMS roles into the database on every application startup.
  *
  * <p>The operation is <strong>idempotent</strong>: a role is only inserted when a record
  * with the same name does not already exist, so restarting the application never creates
@@ -34,7 +34,6 @@ public class RoleInitializer implements CommandLineRunner {
      */
     private static final String[][] DEFAULT_ROLES = {
             {"ADMIN",   "System Administrator"},
-            {"MANAGER", "Learning Manager"},
             {"TRAINER", "Course Trainer"},
             {"STUDENT", "LMS Student"},
     };

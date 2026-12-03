@@ -1,9 +1,15 @@
 package com.lms.backend.quiz;
 
+import com.lms.backend.batch.BatchRepository;
 import com.lms.backend.exception.BadRequestException;
-import com.lms.backend.quiz.dto.QuizSubmitRequest;
 import com.lms.backend.quiz.dto.QuizStatsDto;
+import com.lms.backend.quiz.dto.QuizSubmitRequest;
+import com.lms.backend.security.AppUser;
+import com.lms.backend.security.AppUserRepository;
+import com.lms.backend.security.AuthContextUtils;
+import com.lms.backend.security.LmsUserDetails;
 import com.lms.backend.student.Student;
+import com.lms.backend.student.StudentAccessResolver;
 import com.lms.backend.student.StudentRepository;
 import jakarta.annotation.PostConstruct;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -12,6 +18,7 @@ import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.lang.NonNull;
 import org.springframework.lang.Nullable;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -34,20 +41,71 @@ public class QuizService {
     @Autowired
     private StudentRepository studentRepository;
 
+    @Autowired(required = false)
+    private StudentAccessResolver studentAccessResolver;
+
+    @Autowired(required = false)
+    private BatchRepository batchRepository;
+
+    @Autowired(required = false)
+    private AppUserRepository appUserRepository;
+
     @PostConstruct
     public void seedInitialData() {
         // Seeding disabled to clean up dummy data
     }
 
     public List<Quiz> getAllQuizzes() {
-        return quizRepository.findAll();
+        Optional<LmsUserDetails> currentUserOpt = AuthContextUtils.getCurrentUser();
+        if (currentUserOpt.isPresent() && AuthContextUtils.isStudent() && studentAccessResolver != null) {
+            String studentId = studentAccessResolver.resolvePrimaryStudentId(Objects.requireNonNull(currentUserOpt.get()));
+            return getQuizzesForStudent(studentId);
+        }
+
+        List<Quiz> all = quizRepository.findAll();
+        if (currentUserOpt.isPresent() && AuthContextUtils.isTrainer() && studentAccessResolver != null) {
+            StudentAccessResolver.TrainerTeachingScope scope =
+                    studentAccessResolver.resolveTrainerTeachingScope(Objects.requireNonNull(currentUserOpt.get()));
+            List<Quiz> scoped = new ArrayList<>();
+            for (Quiz q : all) {
+                if (isQuizAccessibleToTrainer(q, scope, false)) {
+                    scoped.add(q);
+                }
+            }
+            return scoped;
+        }
+        return all;
     }
 
     public Optional<Quiz> getQuizById(@NonNull String id) {
         if (id == null || id.isBlank()) {
             return Optional.empty();
         }
-        return quizRepository.findById(id);
+        Optional<Quiz> found = quizRepository.findById(id);
+        if (found.isEmpty()) {
+            return Optional.empty();
+        }
+
+        Quiz quiz = found.get();
+        Optional<LmsUserDetails> currentUserOpt = AuthContextUtils.getCurrentUser();
+        if (currentUserOpt.isPresent() && studentAccessResolver != null) {
+            LmsUserDetails user = Objects.requireNonNull(currentUserOpt.get());
+            if (AuthContextUtils.isTrainer()) {
+                if (!isQuizAccessibleToTrainer(quiz, studentAccessResolver.resolveTrainerTeachingScope(user), false)) {
+                    throw new AccessDeniedException("Trainers can only access quizzes for their assigned batch courses");
+                }
+            } else if (AuthContextUtils.isStudent()) {
+                if (!"Published".equalsIgnoreCase(quiz.getStatus())) {
+                    throw new AccessDeniedException("Quiz is not published");
+                }
+                Set<String> ownIds = studentAccessResolver.resolveOwnStudentIds(user);
+                Student student = studentRepository.findById(studentAccessResolver.resolvePrimaryStudentId(user)).orElse(null);
+                if (!isQuizVisibleToCurrentStudent(quiz, ownIds, student, user.getName())) {
+                    throw new AccessDeniedException("You do not have access to this quiz");
+                }
+            }
+        }
+        return Optional.of(quiz);
     }
 
     private static void validateQuiz(@NonNull Quiz quiz) {
@@ -74,9 +132,19 @@ public class QuizService {
 
     @Transactional
     public Quiz createQuiz(@Nullable Quiz quiz) {
+        AuthContextUtils.requireAnyRoleIfAuthenticated("ADMIN", "TRAINER");
         if (quiz == null) {
             throw new BadRequestException("Quiz payload is required");
         }
+        Optional<LmsUserDetails> currentUserOpt = AuthContextUtils.getCurrentUser();
+        if (currentUserOpt.isPresent() && AuthContextUtils.isTrainer() && studentAccessResolver != null) {
+            StudentAccessResolver.TrainerTeachingScope scope =
+                    studentAccessResolver.resolveTrainerTeachingScope(Objects.requireNonNull(currentUserOpt.get()));
+            if (!isQuizAccessibleToTrainer(quiz, scope, true)) {
+                throw new AccessDeniedException("Trainers can only create quizzes for their assigned batch courses");
+            }
+        }
+
         if (quiz.getId() == null || quiz.getId().trim().isEmpty()) {
             quiz.setId("quiz-" + System.currentTimeMillis());
         }
@@ -91,6 +159,7 @@ public class QuizService {
 
     @Transactional
     public Optional<Quiz> updateQuiz(@NonNull String id, @Nullable Quiz updatedQuiz) {
+        AuthContextUtils.requireAnyRoleIfAuthenticated("ADMIN", "TRAINER");
         if (id == null || id.isBlank()) {
             return Optional.empty();
         }
@@ -101,6 +170,15 @@ public class QuizService {
         if (existing == null) {
             return Optional.empty();
         }
+        Optional<LmsUserDetails> currentUserOpt = AuthContextUtils.getCurrentUser();
+        if (currentUserOpt.isPresent() && AuthContextUtils.isTrainer() && studentAccessResolver != null) {
+            StudentAccessResolver.TrainerTeachingScope scope =
+                    studentAccessResolver.resolveTrainerTeachingScope(Objects.requireNonNull(currentUserOpt.get()));
+            if (!isQuizAccessibleToTrainer(existing, scope, false)) {
+                throw new AccessDeniedException("Trainers can only update quizzes for their assigned batch courses");
+            }
+        }
+
         if (updatedQuiz.getName() != null) existing.setName(updatedQuiz.getName());
         if (updatedQuiz.getDescription() != null) existing.setDescription(updatedQuiz.getDescription());
         if (updatedQuiz.getCourseId() != null) existing.setCourseId(updatedQuiz.getCourseId());
@@ -116,28 +194,66 @@ public class QuizService {
             existing.setQuestions(updatedQuiz.getQuestions());
             existing.setQuestionsCount(updatedQuiz.getQuestions().size());
         }
+
+        if (currentUserOpt.isPresent() && AuthContextUtils.isTrainer() && studentAccessResolver != null) {
+            StudentAccessResolver.TrainerTeachingScope scope =
+                    studentAccessResolver.resolveTrainerTeachingScope(Objects.requireNonNull(currentUserOpt.get()));
+            if (!isQuizAccessibleToTrainer(existing, scope, true)) {
+                throw new AccessDeniedException("Trainers cannot move a quiz outside their assigned batch courses");
+            }
+        }
+
         validateQuiz(existing);
         return Optional.of(quizRepository.save(existing));
     }
 
     @Transactional
     public boolean deleteQuiz(@NonNull String id) {
+        AuthContextUtils.requireAnyRoleIfAuthenticated("ADMIN", "TRAINER");
         if (id == null || id.isBlank()) {
             return false;
         }
-        if (quizRepository.existsById(id)) {
-            quizRepository.deleteById(id);
-            return true;
+        Quiz existing = quizRepository.findById(id).orElse(null);
+        if (existing == null) {
+            return false;
         }
-        return false;
+        Optional<LmsUserDetails> currentUserOpt = AuthContextUtils.getCurrentUser();
+        if (currentUserOpt.isPresent() && AuthContextUtils.isTrainer() && studentAccessResolver != null) {
+            StudentAccessResolver.TrainerTeachingScope scope =
+                    studentAccessResolver.resolveTrainerTeachingScope(Objects.requireNonNull(currentUserOpt.get()));
+            if (!isQuizAccessibleToTrainer(existing, scope, false)) {
+                throw new AccessDeniedException("Trainers can only delete quizzes for their assigned batch courses");
+            }
+        }
+        quizRepository.deleteById(id);
+        return true;
     }
 
     public List<QuizAttempt> getQuizResults(String quizId) {
+        AuthContextUtils.requireAnyRoleIfAuthenticated("ADMIN", "TRAINER");
+        if (quizId == null || quizId.isBlank()) {
+            return List.of();
+        }
+        Quiz quiz = quizRepository.findById(quizId).orElse(null);
+        Optional<LmsUserDetails> currentUserOpt = AuthContextUtils.getCurrentUser();
+        if (quiz != null && currentUserOpt.isPresent() && AuthContextUtils.isTrainer() && studentAccessResolver != null) {
+            StudentAccessResolver.TrainerTeachingScope scope =
+                    studentAccessResolver.resolveTrainerTeachingScope(Objects.requireNonNull(currentUserOpt.get()));
+            if (!isQuizAccessibleToTrainer(quiz, scope, false)) {
+                throw new AccessDeniedException("Trainers can only view results for quizzes in their assigned batch courses");
+            }
+        }
         return quizAttemptRepository.findByQuizId(quizId);
     }
 
-    public Optional<QuizAttempt> getStudentResultForQuiz(String quizId, String studentId) {
-        return quizAttemptRepository.findByQuizIdAndStudentId(quizId, studentId);
+    public Optional<QuizAttempt> getStudentResultForQuiz(String quizId, String requestedStudentId) {
+        String effectiveStudentId = studentAccessResolver != null
+                ? studentAccessResolver.resolveEffectiveStudentId(requestedStudentId)
+                : requestedStudentId;
+        if (effectiveStudentId == null || effectiveStudentId.isBlank()) {
+            return Optional.empty();
+        }
+        return quizAttemptRepository.findByQuizIdAndStudentId(quizId, effectiveStudentId);
     }
 
     @Transactional
@@ -145,55 +261,81 @@ public class QuizService {
         if (quizId == null || quizId.isBlank()) {
             throw new BadRequestException("Quiz ID is required");
         }
+        if (request == null) {
+            throw new BadRequestException("Quiz submission request is required");
+        }
         Quiz quiz = quizRepository.findById(quizId)
                 .orElseThrow(() -> new IllegalArgumentException("Quiz not found with ID: " + quizId));
 
-        Map<String, String> submittedAnswersByQuestion = new HashMap<>();
-        if (request.getAnswers() != null) {
-            for (QuizSubmitRequest.AnswerSubmission ans : request.getAnswers()) {
-                if (ans != null && ans.getQuestion() != null) {
-                    String normalizedQuestion = ans.getQuestion().trim().toLowerCase(Locale.ROOT);
-                    submittedAnswersByQuestion.putIfAbsent(
-                            normalizedQuestion,
-                            ans.getStudentAnswer() != null ? ans.getStudentAnswer() : "");
+        String resolvedStudentId = studentAccessResolver != null
+                ? studentAccessResolver.resolveEffectiveStudentId(request.getStudentId())
+                : request.getStudentId();
+        if (resolvedStudentId == null || resolvedStudentId.isBlank()) {
+            throw new BadRequestException("Student ID is required");
+        }
+
+        Optional<LmsUserDetails> currentUserOpt = AuthContextUtils.getCurrentUser();
+        if (currentUserOpt.isPresent() && AuthContextUtils.isStudent() && studentAccessResolver != null) {
+            if (!"Published".equalsIgnoreCase(quiz.getStatus())) {
+                throw new AccessDeniedException("Cannot submit an unpublished quiz");
+            }
+            LmsUserDetails user = Objects.requireNonNull(currentUserOpt.get());
+            Set<String> ownIds = studentAccessResolver.resolveOwnStudentIds(user);
+            Student student = studentRepository.findById(resolvedStudentId).orElse(null);
+            if (!isQuizVisibleToCurrentStudent(quiz, ownIds, student, user.getName())) {
+                throw new AccessDeniedException("You do not have access to this quiz");
+            }
+        }
+
+        quizAttemptRepository.findByQuizIdAndStudentId(quizId, resolvedStudentId)
+                .ifPresent(existing -> quizAttemptRepository.delete(Objects.requireNonNull(existing)));
+
+        int totalQuestions = quiz.getQuestions() != null ? quiz.getQuestions().size() : 0;
+        int correctCount = 0;
+        List<QuizAttemptAnswer> attemptAnswers = new ArrayList<>();
+
+        Map<String, String> questionCorrectMap = new HashMap<>();
+        if (quiz.getQuestions() != null) {
+            for (QuizQuestion q : quiz.getQuestions()) {
+                if (q.getQuestion() != null) {
+                    questionCorrectMap.put(q.getQuestion(), q.getCorrectAnswer());
                 }
             }
         }
 
-        List<QuizQuestion> questions = quiz.getQuestions() != null ? quiz.getQuestions() : List.of();
-        List<QuizAttemptAnswer> attemptAnswers = new ArrayList<>(questions.size());
-        int correctCount = 0;
-
-        for (QuizQuestion q : questions) {
-            String key = q.getQuestion() != null ? q.getQuestion().trim().toLowerCase(Locale.ROOT) : "";
-            String studentAnswer = submittedAnswersByQuestion.getOrDefault(key, "");
-            String correctAnswer = q.getCorrectAnswer() != null ? q.getCorrectAnswer() : "";
-
-            boolean isCorrect = studentAnswer.trim().equalsIgnoreCase(correctAnswer.trim());
-            if (isCorrect) {
-                correctCount++;
+        if (request.getAnswers() != null) {
+            for (QuizSubmitRequest.AnswerSubmission sub : request.getAnswers()) {
+                String correct = questionCorrectMap.getOrDefault(sub.getQuestion(), "");
+                boolean isCorrect = correct != null && !correct.isEmpty() && correct.equalsIgnoreCase(sub.getStudentAnswer());
+                if (isCorrect) {
+                    correctCount++;
+                }
+                QuizAttemptAnswer ans = new QuizAttemptAnswer();
+                ans.setQuestion(sub.getQuestion());
+                ans.setStudentAnswer(sub.getStudentAnswer());
+                ans.setCorrectAnswer(correct);
+                attemptAnswers.add(ans);
             }
-
-            attemptAnswers.add(new QuizAttemptAnswer(q.getQuestion(), studentAnswer, q.getCorrectAnswer()));
         }
 
-        int percentage = questions.isEmpty() ? 0 : (int) Math.round(((double) correctCount / questions.size()) * 100);
-        int passingMarks = quiz.getPassingMarks() != null ? quiz.getPassingMarks() : 0;
-        String verdict = correctCount >= passingMarks ? "Pass" : "Fail";
+        int percentage = totalQuestions > 0 ? Math.round(((float) correctCount / totalQuestions) * 100) : 0;
+        int passMarks = quiz.getPassingMarks() != null ? quiz.getPassingMarks() : 0;
+        String verdict = correctCount >= passMarks ? "Pass" : "Fail";
 
-        // Remove existing attempts by the same student on this quiz to simulate a retake/single active attempt
-        QuizAttempt existingAttempt = quizAttemptRepository.findByQuizIdAndStudentId(quizId, request.getStudentId()).orElse(null);
-        if (existingAttempt != null) {
-            quizAttemptRepository.delete(existingAttempt);
-        }
+        String resolvedName = request.getStudentName() != null && !request.getStudentName().isBlank()
+                ? request.getStudentName().trim()
+                : resolveStudentDisplayName(resolvedStudentId);
+        String resolvedBatch = quiz.getBatch() != null && !quiz.getBatch().isBlank()
+                ? quiz.getBatch()
+                : resolveStudentPrimaryBatch(resolvedStudentId);
 
         QuizAttempt attempt = new QuizAttempt();
         attempt.setId("attempt_" + System.currentTimeMillis());
         attempt.setQuizId(quizId);
-        attempt.setStudentId(request.getStudentId());
-        attempt.setStudentName(request.getStudentName() != null ? request.getStudentName() : "Jane Doe");
+        attempt.setStudentId(resolvedStudentId);
+        attempt.setStudentName(resolvedName);
         attempt.setCourse(quiz.getCourse());
-        attempt.setBatch(quiz.getBatch() != null ? quiz.getBatch() : "B-2024-Q1");
+        attempt.setBatch(resolvedBatch);
         attempt.setScore(correctCount);
         attempt.setPercentage(percentage);
         attempt.setAttemptDate(LocalDate.now().format(DISPLAY_DATE_FORMATTER));
@@ -205,41 +347,84 @@ public class QuizService {
     }
 
     public QuizStatsDto getQuizStats() {
-        long total = quizRepository.count();
-        long published = quizRepository.countByStatusIgnoreCase("Published");
-        long drafts = quizRepository.countByStatusIgnoreCase("Draft");
-        long imported = quizRepository.countImportedDrafts();
+        List<Quiz> scopedQuizzes = getAllQuizzes();
+        long total = scopedQuizzes.size();
+        long published = 0;
+        long drafts = 0;
+        long imported = 0;
+        Set<String> scopedIds = new LinkedHashSet<>(scopedQuizzes.size());
 
-        Double avg = quizAttemptRepository.findAveragePercentage();
-        String avgScorePercent = avg != null ? Math.round(avg) + "%" : "78%";
+        for (Quiz q : scopedQuizzes) {
+            if (q.getId() != null) {
+                scopedIds.add(q.getId());
+            }
+            if ("Published".equalsIgnoreCase(q.getStatus())) {
+                published++;
+            } else if ("Draft".equalsIgnoreCase(q.getStatus())) {
+                drafts++;
+                if (q.getDescription() != null && q.getDescription().contains("Imported from Excel")) {
+                    imported++;
+                }
+            }
+        }
 
+        Double avg = null;
+        if (!AuthContextUtils.isTrainer()) {
+            avg = quizAttemptRepository.findAveragePercentage();
+        } else if (!scopedIds.isEmpty()) {
+            long sum = 0;
+            long count = 0;
+            for (String qid : scopedIds) {
+                for (QuizAttempt attempt : quizAttemptRepository.findByQuizId(qid)) {
+                    if (attempt.getPercentage() != null) {
+                        sum += attempt.getPercentage();
+                        count++;
+                    }
+                }
+            }
+            if (count > 0) {
+                avg = (double) sum / count;
+            }
+        }
+        String avgScorePercent = avg != null ? Math.round(avg) + "%" : "0%";
         return new QuizStatsDto(total, published, drafts, imported, avgScorePercent);
     }
 
-    public List<Quiz> getQuizzesForStudent(@NonNull String studentId) {
-        if (studentId == null || studentId.isBlank()) {
-            return Collections.emptyList();
-        }
-        Optional<Student> studentOpt = studentRepository.findById(studentId);
-        if (studentOpt.isEmpty()) {
+    public List<Quiz> getQuizzesForStudent(@NonNull String requestedStudentId) {
+        String effectiveId = studentAccessResolver != null
+                ? studentAccessResolver.resolveEffectiveStudentId(requestedStudentId)
+                : requestedStudentId;
+        if (effectiveId == null || effectiveId.isBlank()) {
             return Collections.emptyList();
         }
 
-        Student student = studentOpt.get();
+        Student student = studentRepository.findById(effectiveId).orElse(null);
+        Set<String> ownIds = new LinkedHashSet<>();
+        ownIds.add(effectiveId);
+        Optional<LmsUserDetails> currentUserOpt = AuthContextUtils.getCurrentUser();
+        if (currentUserOpt.isPresent() && AuthContextUtils.isStudent() && studentAccessResolver != null) {
+            ownIds.addAll(studentAccessResolver.resolveOwnStudentIds(Objects.requireNonNull(currentUserOpt.get())));
+        }
+        String fallbackName = currentUserOpt.map(LmsUserDetails::getName).orElse(null);
+
         List<Quiz> publishedQuizzes = quizRepository.findByStatusIgnoreCase("Published");
-
-        List<Quiz> filtered = publishedQuizzes.stream()
-                .filter(quiz -> isQuizVisibleToStudent(quiz, student))
-                .toList();
+        List<Quiz> filtered = new ArrayList<>();
+        for (Quiz quiz : publishedQuizzes) {
+            if (isQuizVisibleToCurrentStudent(quiz, ownIds, student, fallbackName)) {
+                filtered.add(quiz);
+            }
+        }
 
         if (filtered.isEmpty()) {
             return List.of();
         }
 
         Map<String, QuizAttempt> attemptsByQuizId = new HashMap<>();
-        for (QuizAttempt attempt : quizAttemptRepository.findByStudentId(studentId)) {
-            if (attempt.getQuizId() != null) {
-                attemptsByQuizId.putIfAbsent(attempt.getQuizId(), attempt);
+        for (String sid : ownIds) {
+            for (QuizAttempt attempt : quizAttemptRepository.findByStudentId(sid)) {
+                if (attempt.getQuizId() != null) {
+                    attemptsByQuizId.putIfAbsent(attempt.getQuizId(), attempt);
+                }
             }
         }
 
@@ -261,34 +446,6 @@ public class QuizService {
         }
 
         return filtered;
-    }
-
-    private static boolean isQuizVisibleToStudent(Quiz quiz, Student student) {
-        String scope = quiz.getScope();
-        if (scope == null || scope.trim().isEmpty() || scope.equalsIgnoreCase("Entire Course")) {
-            return true;
-        }
-        String batchField = quiz.getBatch();
-        if (batchField == null || batchField.trim().isEmpty()) {
-            return false;
-        }
-        String[] items = batchField.split(",");
-        if (scope.equalsIgnoreCase("Specific Batches")) {
-            for (String item : items) {
-                if (item.trim().equalsIgnoreCase(student.getBatch())) {
-                    return true;
-                }
-            }
-            return false;
-        }
-        if (scope.equalsIgnoreCase("Individual Students")) {
-            for (String item : items) {
-                if (item.trim().equalsIgnoreCase(student.getName())) {
-                    return true;
-                }
-            }
-        }
-        return false;
     }
 
     public Page<Quiz> getQuizzesForStudentPaginated(
@@ -319,5 +476,125 @@ public class QuizService {
         int end = Math.min(start + pageable.getPageSize(), list.size());
         List<Quiz> subList = (start <= end && start < list.size()) ? list.subList(start, end) : Collections.emptyList();
         return new PageImpl<>(Objects.requireNonNull(subList), pageable, list.size());
+    }
+
+    private String resolveStudentDisplayName(String studentId) {
+        if (studentRepository != null) {
+            Optional<Student> s = studentRepository.findById(studentId);
+            if (s.isPresent() && s.get().getName() != null && !s.get().getName().isBlank()) {
+                return s.get().getName();
+            }
+        }
+        if (appUserRepository != null) {
+            Optional<AppUser> u = appUserRepository.findById(studentId);
+            if (u.isPresent() && u.get().getName() != null && !u.get().getName().isBlank()) {
+                return u.get().getName();
+            }
+        }
+        return AuthContextUtils.getCurrentUserName().orElse(studentId);
+    }
+
+    private String resolveStudentPrimaryBatch(String studentId) {
+        if (studentRepository != null) {
+            Optional<Student> s = studentRepository.findById(studentId);
+            if (s.isPresent() && s.get().getBatch() != null
+                    && !s.get().getBatch().isBlank() && !"Unassigned".equalsIgnoreCase(s.get().getBatch())) {
+                return s.get().getBatch();
+            }
+        }
+        if (batchRepository != null) {
+            List<Object[]> summaries = batchRepository.findBatchSummariesByStudentIdIn(List.of(studentId));
+            if (!summaries.isEmpty() && summaries.get(0)[2] != null) {
+                return summaries.get(0)[2].toString();
+            }
+        }
+        return "";
+    }
+
+    private static boolean isQuizAccessibleToTrainer(
+            Quiz quiz,
+            StudentAccessResolver.TrainerTeachingScope scope,
+            boolean requireAllBatches) {
+        Long cid = StudentAccessResolver.parseLongSafe(quiz.getCourseId());
+        String courseTitle = quiz.getCourse();
+        if (!scope.teachesCourse(cid, courseTitle)) {
+            return false;
+        }
+        String quizScope = quiz.getScope() != null ? quiz.getScope().trim() : "";
+        if ("Individual Students".equalsIgnoreCase(quizScope)) {
+            return true;
+        }
+        if (quiz.getBatch() != null && !quiz.getBatch().isBlank()
+                && !"All Batches".equalsIgnoreCase(quiz.getBatch().trim())) {
+            int validTokens = 0;
+            int matchedTokens = 0;
+            for (String token : quiz.getBatch().split(",")) {
+                String trimmed = token.trim();
+                if (trimmed.isEmpty()) {
+                    continue;
+                }
+                validTokens++;
+                if (scope.teachesBatchAndCourse(trimmed, cid, courseTitle)) {
+                    matchedTokens++;
+                }
+            }
+            if (validTokens == 0) {
+                return false;
+            }
+            return requireAllBatches ? matchedTokens == validTokens : matchedTokens > 0;
+        }
+        return true;
+    }
+
+    private boolean isQuizVisibleToCurrentStudent(
+            Quiz quiz,
+            Set<String> ownIds,
+            @Nullable Student student,
+            @Nullable String fallbackName) {
+        if (studentAccessResolver == null) {
+            return true;
+        }
+        String scope = quiz.getScope() != null ? quiz.getScope().trim() : "";
+        Set<String> studentBatchKeys = studentAccessResolver.resolveStudentBatchKeys(
+                ownIds, student != null ? student.getBatch() : null);
+
+        if ("Specific Batches".equalsIgnoreCase(scope)) {
+            String batchField = quiz.getBatch();
+            if (batchField == null || batchField.isBlank()) {
+                return false;
+            }
+            for (String item : batchField.split(",")) {
+                if (studentBatchKeys.contains(item.trim().toLowerCase(Locale.ROOT))) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        if ("Individual Students".equalsIgnoreCase(scope)) {
+            String studentName = student != null ? student.getName() : fallbackName;
+            String batchField = quiz.getBatch();
+            if (batchField == null || batchField.isBlank()) {
+                return false;
+            }
+            for (String item : batchField.split(",")) {
+                String token = item.trim();
+                if (ownIds.contains(token) || (studentName != null && token.equalsIgnoreCase(studentName.trim()))) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        Set<Long> enrolledCourseIds = studentAccessResolver.resolveStudentEnrolledCourseIds(ownIds);
+        Long cid = StudentAccessResolver.parseLongSafe(quiz.getCourseId());
+        if (cid != null) {
+            return enrolledCourseIds.contains(cid);
+        }
+        Set<String> enrolledCourseTitles = studentAccessResolver.resolveStudentEnrolledCourseTitlesLower(ownIds);
+        if (quiz.getCourse() != null && !quiz.getCourse().isBlank()) {
+            return enrolledCourseTitles.contains(quiz.getCourse().trim().toLowerCase(Locale.ROOT));
+        }
+        return false;
     }
 }
