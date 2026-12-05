@@ -69,7 +69,7 @@ export default function StudentMySubmissions() {
   ];
 
   return (
-    <div className="max-w-[1050px] w-full mx-auto px-6 md:px-8 py-8 space-y-6 animate-fadeIn pb-12">
+    <div className="max-w-[1050px] w-full mx-auto space-y-6 animate-fadeIn pb-8">
       {/* Breadcrumbs & Header */}
       <div className="space-y-3">
         <Breadcrumbs items={breadcrumbItems} />
@@ -79,7 +79,7 @@ export default function StudentMySubmissions() {
             <h1 className="text-2xl font-black text-slate-800 tracking-tight">Submission History</h1>
             <p className="text-[13px] text-slate-400 mt-1">{assignment.title}</p>
           </div>
-          <div className="flex items-center gap-1.5 bg-slate-100 text-slate-650 px-4 py-2 rounded-xl text-[12px] font-bold border border-slate-200 shrink-0">
+          <div className="flex items-center gap-1.5 bg-slate-100 text-slate-600 px-4 py-2 rounded-xl text-[12px] font-bold border border-slate-200 shrink-0">
             <Calendar size={14} />
             <span>Due date: {assignment.dueDate}</span>
           </div>

@@ -387,7 +387,7 @@ export default function TrainerDashboard() {
                     <div className="space-y-1.5">
                       <div className="flex justify-between items-center text-[10px] text-slate-400 font-bold">
                         <span>Cohort Capacity</span>
-                        <span className="text-slate-650">{batch.enrolled} / {batch.capacity} Students</span>
+                        <span className="text-slate-600">{batch.enrolled} / {batch.capacity} Students</span>
                       </div>
                       <div className="w-full bg-slate-100 h-1.5 rounded-full overflow-hidden">
                         <div

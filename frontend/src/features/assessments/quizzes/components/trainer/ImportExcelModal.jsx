@@ -1,6 +1,14 @@
 import React, { useState, useRef, useEffect } from "react";
-import { X, Upload, FileSpreadsheet, Trash2, Edit2, AlertCircle, CheckCircle, Download } from "lucide-react";
-import { Dialog, DialogContent } from "@/shared/components/ui/dialog";
+import { Upload, FileSpreadsheet, Trash2, Edit2, AlertCircle, CheckCircle, Download } from "lucide-react";
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/shared/components/ui/dialog";
 // xlsx is dynamically imported at point-of-use to avoid adding ~800 kB to the initial bundle
 import assignmentService from "@/features/assessments/assignments/services/assignmentService";
 import quizService from "../../services/quizService";
@@ -297,28 +305,18 @@ export default function ImportExcelModal({ isOpen, onClose, onSave }) {
 
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="w-[95vw] md:w-[850px] max-w-full max-h-[90vh] flex flex-col bg-white rounded-2xl shadow-xl overflow-hidden border border-slate-200">
-        {/* Header */}
-        <div className="px-6 py-5 border-b border-slate-100 flex justify-between items-center bg-slate-50/50 flex-shrink-0">
-          <div>
-            <h1 className="text-lg font-bold text-slate-800 tracking-tight flex items-center gap-2">
-              <FileSpreadsheet size={18} className="text-[#6C1D5F]" />
-              Import Quiz from Excel
-            </h1>
-            <p className="text-[11px] text-slate-405 text-slate-400 mt-0.5">Parse, validate, and build assessments from spreadsheets</p>
-          </div>
-          <Button
-            onClick={onClose}
-            variant="ghost"
-            size="icon-xs"
-            className="p-1.5 text-slate-400 hover:text-slate-600 cursor-pointer"
-          >
-            <X size={18} />
-          </Button>
-        </div>
+      <DialogContent size="2xl" className="p-0 gap-0 overflow-hidden bg-white">
+        <DialogHeader className="px-6 py-4 pr-12 border-b border-slate-100 bg-slate-50/50">
+          <DialogTitle className="text-base font-bold text-slate-900 tracking-tight flex items-center gap-2">
+            <FileSpreadsheet size={18} className="text-[#6C1D5F] shrink-0" />
+            Import Quiz from Excel
+          </DialogTitle>
+          <DialogDescription className="text-xs text-slate-500 mt-0.5">
+            Parse, validate, and build assessments from spreadsheets.
+          </DialogDescription>
+        </DialogHeader>
 
-        {/* Scrollable Area */}
-        <div className="flex-1 overflow-y-auto p-6 space-y-6">
+        <DialogBody className="px-6 py-5 space-y-6 bg-white">
           {validationError && (
             <div className="p-3 bg-red-50 text-red-700 text-xs font-semibold rounded-lg border border-red-200/50">
               {validationError}
@@ -400,7 +398,7 @@ export default function ImportExcelModal({ isOpen, onClose, onSave }) {
                   <Input
                     type="text"
                     placeholder="e.g. Kubernetes Cluster Config"
-                    className="w-full px-3 py-1.5 bg-slate-50 border border-slate-200 focus:border-slate-350 focus:bg-white rounded-lg text-xs outline-none text-slate-800 h-9"
+                    className="w-full px-3 py-1.5 bg-slate-50 border border-slate-200 focus:border-slate-300 focus:bg-white rounded-lg text-xs outline-none text-slate-800 h-9"
                     value={name}
                     onChange={(e) => setName(e.target.value)}
                   />
@@ -408,7 +406,7 @@ export default function ImportExcelModal({ isOpen, onClose, onSave }) {
                 <div className="space-y-1">
                   <label className="text-[11px] font-semibold text-slate-500">Course</label>
                   <Select value={selectedCourse} onValueChange={setSelectedCourse}>
-                    <SelectTrigger className="w-full px-3 py-1.5 bg-slate-50 border border-slate-200 focus:border-slate-350 focus:bg-white rounded-lg text-xs outline-none text-slate-800 h-9 font-semibold">
+                    <SelectTrigger className="w-full px-3 py-1.5 bg-slate-50 border border-slate-200 focus:border-slate-300 focus:bg-white rounded-lg text-xs outline-none text-slate-800 h-9 font-semibold">
                       <SelectValue placeholder="Select Course" />
                     </SelectTrigger>
                     <SelectContent>
@@ -421,7 +419,7 @@ export default function ImportExcelModal({ isOpen, onClose, onSave }) {
                 <div className="space-y-1">
                   <label className="text-[11px] font-semibold text-slate-500">Target Cohort / Batch</label>
                   <Select value={selectedBatch} onValueChange={setSelectedBatch}>
-                    <SelectTrigger className="w-full px-3 py-1.5 bg-slate-50 border border-slate-200 focus:border-slate-350 focus:bg-white rounded-lg text-xs outline-none text-slate-800 h-9 font-semibold">
+                    <SelectTrigger className="w-full px-3 py-1.5 bg-slate-50 border border-slate-200 focus:border-slate-300 focus:bg-white rounded-lg text-xs outline-none text-slate-800 h-9 font-semibold">
                       <SelectValue placeholder="Select Batch" />
                     </SelectTrigger>
                     <SelectContent>
@@ -467,7 +465,7 @@ export default function ImportExcelModal({ isOpen, onClose, onSave }) {
           {questions.length > 0 && (
             <div className="space-y-4 border-t border-slate-100 pt-5">
               <h2 className="text-[11px] font-bold text-[#6C1D5F] uppercase tracking-wider">2. Imported Questionnaire</h2>
-              <div className="space-y-3 max-h-[300px] overflow-y-auto pr-1">
+              <div className="space-y-3">
                 {questions.map((q, idx) => {
                   const isEditing = isEditingIdx === idx;
                   const isDuplicate = questions.findIndex(other => other.question.trim().toLowerCase() === q.question.trim().toLowerCase()) !== idx;
@@ -602,33 +600,35 @@ export default function ImportExcelModal({ isOpen, onClose, onSave }) {
               </div>
             </div>
           )}
-        </div>
+        </DialogBody>
 
-        {/* Footer */}
-        <div className="px-6 py-4 border-t border-slate-100 bg-slate-50/50 flex justify-end gap-2.5 flex-shrink-0">
+        <DialogFooter className="px-6 py-4 border-t border-slate-100 bg-slate-50/70">
           <Button
+            type="button"
             onClick={onClose}
             variant="outline"
-            className="px-5 py-2 border border-slate-200 text-slate-655 text-slate-600 bg-white hover:bg-slate-50 transition-all text-xs font-semibold h-9"
+            className="px-5 border border-slate-200 text-slate-600 bg-white hover:bg-slate-50 text-xs font-semibold h-9 cursor-pointer"
           >
             Cancel
           </Button>
           <Button
+            type="button"
             onClick={() => handleSubmit("Draft")}
             disabled={totalQuestions === 0}
             variant="secondary"
-            className="px-5 py-2 bg-slate-200 hover:bg-slate-250 text-slate-700 transition-all text-xs font-semibold disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer h-9"
+            className="px-5 bg-slate-200 hover:bg-slate-300 text-slate-700 text-xs font-semibold disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer h-9"
           >
             Save Draft
           </Button>
           <Button
+            type="button"
             onClick={() => handleSubmit("Published")}
             disabled={totalQuestions === 0}
-            className="px-6 py-2 bg-[#6C1D5F] text-white hover:bg-[#4A1E47] transition-all text-xs font-bold shadow-sm disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer h-9"
+            className="px-6 bg-[#6C1D5F] text-white hover:bg-[#4A1E47] text-xs font-bold shadow-sm disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer h-9"
           >
             Publish Quiz
           </Button>
-        </div>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );

@@ -2,6 +2,7 @@ package com.lms.backend.quiz;
 
 import com.lms.backend.batch.BatchRepository;
 import com.lms.backend.exception.BadRequestException;
+import com.lms.backend.quiz.dto.QuizAttemptSummaryDto;
 import com.lms.backend.quiz.dto.QuizStatsDto;
 import com.lms.backend.quiz.dto.QuizSubmitRequest;
 import com.lms.backend.security.AppUser;
@@ -229,6 +230,124 @@ public class QuizService {
         return true;
     }
 
+    @NonNull
+    public List<QuizAttemptSummaryDto> getAllScopedQuizAttempts() {
+        AuthContextUtils.requireAnyRoleIfAuthenticated("ADMIN", "TRAINER");
+        List<Quiz> scopedQuizzes = getAllQuizzes();
+        if (scopedQuizzes.isEmpty()) {
+            return new ArrayList<>();
+        }
+
+        Map<String, Quiz> quizById = new HashMap<>(scopedQuizzes.size());
+        for (Quiz quiz : scopedQuizzes) {
+            if (quiz == null) {
+                continue;
+            }
+            String qid = quiz.getId();
+            if (qid != null && !qid.isBlank()) {
+                quizById.put(qid, quiz);
+            }
+        }
+        if (quizById.isEmpty()) {
+            return new ArrayList<>();
+        }
+
+        Set<String> allowedTrainerStudents = null;
+        Optional<LmsUserDetails> currentUserOpt = AuthContextUtils.getCurrentUser();
+        if (currentUserOpt.isPresent() && AuthContextUtils.isTrainer() && studentAccessResolver != null) {
+            LmsUserDetails trainerUser = currentUserOpt.get();
+            if (trainerUser != null) {
+                allowedTrainerStudents = studentAccessResolver.resolveTrainerBatchStudentIds(trainerUser);
+            }
+        }
+
+        List<QuizAttempt> allAttempts = quizAttemptRepository.findAll();
+        List<QuizAttempt> visibleAttempts = new ArrayList<>();
+        Set<String> studentIdsForBatchLookup = new LinkedHashSet<>();
+
+        for (QuizAttempt attempt : allAttempts) {
+            if (attempt == null) {
+                continue;
+            }
+            String qid = attempt.getQuizId();
+            if (qid == null || !quizById.containsKey(qid)) {
+                continue;
+            }
+            String sid = attempt.getStudentId();
+            if (allowedTrainerStudents != null && (sid == null || !allowedTrainerStudents.contains(sid))) {
+                continue;
+            }
+            visibleAttempts.add(attempt);
+            if (sid != null && !sid.isBlank()) {
+                String existingBatch = attempt.getBatch();
+                if (existingBatch == null || existingBatch.isBlank() || existingBatch.equals(sid)) {
+                    studentIdsForBatchLookup.add(sid);
+                }
+            }
+        }
+
+        if (visibleAttempts.isEmpty()) {
+            return new ArrayList<>();
+        }
+
+        Map<String, String> primaryBatchByStudentId = new HashMap<>();
+        if (!studentIdsForBatchLookup.isEmpty() && batchRepository != null) {
+            List<Object[]> summaries = batchRepository.findBatchSummariesByStudentIdIn(new ArrayList<>(studentIdsForBatchLookup));
+            for (Object[] row : summaries) {
+                if (row == null || row.length < 3 || row[0] == null || row[2] == null) {
+                    continue;
+                }
+                String sid = row[0].toString();
+                String batchName = row[2].toString();
+                if (!batchName.isBlank()) {
+                    primaryBatchByStudentId.putIfAbsent(sid, batchName);
+                }
+            }
+        }
+
+        List<QuizAttemptSummaryDto> results = new ArrayList<>(visibleAttempts.size());
+        for (QuizAttempt attempt : visibleAttempts) {
+            String qid = attempt.getQuizId();
+            Quiz quiz = qid != null ? quizById.get(qid) : null;
+            if (quiz == null || qid == null) {
+                continue;
+            }
+            String id = attempt.getId();
+            String sid = attempt.getStudentId();
+            String sName = attempt.getStudentName();
+            String qName = quiz.getName();
+            String resolvedBatch = attempt.getBatch();
+            if ((resolvedBatch == null || resolvedBatch.isBlank() || (sid != null && resolvedBatch.equals(sid))) && sid != null) {
+                String primaryBatch = primaryBatchByStudentId.get(sid);
+                if (primaryBatch != null && !primaryBatch.isBlank()) {
+                    resolvedBatch = primaryBatch;
+                }
+            }
+            int maxScore = quiz.getQuestionsCount() != null && quiz.getQuestionsCount() > 0
+                    ? quiz.getQuestionsCount()
+                    : (quiz.getQuestions() != null ? quiz.getQuestions().size() : 0);
+
+            results.add(new QuizAttemptSummaryDto(
+                    id != null ? id : "",
+                    qid,
+                    qName != null ? qName : "Untitled Quiz",
+                    sid != null ? sid : "",
+                    sName != null && !sName.isBlank() ? sName : (sid != null ? sid : "Learner"),
+                    quiz.getCourseId(),
+                    attempt.getCourse() != null && !attempt.getCourse().isBlank() ? attempt.getCourse() : quiz.getCourse(),
+                    resolvedBatch,
+                    attempt.getScore(),
+                    maxScore > 0 ? maxScore : null,
+                    attempt.getPercentage(),
+                    attempt.getAttemptDate(),
+                    attempt.getTimeTaken(),
+                    attempt.getStatus()
+            ));
+        }
+
+        return results;
+    }
+
     public List<QuizAttempt> getQuizResults(String quizId) {
         AuthContextUtils.requireAnyRoleIfAuthenticated("ADMIN", "TRAINER");
         if (quizId == null || quizId.isBlank()) {
@@ -246,7 +365,7 @@ public class QuizService {
         return quizAttemptRepository.findByQuizId(quizId);
     }
 
-    public Optional<QuizAttempt> getStudentResultForQuiz(String quizId, String requestedStudentId) {
+    public Optional<QuizAttempt> getStudentResultForQuiz(@NonNull String quizId, @Nullable String requestedStudentId) {
         String effectiveStudentId = studentAccessResolver != null
                 ? studentAccessResolver.resolveEffectiveStudentId(requestedStudentId)
                 : requestedStudentId;
@@ -325,7 +444,9 @@ public class QuizService {
         String resolvedName = request.getStudentName() != null && !request.getStudentName().isBlank()
                 ? request.getStudentName().trim()
                 : resolveStudentDisplayName(resolvedStudentId);
-        String resolvedBatch = quiz.getBatch() != null && !quiz.getBatch().isBlank()
+        String quizScope = quiz.getScope() != null ? quiz.getScope().trim() : "";
+        boolean quizUsesSpecificBatch = "Specific Batches".equalsIgnoreCase(quizScope);
+        String resolvedBatch = quizUsesSpecificBatch && quiz.getBatch() != null && !quiz.getBatch().isBlank()
                 ? quiz.getBatch()
                 : resolveStudentPrimaryBatch(resolvedStudentId);
 
@@ -375,6 +496,9 @@ public class QuizService {
             long sum = 0;
             long count = 0;
             for (String qid : scopedIds) {
+                if (qid == null || qid.isBlank()) {
+                    continue;
+                }
                 for (QuizAttempt attempt : quizAttemptRepository.findByQuizId(qid)) {
                     if (attempt.getPercentage() != null) {
                         sum += attempt.getPercentage();
@@ -401,11 +525,11 @@ public class QuizService {
         Student student = studentRepository.findById(effectiveId).orElse(null);
         Set<String> ownIds = new LinkedHashSet<>();
         ownIds.add(effectiveId);
-        Optional<LmsUserDetails> currentUserOpt = AuthContextUtils.getCurrentUser();
-        if (currentUserOpt.isPresent() && AuthContextUtils.isStudent() && studentAccessResolver != null) {
-            ownIds.addAll(studentAccessResolver.resolveOwnStudentIds(Objects.requireNonNull(currentUserOpt.get())));
+        LmsUserDetails currentUser = AuthContextUtils.getCurrentUser().orElse(null);
+        if (currentUser != null && AuthContextUtils.isStudent() && studentAccessResolver != null) {
+            ownIds.addAll(studentAccessResolver.resolveOwnStudentIds(currentUser));
         }
-        String fallbackName = currentUserOpt.map(LmsUserDetails::getName).orElse(null);
+        String fallbackName = currentUser != null ? currentUser.getName() : null;
 
         List<Quiz> publishedQuizzes = quizRepository.findByStatusIgnoreCase("Published");
         List<Quiz> filtered = new ArrayList<>();
@@ -421,6 +545,9 @@ public class QuizService {
 
         Map<String, QuizAttempt> attemptsByQuizId = new HashMap<>();
         for (String sid : ownIds) {
+            if (sid == null || sid.isBlank()) {
+                continue;
+            }
             for (QuizAttempt attempt : quizAttemptRepository.findByStudentId(sid)) {
                 if (attempt.getQuizId() != null) {
                     attemptsByQuizId.putIfAbsent(attempt.getQuizId(), attempt);
@@ -478,32 +605,36 @@ public class QuizService {
         return new PageImpl<>(Objects.requireNonNull(subList), pageable, list.size());
     }
 
-    private String resolveStudentDisplayName(String studentId) {
+    private String resolveStudentDisplayName(@NonNull String studentId) {
         if (studentRepository != null) {
-            Optional<Student> s = studentRepository.findById(studentId);
-            if (s.isPresent() && s.get().getName() != null && !s.get().getName().isBlank()) {
-                return s.get().getName();
+            Student st = studentRepository.findById(studentId).orElse(null);
+            String stName = st != null ? st.getName() : null;
+            if (stName != null && !stName.isBlank()) {
+                return stName;
             }
         }
         if (appUserRepository != null) {
-            Optional<AppUser> u = appUserRepository.findById(studentId);
-            if (u.isPresent() && u.get().getName() != null && !u.get().getName().isBlank()) {
-                return u.get().getName();
+            AppUser user = appUserRepository.findById(studentId).orElse(null);
+            String uName = user != null ? user.getName() : null;
+            if (uName != null && !uName.isBlank()) {
+                return uName;
             }
         }
         return AuthContextUtils.getCurrentUserName().orElse(studentId);
     }
 
-    private String resolveStudentPrimaryBatch(String studentId) {
+    private String resolveStudentPrimaryBatch(@NonNull String studentId) {
         if (studentRepository != null) {
-            Optional<Student> s = studentRepository.findById(studentId);
-            if (s.isPresent() && s.get().getBatch() != null
-                    && !s.get().getBatch().isBlank() && !"Unassigned".equalsIgnoreCase(s.get().getBatch())) {
-                return s.get().getBatch();
+            Student st = studentRepository.findById(studentId).orElse(null);
+            String stBatch = st != null ? st.getBatch() : null;
+            if (stBatch != null && !stBatch.isBlank() && !"Unassigned".equalsIgnoreCase(stBatch)) {
+                return stBatch;
             }
         }
         if (batchRepository != null) {
-            List<Object[]> summaries = batchRepository.findBatchSummariesByStudentIdIn(List.of(studentId));
+            List<String> singleStudent = new ArrayList<>(1);
+            singleStudent.add(studentId);
+            List<Object[]> summaries = batchRepository.findBatchSummariesByStudentIdIn(singleStudent);
             if (!summaries.isEmpty() && summaries.get(0)[2] != null) {
                 return summaries.get(0)[2].toString();
             }
@@ -547,10 +678,13 @@ public class QuizService {
     }
 
     private boolean isQuizVisibleToCurrentStudent(
-            Quiz quiz,
-            Set<String> ownIds,
+            @Nullable Quiz quiz,
+            @NonNull Set<String> ownIds,
             @Nullable Student student,
             @Nullable String fallbackName) {
+        if (quiz == null) {
+            return false;
+        }
         if (studentAccessResolver == null) {
             return true;
         }

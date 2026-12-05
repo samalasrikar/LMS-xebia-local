@@ -179,7 +179,7 @@ export default function NotificationsPage({ role, userId }) {
   };
 
   return (
-    <div className="max-w-[1000px] w-full mx-auto px-6 md:px-8 py-8 space-y-8 animate-fadeIn">
+    <div className="max-w-[1000px] w-full mx-auto space-y-6 animate-fadeIn">
       {/* ── Page Header ── */}
       <header className="flex flex-col md:flex-row md:items-end justify-between gap-4">
         <div>
@@ -258,7 +258,7 @@ export default function NotificationsPage({ role, userId }) {
                   <h3 className={`text-[13.5px] text-slate-800 tracking-tight leading-snug ${!n.read ? "font-extrabold" : "font-semibold"}`}>
                     {n.title}
                   </h3>
-                  <p className="text-[12px] text-slate-450 mt-1 leading-relaxed">{n.description}</p>
+                  <p className="text-[12px] text-slate-500 mt-1 leading-relaxed [overflow-wrap:anywhere]">{n.description}</p>
                 </div>
 
                 {/* Delete button (visible on hover) */}
@@ -275,8 +275,8 @@ export default function NotificationsPage({ role, userId }) {
         </div>
       ) : (
         /* ── Empty State ── */
-        <div className="flex flex-col items-center justify-center py-20 text-center bg-white border border-slate-250/20 rounded-3xl shadow-sm space-y-4.5">
-          <div className="w-16 h-16 bg-slate-50 border border-slate-200/60 rounded-2xl flex items-center justify-center text-slate-350 shadow-sm">
+        <div className="flex flex-col items-center justify-center py-20 text-center bg-white border border-slate-200 rounded-3xl shadow-sm space-y-4">
+          <div className="w-16 h-16 bg-slate-50 border border-slate-200/60 rounded-2xl flex items-center justify-center text-slate-400 shadow-sm">
             <BellOff size={24} />
           </div>
           <div className="space-y-1">
@@ -290,11 +290,11 @@ export default function NotificationsPage({ role, userId }) {
 
       {/* ── Detailed Dialog Modal ── */}
       <Dialog open={selectedNotification !== null} onOpenChange={(open) => !open && setSelectedNotification(null)}>
-        <DialogContent className="max-w-md bg-white p-6 rounded-2xl shadow-xl border border-slate-200">
+        <DialogContent className="max-w-md bg-white p-0 gap-0 rounded-2xl shadow-xl border border-slate-200 overflow-hidden">
           {selectedNotification && (
             <>
-              <DialogHeader>
-                <div className="flex items-center gap-2 mb-2">
+              <DialogHeader className="px-6 py-4 border-b border-slate-100">
+                <div className="flex items-center gap-2 mb-1.5">
                   <span className="text-[10px] font-black uppercase text-[#84117C] tracking-wider px-2 py-0.5 bg-[#6C1D5F]/10 rounded-full">
                     {getIconStyles(selectedNotification.category).label}
                   </span>
@@ -302,17 +302,20 @@ export default function NotificationsPage({ role, userId }) {
                     {new Date(selectedNotification.createdAt).toLocaleString()}
                   </span>
                 </div>
-                <DialogTitle className="text-[17px] font-extrabold text-slate-800 leading-snug">
+                <DialogTitle className="text-[17px] font-extrabold text-slate-800 leading-snug break-words">
                   {selectedNotification.title}
                 </DialogTitle>
               </DialogHeader>
-              <DialogDescription className="text-[13px] text-slate-600 leading-relaxed mt-3 whitespace-pre-line">
-                {selectedNotification.description}
-              </DialogDescription>
-              <div className="flex justify-end gap-2 mt-6">
+              <div className="p-6 max-h-[60dvh] overflow-y-auto custom-scrollbar">
+                <DialogDescription className="text-[13px] text-slate-600 leading-relaxed whitespace-pre-line [overflow-wrap:anywhere]">
+                  {selectedNotification.description}
+                </DialogDescription>
+              </div>
+              <div className="px-6 py-4 border-t border-slate-100 bg-slate-50/70 flex justify-end gap-2">
                 <button
+                  type="button"
                   onClick={() => setSelectedNotification(null)}
-                  className="px-4 py-2 text-[12px] font-bold text-slate-500 hover:text-slate-700 bg-slate-50 hover:bg-slate-100 rounded-xl transition-colors border border-slate-200 cursor-pointer outline-none"
+                  className="px-4 py-2 text-[12px] font-bold text-slate-600 hover:text-slate-800 bg-white hover:bg-slate-100 rounded-xl transition-colors border border-slate-200 cursor-pointer outline-none"
                 >
                   Close
                 </button>

@@ -63,9 +63,13 @@ export default function CreateCourse() {
     setPrerequisites,
     categories,
     submitting,
+    uploadingThumbnail,
+    uploadingTeaserVideo,
+    teaserVideoUploadProgress,
     loadingCourse,
     handleTitleChange,
     handleThumbnailFileChange,
+    handleTeaserVideoFileChange,
     handleSaveCourse,
     handleSaveDraft,
     handlePublishNow,
@@ -171,8 +175,12 @@ export default function CreateCourse() {
               setPrerequisites={setPrerequisites}
               categories={categories}
               submitting={submitting}
+              uploadingThumbnail={uploadingThumbnail}
+              uploadingTeaserVideo={uploadingTeaserVideo}
+              teaserVideoUploadProgress={teaserVideoUploadProgress}
               handleTitleChange={handleTitleChange}
               handleThumbnailFileChange={handleThumbnailFileChange}
+              handleTeaserVideoFileChange={handleTeaserVideoFileChange}
               handleSaveCourse={handleSaveCourse}
               handleSaveDraft={handleSaveDraft}
               handlePublishNow={handlePublishNow}

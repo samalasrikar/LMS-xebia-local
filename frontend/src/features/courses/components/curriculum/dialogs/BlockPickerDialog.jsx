@@ -15,9 +15,9 @@ export default function BlockPickerDialog({
 }) {
     return (
         <Dialog open={blockPickerOpen} onOpenChange={setBlockPickerOpen}>
-            <DialogContent className="w-[95vw] sm:max-w-7xl rounded-xl shadow-2xl bg-white border border-slate-200 p-0 overflow-hidden">
+            <DialogContent className="w-[95vw] sm:max-w-7xl rounded-xl shadow-2xl bg-white border border-slate-200 p-0 gap-0 overflow-hidden">
                 {/* Search */}
-                <div className="p-4 border-b border-slate-100 bg-white sticky top-0 z-20">
+                <div className="p-4 pr-14 border-b border-slate-100 bg-white sticky top-0 z-20">
                     <div className="flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 focus-within:border-[#6C1D5F] focus-within:ring-1 focus-within:ring-[#6C1D5F]/30 transition-all">
                         <Search size={14} className="text-slate-400 shrink-0" />
                         <input

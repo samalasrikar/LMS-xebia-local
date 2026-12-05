@@ -1,10 +1,10 @@
 package com.lms.backend.event;
 
-import com.lms.backend.common.ApiResponse;
-import com.lms.backend.exception.BadRequestException;
-import com.lms.backend.security.AuthContextUtils;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Value;
+import java.io.IOException;
+import java.io.InputStream;
+import java.util.List;
+import java.util.Map;
+
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -13,79 +13,58 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.lang.NonNull;
 import org.springframework.security.access.prepost.PreAuthorize;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
-import java.io.IOException;
-import java.io.InputStream;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.Paths;
-import java.nio.file.StandardCopyOption;
-import java.util.List;
-import java.util.Map;
-import java.util.UUID;
+import com.lms.backend.common.ApiResponse;
+import com.lms.backend.exception.BadRequestException;
+import com.lms.backend.security.AuthContextUtils;
+import com.lms.backend.storage.MediaFileValidator;
+import com.lms.backend.storage.MediaFileValidator.ValidatedUpload;
+import com.lms.backend.storage.MediaStorageModels.StoredMediaResult;
+import com.lms.backend.storage.MediaStorageService;
 
 @RestController
 @RequestMapping("/api/events")
 public class EventController {
 
-    @Autowired
-    private EventService eventService;
+    private final EventService eventService;
+    private final MediaStorageService mediaStorageService;
+    private final MediaFileValidator mediaFileValidator;
 
-    @Value("${app.upload.dir:uploads}")
-    private String uploadDir;
+    public EventController(
+            @NonNull EventService eventService,
+            @NonNull MediaStorageService mediaStorageService,
+            @NonNull MediaFileValidator mediaFileValidator) {
+        this.eventService = eventService;
+        this.mediaStorageService = mediaStorageService;
+        this.mediaFileValidator = mediaFileValidator;
+    }
 
     @PostMapping("/upload-image")
     @PreAuthorize("hasAnyRole('ADMIN', 'TRAINER')")
     public ResponseEntity<ApiResponse<Map<String, String>>> uploadImage(
-            @RequestParam("file") MultipartFile file) throws IOException {
-
-        try {
-            if (file.isEmpty()) {
-                throw new BadRequestException("File is empty");
-            }
-
-            // Validate size: max 5MB (5 * 1024 * 1024 bytes)
-            if (file.getSize() > 5 * 1024 * 1024) {
-                throw new BadRequestException("File size exceeds the 5MB limit");
-            }
-
-            // Validate file type
-            String contentType = file.getContentType();
-            String originalFilename = file.getOriginalFilename();
-            String extension = "";
-            if (originalFilename != null && originalFilename.contains(".")) {
-                extension = originalFilename.substring(originalFilename.lastIndexOf(".")).toLowerCase();
-            }
-
-            boolean isValidType = false;
-            if (contentType != null && (contentType.equals("image/jpeg") || contentType.equals("image/png") ||
-                    contentType.equals("image/gif") || contentType.equals("image/webp"))) {
-                isValidType = true;
-            } else if (extension.equals(".jpg") || extension.equals(".jpeg") || extension.equals(".png") ||
-                    extension.equals(".gif") || extension.equals(".webp")) {
-                isValidType = true;
-            }
-
-            if (!isValidType) {
-                throw new BadRequestException("Only JPEG, PNG, GIF, and WEBP image files are allowed");
-            }
-
-            String targetDir = uploadDir != null ? uploadDir : "uploads";
-            Path uploadPath = Paths.get(targetDir).toAbsolutePath().normalize();
-            Files.createDirectories(uploadPath);
-
-            String uniqueFilename = UUID.randomUUID().toString() + extension;
-            Path targetPath = uploadPath.resolve(uniqueFilename);
-            try (InputStream inputStream = file.getInputStream()) {
-                Files.copy(inputStream, targetPath, StandardCopyOption.REPLACE_EXISTING);
-            }
-
-            String fileUrl = "/uploads/" + uniqueFilename;
-
+            @RequestParam("file") @NonNull MultipartFile file) {
+        ValidatedUpload validated = mediaFileValidator.validateEventImage(file);
+        try (InputStream inputStream = file.getInputStream()) {
+            StoredMediaResult stored = mediaStorageService.store(
+                    validated.uniqueFilename(),
+                    inputStream,
+                    validated.sizeBytes(),
+                    validated.contentType());
             return ResponseEntity.status(HttpStatus.CREATED)
-                    .body(new ApiResponse<>(Map.of("url", fileUrl)));
+                    .body(new ApiResponse<>(Map.of(
+                            "url", stored.url(),
+                            "objectKey", stored.objectKey(),
+                            "storageProvider", stored.storageProvider())));
         } catch (IOException e) {
             throw new BadRequestException("Upload failed: " + e.getMessage());
         }

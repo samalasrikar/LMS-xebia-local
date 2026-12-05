@@ -26,8 +26,6 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
 
 /**
@@ -65,14 +63,16 @@ public class StudentAccessResolver {
     @NonNull
     public Set<String> resolveOwnStudentIds(@NonNull LmsUserDetails user) {
         Set<String> ids = new LinkedHashSet<>();
-        if (user.getId() != null && !user.getId().isBlank()) {
-            ids.add(user.getId().trim());
+        String userId = user.getId();
+        if (userId != null && !userId.isBlank()) {
+            ids.add(userId.trim());
         }
         String email = user.getEmail();
         String name = user.getName();
-        for (Student matched : studentRepository.findFirstMatchingByIdentifier(user.getId(), email, name)) {
-            if (matched.getId() != null && !matched.getId().isBlank()) {
-                ids.add(matched.getId().trim());
+        for (Student matched : studentRepository.findFirstMatchingByIdentifier(userId, email, name)) {
+            String matchedId = matched.getId();
+            if (matchedId != null && !matchedId.isBlank()) {
+                ids.add(matchedId.trim());
             }
         }
         return ids;
@@ -82,33 +82,40 @@ public class StudentAccessResolver {
     public String resolvePrimaryStudentId(@NonNull LmsUserDetails user) {
         String email = user.getEmail();
         if (email != null && !email.isBlank()) {
-            Optional<Student> byEmail = studentRepository.findByEmailIgnoreCase(email.trim());
-            if (byEmail.isPresent() && byEmail.get().getId() != null && !byEmail.get().getId().isBlank()) {
-                return byEmail.get().getId().trim();
+            Student byEmail = studentRepository.findByEmailIgnoreCase(email.trim()).orElse(null);
+            String matchedId = byEmail != null ? byEmail.getId() : null;
+            if (matchedId != null && !matchedId.isBlank()) {
+                return trimNonNull(matchedId);
             }
         }
-        if (user.getId() != null && !user.getId().isBlank()) {
-            return user.getId().trim();
+        String userId = user.getId();
+        if (userId != null && !userId.isBlank()) {
+            return trimNonNull(userId);
         }
-        return resolveOwnStudentIds(user).stream().findFirst().orElse("");
+        String firstOwnId = resolveOwnStudentIds(user).stream().findFirst().orElse(null);
+        return firstOwnId != null ? firstOwnId : "";
     }
 
     @NonNull
     public Set<String> resolveTrainerIdentifiers(@NonNull LmsUserDetails user) {
         Set<String> identifiers = new LinkedHashSet<>();
-        if (user.getId() != null && !user.getId().isBlank()) {
-            identifiers.add(user.getId().trim().toLowerCase(Locale.ROOT));
+        String userId = user.getId();
+        if (userId != null && !userId.isBlank()) {
+            identifiers.add(userId.trim().toLowerCase(Locale.ROOT));
         }
-        if (user.getEmail() != null && !user.getEmail().isBlank()) {
-            identifiers.add(user.getEmail().trim().toLowerCase(Locale.ROOT));
+        String userEmail = user.getEmail();
+        if (userEmail != null && !userEmail.isBlank()) {
+            identifiers.add(userEmail.trim().toLowerCase(Locale.ROOT));
         }
-        if (user.getName() != null && !user.getName().isBlank()) {
-            identifiers.add(user.getName().trim().toLowerCase(Locale.ROOT));
+        String userName = user.getName();
+        if (userName != null && !userName.isBlank()) {
+            identifiers.add(userName.trim().toLowerCase(Locale.ROOT));
         }
         if (trainerRepository != null) {
-            for (Trainer trainer : trainerRepository.findMatchingTrainers(user.getId(), user.getEmail(), null)) {
-                if (trainer.getId() != null && !trainer.getId().isBlank()) {
-                    identifiers.add(trainer.getId().trim().toLowerCase(Locale.ROOT));
+            for (Trainer trainer : trainerRepository.findMatchingTrainers(userId, userEmail, null)) {
+                String trainerId = trainer.getId();
+                if (trainerId != null && !trainerId.isBlank()) {
+                    identifiers.add(trainerId.trim().toLowerCase(Locale.ROOT));
                 }
             }
         }
@@ -118,13 +125,15 @@ public class StudentAccessResolver {
     @NonNull
     public Set<String> resolveTrainerProfileIds(@NonNull LmsUserDetails user) {
         Set<String> profileIds = new LinkedHashSet<>();
-        if (user.getId() != null && !user.getId().isBlank()) {
-            profileIds.add(user.getId().trim());
+        String userId = user.getId();
+        if (userId != null && !userId.isBlank()) {
+            profileIds.add(userId.trim());
         }
         if (trainerRepository != null) {
-            for (Trainer trainer : trainerRepository.findMatchingTrainers(user.getId(), user.getEmail(), null)) {
-                if (trainer.getId() != null && !trainer.getId().isBlank()) {
-                    profileIds.add(trainer.getId().trim());
+            for (Trainer trainer : trainerRepository.findMatchingTrainers(userId, user.getEmail(), null)) {
+                String trainerId = trainer.getId();
+                if (trainerId != null && !trainerId.isBlank()) {
+                    profileIds.add(trainerId.trim());
                 }
             }
         }
@@ -134,11 +143,11 @@ public class StudentAccessResolver {
     @NonNull
     public List<TrainerAssignment> resolveTrainerActiveAssignments(@NonNull LmsUserDetails user) {
         if (trainerAssignmentRepository == null) {
-            return List.of();
+            return new ArrayList<>(0);
         }
         Set<String> profileIds = resolveTrainerProfileIds(user);
         if (profileIds.isEmpty()) {
-            return List.of();
+            return new ArrayList<>(0);
         }
         return trainerAssignmentRepository.findByTrainerIdInAndActiveTrue(profileIds);
     }
@@ -147,12 +156,13 @@ public class StudentAccessResolver {
     public Set<String> resolveTrainerAssignedBatchIds(@NonNull LmsUserDetails user) {
         List<TrainerAssignment> active = resolveTrainerActiveAssignments(user);
         if (active.isEmpty()) {
-            return Set.of();
+            return new LinkedHashSet<>(0);
         }
         Set<String> batchIds = new LinkedHashSet<>(active.size());
         for (TrainerAssignment ta : active) {
-            if (ta.getBatchId() != null && !ta.getBatchId().isBlank()) {
-                batchIds.add(ta.getBatchId().trim());
+            String batchId = ta.getBatchId();
+            if (batchId != null && !batchId.isBlank()) {
+                batchIds.add(batchId.trim());
             }
         }
         return batchIds;
@@ -162,7 +172,7 @@ public class StudentAccessResolver {
     public List<Batch> resolveTrainerAssignedBatches(@NonNull LmsUserDetails user) {
         Set<String> batchIds = resolveTrainerAssignedBatchIds(user);
         if (batchIds.isEmpty()) {
-            return List.of();
+            return new ArrayList<>(0);
         }
         return batchRepository.findAllById(batchIds);
     }
@@ -171,7 +181,7 @@ public class StudentAccessResolver {
     public Set<String> resolveTrainerBatchKeys(@NonNull LmsUserDetails user) {
         List<Batch> batches = resolveTrainerAssignedBatches(user);
         if (batches.isEmpty()) {
-            return Set.of();
+            return new LinkedHashSet<>(0);
         }
         Set<String> keys = new LinkedHashSet<>();
         for (Batch batch : batches) {
@@ -184,12 +194,13 @@ public class StudentAccessResolver {
     public Set<Long> resolveTrainerCourseIds(@NonNull LmsUserDetails user) {
         List<TrainerAssignment> active = resolveTrainerActiveAssignments(user);
         if (active.isEmpty()) {
-            return Set.of();
+            return new LinkedHashSet<>(0);
         }
         Set<Long> courseIds = new LinkedHashSet<>(active.size());
         for (TrainerAssignment ta : active) {
-            if (ta.getCourseId() != null) {
-                courseIds.add(ta.getCourseId());
+            Long courseId = ta.getCourseId();
+            if (courseId != null) {
+                courseIds.add(courseId);
             }
         }
         return courseIds;
@@ -199,7 +210,7 @@ public class StudentAccessResolver {
     public Set<String> resolveTrainerCourseTitlesLower(@NonNull LmsUserDetails user) {
         Set<Long> courseIds = resolveTrainerCourseIds(user);
         if (courseIds.isEmpty() || courseRepository == null) {
-            return Set.of();
+            return new LinkedHashSet<>(0);
         }
         Set<String> titles = new LinkedHashSet<>();
         for (Object[] row : courseRepository.findIdAndTitleByIdIn(courseIds)) {
@@ -297,25 +308,24 @@ public class StudentAccessResolver {
     public Set<String> resolveTrainerBatchStudentIds(@NonNull LmsUserDetails user) {
         Set<String> profileIds = resolveTrainerProfileIds(user);
         if (profileIds.isEmpty() || trainerAssignmentService == null) {
-            return Set.of();
+            return new LinkedHashSet<>(0);
         }
         return trainerAssignmentService.resolveScopedLearnerIdsForTrainer(profileIds);
     }
 
     @Nullable
     public Set<String> resolveAccessibleStudentIds() {
-        Optional<LmsUserDetails> currentUserOpt = AuthContextUtils.getCurrentUser();
-        if (currentUserOpt.isEmpty() || AuthContextUtils.isAdmin()) {
+        LmsUserDetails user = AuthContextUtils.getCurrentUser().orElse(null);
+        if (user == null || AuthContextUtils.isAdmin()) {
             return null;
         }
-        LmsUserDetails user = Objects.requireNonNull(currentUserOpt.get());
         if (AuthContextUtils.isStudent()) {
             return resolveOwnStudentIds(user);
         }
         if (AuthContextUtils.isTrainer()) {
             return resolveTrainerBatchStudentIds(user);
         }
-        return Set.of();
+        return new LinkedHashSet<>(0);
     }
 
     @NonNull
@@ -341,7 +351,7 @@ public class StudentAccessResolver {
     @NonNull
     public Set<Long> resolveStudentEnrolledCourseIds(@NonNull Set<String> ownIds) {
         if (ownIds.isEmpty() || courseEnrolmentRepository == null) {
-            return Set.of();
+            return new LinkedHashSet<>(0);
         }
         Set<Long> courseIds = new LinkedHashSet<>();
         for (CourseEnrolment enrolment : courseEnrolmentRepository.findByLearnerIdInAndActiveTrue(ownIds)) {
@@ -356,7 +366,7 @@ public class StudentAccessResolver {
     public Set<String> resolveStudentEnrolledCourseTitlesLower(@NonNull Set<String> ownIds) {
         Set<Long> enrolledIds = resolveStudentEnrolledCourseIds(ownIds);
         if (enrolledIds.isEmpty() || courseRepository == null) {
-            return Set.of();
+            return new LinkedHashSet<>(0);
         }
         Set<String> titles = new LinkedHashSet<>();
         for (Object[] row : courseRepository.findIdAndTitleByIdIn(enrolledIds)) {
@@ -372,12 +382,10 @@ public class StudentAccessResolver {
 
     @Nullable
     public String resolveEffectiveStudentId(@Nullable String requestedStudentId) {
-        Optional<LmsUserDetails> currentUserOpt = AuthContextUtils.getCurrentUser();
-        if (currentUserOpt.isEmpty() || AuthContextUtils.isAdmin()) {
+        LmsUserDetails user = AuthContextUtils.getCurrentUser().orElse(null);
+        if (user == null || AuthContextUtils.isAdmin()) {
             return requestedStudentId;
         }
-
-        LmsUserDetails user = Objects.requireNonNull(currentUserOpt.get());
         if (AuthContextUtils.isStudent()) {
             Set<String> ownIds = resolveOwnStudentIds(user);
             if (requestedStudentId != null && !requestedStudentId.isBlank()) {
@@ -441,6 +449,7 @@ public class StudentAccessResolver {
             Map<String, Set<Long>> courseIdsByBatchKeyLower,
             Map<String, Set<String>> courseTitlesByBatchKeyLower
     ) {
+        @NonNull
         public static TrainerTeachingScope empty() {
             return new TrainerTeachingScope(Set.of(), Set.of(), Set.of(), Set.of(), Map.of(), Map.of());
         }
@@ -475,5 +484,12 @@ public class StudentAccessResolver {
             }
             return false;
         }
+    }
+
+    // JDK String.trim() lacks @NonNull return annotation under Eclipse JDT.
+    @SuppressWarnings("null")
+    @NonNull
+    private static String trimNonNull(@NonNull String value) {
+        return value.trim();
     }
 }

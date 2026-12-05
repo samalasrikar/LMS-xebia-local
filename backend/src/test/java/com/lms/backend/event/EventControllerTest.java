@@ -4,10 +4,13 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.lms.backend.exception.BadRequestException;
 import com.lms.backend.exception.GlobalExceptionHandler;
 import com.lms.backend.exception.ResourceAlreadyExistsException;
+import com.lms.backend.storage.LocalMediaStorageService;
+import com.lms.backend.storage.MediaFileValidator;
+import com.lms.backend.storage.StorageProperties;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
+import org.junit.jupiter.api.io.TempDir;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.Page;
@@ -17,6 +20,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
+import java.nio.file.Path;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
@@ -40,13 +44,21 @@ public class EventControllerTest {
     @Mock
     private EventService eventService;
 
-    @InjectMocks
+    @TempDir
+    Path tempUploadDir;
+
     private EventController eventController;
 
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     @BeforeEach
     public void setup() {
+        StorageProperties storageProperties = new StorageProperties();
+        MediaFileValidator validator = new MediaFileValidator(storageProperties);
+        LocalMediaStorageService storageService = new LocalMediaStorageService(
+                tempUploadDir.toString(),
+                validator);
+        eventController = new EventController(eventService, storageService, validator);
         mockMvc = MockMvcBuilders.standaloneSetup(eventController)
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .build();

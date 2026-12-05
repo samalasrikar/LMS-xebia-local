@@ -1,6 +1,5 @@
 package com.lms.backend.assignment;
 
-import com.lms.backend.batch.Batch;
 import com.lms.backend.batch.BatchRepository;
 import com.lms.backend.enrolment.CourseEnrolment;
 import com.lms.backend.enrolment.CourseEnrolmentRepository;
@@ -29,6 +28,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -45,6 +45,8 @@ import java.util.Set;
 public class AssignmentService {
 
     private static final Logger log = LoggerFactory.getLogger(AssignmentService.class);
+    private static final DateTimeFormatter DISPLAY_DATE_FORMATTER =
+            DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.US);
 
     @Autowired
     private AssignmentRepository assignmentRepository;
@@ -105,9 +107,9 @@ public class AssignmentService {
         Student student = studentRepository.findById(effectiveId).orElse(null);
         Set<String> ownIds = new LinkedHashSet<>();
         ownIds.add(effectiveId);
-        Optional<LmsUserDetails> currentUserOpt = AuthContextUtils.getCurrentUser();
-        if (currentUserOpt.isPresent() && AuthContextUtils.isStudent() && studentAccessResolver != null) {
-            ownIds.addAll(studentAccessResolver.resolveOwnStudentIds(Objects.requireNonNull(currentUserOpt.get())));
+        LmsUserDetails currentUser = AuthContextUtils.getCurrentUser().orElse(null);
+        if (currentUser != null && AuthContextUtils.isStudent() && studentAccessResolver != null) {
+            ownIds.addAll(studentAccessResolver.resolveOwnStudentIds(currentUser));
         }
 
         Set<String> studentBatchKeys = studentAccessResolver != null
@@ -120,8 +122,9 @@ public class AssignmentService {
                 ? studentAccessResolver.resolveStudentEnrolledCourseTitlesLower(ownIds)
                 : Set.of();
 
-        String studentName = student != null ? student.getName()
-                : currentUserOpt.map(LmsUserDetails::getName).orElse(null);
+        String studentName = student != null
+                ? student.getName()
+                : (currentUser != null ? currentUser.getName() : null);
 
         List<Assignment> assigned = new ArrayList<>();
         for (Assignment assignment : assignmentRepository.findAll()) {
@@ -360,8 +363,10 @@ public class AssignmentService {
         }
         try {
             Set<String> targetLearnerIds = new LinkedHashSet<>();
-            if (batchRepository != null && saved.getBatchId() != null && !saved.getBatchId().isBlank()) {
-                batchRepository.findById(saved.getBatchId().trim())
+            String rawBatchId = saved.getBatchId();
+            if (batchRepository != null && rawBatchId != null && !rawBatchId.isBlank()) {
+                String trimmedBatchId = trimNonNull(rawBatchId);
+                batchRepository.findById(trimmedBatchId)
                         .ifPresent(b -> {
                             if (b.getStudentIds() != null) {
                                 targetLearnerIds.addAll(b.getStudentIds());
@@ -395,12 +400,14 @@ public class AssignmentService {
                         saved.getId(),
                         "assignment");
             }
-        } catch (Exception e) {
+        } catch (RuntimeException e) {
             log.warn("Unable to dispatch assignment notifications for {}: {}", saved.getId(), e.getMessage());
         }
     }
 
-    public boolean isAssignmentAccessibleToTrainer(Assignment assignment, LmsUserDetails trainerUser) {
+    public boolean isAssignmentAccessibleToTrainer(
+            @NonNull Assignment assignment,
+            @NonNull LmsUserDetails trainerUser) {
         return isAssignmentAccessibleToTrainer(
                 assignment,
                 studentAccessResolver.resolveTrainerTeachingScope(trainerUser),
@@ -507,36 +514,50 @@ public class AssignmentService {
         try {
             LocalDateTime dueDateTime = parseDueDateTime(dueDateString, true);
             return now.isAfter(dueDateTime);
-        } catch (Exception e) {
+        } catch (RuntimeException e) {
             log.warn("Unable to parse assignment due date '{}': {}", dueDateString, e.getMessage());
             return false;
         }
     }
 
-    private static LocalDateTime parseDueDateTime(String dueDateString, boolean includeSubSecond) {
-        if (dueDateString.contains("T")) {
-            return Instant.parse(dueDateString)
+    public static LocalDateTime parseDueDateTime(@NonNull String dueDateString, boolean includeSubSecond) {
+        String trimmed = dueDateString.trim();
+        if (trimmed.contains("T")) {
+            return Instant.parse(trimmed)
                     .atZone(ZoneId.systemDefault())
                     .toLocalDateTime();
         }
-        LocalDate dueDate = LocalDate.parse(dueDateString);
+        LocalDate dueDate;
+        if (trimmed.matches("\\d{4}-\\d{2}-\\d{2}")) {
+            dueDate = LocalDate.parse(trimmed);
+        } else {
+            dueDate = LocalDate.parse(trimmed, DISPLAY_DATE_FORMATTER);
+        }
         return includeSubSecond ? dueDate.atTime(23, 59, 59, 999) : dueDate.atTime(23, 59);
     }
 
     private void updateAssignmentStatusBasedOnDueDate(Assignment assignment) {
+        String dueDateStr = assignment.getDueDate();
         try {
             if ("Draft".equalsIgnoreCase(assignment.getStatus())) {
                 return;
             }
-            if (assignment.getDueDate() == null || assignment.getDueDate().isEmpty()) {
+            if (dueDateStr == null || dueDateStr.trim().isEmpty()) {
                 assignment.setStatus("Active");
                 return;
             }
-            LocalDateTime dueDateTime = parseDueDateTime(assignment.getDueDate(), false);
+            LocalDateTime dueDateTime = parseDueDateTime(dueDateStr, false);
             assignment.setStatus(LocalDateTime.now().isAfter(dueDateTime) ? "Completed" : "Active");
-        } catch (Exception e) {
-            log.warn("Unable to parse assignment due date '{}': {}", assignment.getDueDate(), e.getMessage());
+        } catch (RuntimeException e) {
+            log.warn("Unable to parse assignment due date '{}': {}", dueDateStr, e.getMessage());
             assignment.setStatus("Active");
         }
+    }
+
+    // JDK String.trim() lacks @NonNull return annotation under Eclipse JDT.
+    @SuppressWarnings("null")
+    @NonNull
+    private static String trimNonNull(@NonNull String value) {
+        return value.trim();
     }
 }

@@ -40,6 +40,7 @@ const eventService = {
     const formData = new FormData();
     formData.append("file", file);
     const response = await api.post("/events/upload-image", formData, {
+      timeout: 60000,
       ...config,
       headers: {
         "Content-Type": "multipart/form-data",

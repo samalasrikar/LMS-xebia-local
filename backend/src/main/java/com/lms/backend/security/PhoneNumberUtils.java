@@ -1,6 +1,7 @@
 package com.lms.backend.security;
 
 import com.lms.backend.exception.BadRequestException;
+import org.springframework.lang.NonNull;
 import org.springframework.lang.Nullable;
 
 import java.util.Optional;
@@ -31,11 +32,15 @@ public final class PhoneNumberUtils {
         return INDIAN_MOBILE_PATTERN.matcher(compact).matches() ? Optional.of(compact) : Optional.empty();
     }
 
+    @NonNull
     public static String normalizeIndianMobile(@Nullable String rawPhone) {
         if (rawPhone == null || rawPhone.isBlank()) {
             throw new BadRequestException("Phone number is required");
         }
-        return tryNormalizeIndianMobile(rawPhone)
-                .orElseThrow(() -> new BadRequestException("Enter a valid 10-digit Indian mobile number starting with 6-9"));
+        String normalized = tryNormalizeIndianMobile(rawPhone).orElse(null);
+        if (normalized == null) {
+            throw new BadRequestException("Enter a valid 10-digit Indian mobile number starting with 6-9");
+        }
+        return normalized;
     }
 }

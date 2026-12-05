@@ -3,6 +3,7 @@ import { useNavigate, useParams } from "react-router-dom";
 import { toast } from "sonner";
 import courseService from "@/features/courses/services/courseService";
 import categoryService from "@/features/categories/services/categoryService";
+import contentService from "@/features/content-library/services/contentService";
 import { publishDataSync } from "@/shared/utils/dataSync";
 import { getApiErrorMessage } from "@/shared/utils/apiError";
 import useUnsavedChanges from "@/shared/hooks/useUnsavedChanges";
@@ -109,6 +110,9 @@ export default function useCreateCourse() {
   // UI / API states
   const [categories, setCategories] = useState([]);
   const [submitting, setSubmitting] = useState(false);
+  const [uploadingThumbnail, setUploadingThumbnail] = useState(false);
+  const [uploadingTeaserVideo, setUploadingTeaserVideo] = useState(false);
+  const [teaserVideoUploadProgress, setTeaserVideoUploadProgress] = useState(0);
   const [loadingCourse, setLoadingCourse] = useState(isEditMode);
   const submittingRef = useRef(false);
   const [initialSnapshot, setInitialSnapshot] = useState(INITIAL_SNAPSHOT);
@@ -319,22 +323,77 @@ export default function useCreateCourse() {
     clearFieldError("slug");
   };
 
-  const handleThumbnailFileChange = (e) => {
-    const file = e.target.files?.[0];
+  const handleThumbnailFileChange = async (e) => {
+    const input = e.target;
+    const file = input.files?.[0];
     if (!file) return;
     if (file.size > 5 * 1024 * 1024) {
       setFieldErrors((prev) => ({
         ...prev,
         thumbnail: "Thumbnail image must be smaller than 5 MB.",
       }));
+      input.value = "";
       return;
     }
-    const reader = new FileReader();
-    reader.onloadend = () => {
-      setThumbnail(reader.result);
+
+    const allowedImageTypes = ["image/jpeg", "image/jpg", "image/png", "image/gif", "image/webp"];
+    if (file.type && !allowedImageTypes.includes(file.type.toLowerCase())) {
+      setFieldErrors((prev) => ({
+        ...prev,
+        thumbnail: "Only JPEG, PNG, GIF, and WEBP images are supported.",
+      }));
+      input.value = "";
+      return;
+    }
+
+    setUploadingThumbnail(true);
+    try {
+      const result = await contentService.uploadFile(file, { category: "image" });
+      setThumbnail(result.url);
       clearFieldError("thumbnail");
-    };
-    reader.readAsDataURL(file);
+      toast.success("Thumbnail uploaded!");
+    } catch (err) {
+      const msg = getApiErrorMessage(err, "Failed to upload thumbnail image.");
+      setFieldErrors((prev) => ({ ...prev, thumbnail: msg }));
+      toast.error(msg);
+    } finally {
+      setUploadingThumbnail(false);
+      input.value = "";
+    }
+  };
+
+  const handleTeaserVideoFileChange = async (e) => {
+    const input = e.target;
+    const file = input.files?.[0];
+    if (!file) return;
+    if (file.size > 200 * 1024 * 1024) {
+      setFieldErrors((prev) => ({
+        ...prev,
+        teaserVideoUrl: "Preview video must be smaller than 200 MB.",
+      }));
+      input.value = "";
+      return;
+    }
+
+    setUploadingTeaserVideo(true);
+    setTeaserVideoUploadProgress(0);
+    try {
+      const result = await contentService.uploadFile(file, {
+        category: "video",
+        onProgress: setTeaserVideoUploadProgress,
+      });
+      setTeaserVideoUrl(result.url);
+      clearFieldError("teaserVideoUrl");
+      toast.success("Preview video uploaded!");
+    } catch (err) {
+      const msg = getApiErrorMessage(err, "Failed to upload preview video.");
+      setFieldErrors((prev) => ({ ...prev, teaserVideoUrl: msg }));
+      toast.error(msg);
+    } finally {
+      setUploadingTeaserVideo(false);
+      setTeaserVideoUploadProgress(0);
+      input.value = "";
+    }
   };
 
   const getCombinedDuration = () => `${durationNum || "0"} ${durationUnit}`;
@@ -375,8 +434,12 @@ export default function useCreateCourse() {
     }
 
     const trimmedVideo = teaserVideoUrl.trim();
-    if (trimmedVideo && !isValidHttpUrl(trimmedVideo)) {
-      errors.teaserVideoUrl = "Enter a valid preview video URL (https://...).";
+    if (
+      trimmedVideo &&
+      !trimmedVideo.startsWith("/uploads/") &&
+      !isValidHttpUrl(trimmedVideo)
+    ) {
+      errors.teaserVideoUrl = "Enter a valid preview video URL (https://...) or upload a video file.";
     }
 
     if (description.trim().length > 1000) {
@@ -584,9 +647,13 @@ export default function useCreateCourse() {
     setPrerequisites,
     categories,
     submitting,
+    uploadingThumbnail,
+    uploadingTeaserVideo,
+    teaserVideoUploadProgress,
     loadingCourse,
     handleTitleChange,
     handleThumbnailFileChange,
+    handleTeaserVideoFileChange,
     handleSaveCourse,
     handleSaveDraft,
     handlePublishNow,

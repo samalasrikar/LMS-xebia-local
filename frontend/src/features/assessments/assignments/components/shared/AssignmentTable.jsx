@@ -22,10 +22,10 @@ const AssignmentTable = React.memo(function AssignmentTable({ assignments, onDel
               <th className="p-4 font-bold text-right">Actions</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100 text-[13px] text-slate-650">
+          <tbody className="divide-y divide-slate-100 text-[13px] text-slate-600">
             {assignments.length === 0 ? (
               <tr>
-                <td colSpan="6" className="py-8 text-center text-slate-450">
+                <td colSpan="6" className="py-8 text-center text-slate-500">
                   No assignments found matching these filter settings.
                 </td>
               </tr>

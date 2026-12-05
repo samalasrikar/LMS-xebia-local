@@ -78,7 +78,7 @@ const SubmissionUploadForm = React.memo(function SubmissionUploadForm({
         <button
           type="button"
           onClick={onCancel}
-          className="py-1.5 rounded-lg border border-slate-200 text-slate-650 hover:bg-slate-50 font-bold text-[12.5px] transition-colors text-center cursor-pointer"
+          className="py-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 font-bold text-[12.5px] transition-colors text-center cursor-pointer"
         >
           Cancel
         </button>

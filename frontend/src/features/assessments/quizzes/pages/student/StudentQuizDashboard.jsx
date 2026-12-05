@@ -39,7 +39,7 @@ export default function StudentQuizDashboard() {
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="bg-white p-5 rounded-xl border border-slate-100 shadow-sm flex flex-col gap-1">
           <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">Assigned Quizzes</span>
-          <div className="text-2xl font-black text-slate-850 text-slate-800 mt-0.5">{stats.assigned}</div>
+          <div className="text-2xl font-black text-slate-800 mt-0.5">{stats.assigned}</div>
         </div>
         <div className="bg-white p-5 rounded-xl border border-slate-100 shadow-sm flex flex-col gap-1">
           <span className="text-[10px] text-emerald-600 font-bold uppercase tracking-wider">Completed</span>
@@ -92,15 +92,15 @@ export default function StudentQuizDashboard() {
               {/* Metadata */}
               <div className="grid grid-cols-3 gap-2 py-4 text-[10px] font-bold text-slate-500 border-t border-slate-50 mt-4">
                 <div className="flex items-center gap-1">
-                  <BookOpen size={12} className="text-slate-405" />
+                  <BookOpen size={12} className="text-slate-400" />
                   <span>{quiz.questionsCount} Questions</span>
                 </div>
                 <div className="flex items-center gap-1">
-                  <Clock size={12} className="text-slate-405" />
+                  <Clock size={12} className="text-slate-400" />
                   <span>{quiz.duration} mins</span>
                 </div>
                 <div className="flex items-center gap-1">
-                  <Percent size={12} className="text-slate-405" />
+                  <Percent size={12} className="text-slate-400" />
                   <span>Pass: {quiz.passingMarks}</span>
                 </div>
               </div>
@@ -138,7 +138,7 @@ export default function StudentQuizDashboard() {
 
         {quizzes.length === 0 && (
           <div className="col-span-full text-center py-16 space-y-4">
-            <div className="w-14 h-14 bg-slate-105 bg-slate-100 rounded-full flex items-center justify-center mx-auto text-slate-400">
+            <div className="w-14 h-14 bg-slate-100 rounded-full flex items-center justify-center mx-auto text-slate-400">
               <HelpCircle size={24} />
             </div>
             <div>

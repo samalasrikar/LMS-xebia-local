@@ -113,9 +113,13 @@ public class LearnerManagementService {
         if (accessible != null && !accessible.contains(id)) {
             throw new AccessDeniedException("Access denied");
         }
-        Student student = studentRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Learner not found with id: " + id));
-        return mapLearnersBatch(List.of(student)).get(0);
+        Student student = studentRepository.findById(id).orElse(null);
+        if (student == null) {
+            throw new ResourceNotFoundException("Learner not found with id: " + id);
+        }
+        List<Student> single = new ArrayList<>(1);
+        single.add(student);
+        return mapLearnersBatch(single).get(0);
     }
 
     @Transactional
@@ -334,9 +338,10 @@ public class LearnerManagementService {
         return new LinkedHashSet<>(matched);
     }
 
-    private List<LearnerResponse> mapLearnersBatch(List<Student> students) {
+    @NonNull
+    private List<LearnerResponse> mapLearnersBatch(@NonNull List<Student> students) {
         if (students.isEmpty()) {
-            return List.of();
+            return new ArrayList<>(0);
         }
 
         List<String> studentIds = new ArrayList<>(students.size());
@@ -549,7 +554,7 @@ public class LearnerManagementService {
         return responses;
     }
 
-    private void ensureEmailAvailable(String normalizedEmail, @Nullable Student currentStudent) {
+    private void ensureEmailAvailable(@NonNull String normalizedEmail, @Nullable Student currentStudent) {
         accountProvisioningService.ensureEmailAvailableInUsers(
                 normalizedEmail,
                 currentStudent != null ? currentStudent.getId() : null,
@@ -564,6 +569,7 @@ public class LearnerManagementService {
         }
     }
 
+    @NonNull
     private static Sort sanitizeSort(@Nullable Sort sort) {
         if (sort == null || sort.isUnsorted()) {
             return Sort.by(Sort.Direction.ASC, "name");
@@ -577,7 +583,7 @@ public class LearnerManagementService {
         return safeOrders.isEmpty() ? Sort.by(Sort.Direction.ASC, "name") : Sort.by(safeOrders);
     }
 
-    private static String normalizeOptionalDepartment(LearnerRequest request) {
+    private static String normalizeOptionalDepartment(@NonNull LearnerRequest request) {
         String raw = request.getDepartment() != null ? request.getDepartment() : request.getDept();
         return raw != null ? raw.trim() : "";
     }

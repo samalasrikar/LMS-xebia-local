@@ -91,11 +91,13 @@ public class AuthController {
             }
 
             rateLimiter.recordSuccess(clientIp, rateLimitKey);
-            if (userDetails.getEmail() != null) {
-                rateLimiter.recordSuccess(clientIp, userDetails.getEmail().trim().toLowerCase(Locale.ROOT));
+            String userEmail = userDetails.getEmail();
+            if (userEmail != null) {
+                rateLimiter.recordSuccess(clientIp, userEmail.trim().toLowerCase(Locale.ROOT));
             }
-            if (userDetails.getPhoneNumber() != null && !userDetails.getPhoneNumber().isBlank()) {
-                rateLimiter.recordSuccess(clientIp, userDetails.getPhoneNumber().trim());
+            String userPhone = userDetails.getPhoneNumber();
+            if (userPhone != null && !userPhone.isBlank()) {
+                rateLimiter.recordSuccess(clientIp, userPhone.trim());
             }
             String token = jwtTokenProvider.generateToken(userDetails);
 
@@ -125,13 +127,16 @@ public class AuthController {
     public ResponseEntity<ApiResponse<AuthResponse>> changePassword(
             @Valid @RequestBody ChangePasswordRequest request) {
         LmsUserDetails currentUser = AuthContextUtils.getCurrentUser().orElse(null);
-        if (currentUser == null || currentUser.getEmail() == null) {
+        String currentEmail = currentUser != null ? currentUser.getEmail() : null;
+        if (currentUser == null || currentEmail == null) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
                     .body(ResponseBuilder.error("Not authenticated", HttpStatus.UNAUTHORIZED.value()));
         }
 
-        AppUser user = userRepository.findByEmailIgnoreCase(currentUser.getEmail())
-                .orElseThrow(() -> new ResourceNotFoundException("User account not found"));
+        AppUser user = userRepository.findByEmailIgnoreCase(currentEmail).orElse(null);
+        if (user == null) {
+            throw new ResourceNotFoundException("User account not found");
+        }
 
         String suppliedCurrentPassword = request.getCurrentPassword();
         if (!user.isMustChangePassword()) {
@@ -179,8 +184,9 @@ public class AuthController {
     @Transactional
     public ResponseEntity<ApiResponse<Void>> logout() {
         LmsUserDetails currentUser = AuthContextUtils.getCurrentUser().orElse(null);
-        if (currentUser != null && currentUser.getEmail() != null) {
-            userRepository.findByEmailIgnoreCase(currentUser.getEmail()).ifPresent(user -> {
+        String currentEmail = currentUser != null ? currentUser.getEmail() : null;
+        if (currentEmail != null) {
+            userRepository.findByEmailIgnoreCase(currentEmail).ifPresent(user -> {
                 user.setTokenVersion(user.getTokenVersion() + 1);
                 userRepository.save(user);
             });
@@ -222,6 +228,7 @@ public class AuthController {
                 .phoneNumber(user.getPhoneNumber())
                 .mustChangePassword(user.isMustChangePassword())
                 .canEditCourseContent(user.isCanEditCourseContent())
+                .passwordChangedAt(user.getPasswordChangedAt())
                 .label(label)
                 .homeRoute(homeRoute)
                 .build();

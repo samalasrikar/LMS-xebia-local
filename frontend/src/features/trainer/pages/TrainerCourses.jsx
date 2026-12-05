@@ -89,13 +89,11 @@ export default function TrainerCourses() {
             Loading assigned courses...
           </div>
         ) : courses.length === 0 ? (
-          <div className="bg-white border border-slate-200 rounded-xl p-10">
-            <EmptyState
-              icon={BookOpen}
-              title="No courses assigned yet"
-              description="Courses appear here once an Administrator explicitly assigns you to teach a course within a training batch."
-            />
-          </div>
+          <EmptyState
+            icon={BookOpen}
+            title="No courses assigned yet"
+            description="Courses appear here once an Administrator explicitly assigns you to teach a course within a training batch."
+          />
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {courses.map((course) => {

@@ -37,6 +37,11 @@ const quizService = {
     return response.data.data;
   },
 
+  getAllQuizResults: async (config) => {
+    const response = await api.get("/quizzes/results", config);
+    return response.data.data;
+  },
+
   getStudentResult: async (quizId, studentId, config) => {
     const response = await api.get(`/quizzes/${quizId}/result?studentId=${studentId}`, config);
     return response.data.data;

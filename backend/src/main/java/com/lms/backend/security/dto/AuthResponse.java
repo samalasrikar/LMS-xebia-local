@@ -5,6 +5,10 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import org.springframework.lang.Nullable;
+
+import java.time.LocalDateTime;
+
 @Data
 @Builder
 @NoArgsConstructor
@@ -28,6 +32,8 @@ public class AuthResponse {
         private String phoneNumber;
         private boolean mustChangePassword;
         private boolean canEditCourseContent;
+        @Nullable
+        private LocalDateTime passwordChangedAt;
         private String label;
         private String homeRoute;
     }

@@ -65,13 +65,14 @@ function NavTooltip({ label, children }) {
 export default function StudentSidebar({ collapsed, setCollapsed, mobileOpen = false, setMobileOpen }) {
   const location = useLocation();
 
-  /* ─── Auto-collapse on tablet screens ─── */
+  /* ─── Auto-collapse on tablet screens without locking desktop state ─── */
   useEffect(() => {
-    const mql = window.matchMedia("(max-width: 1024px)");
+    const mql = window.matchMedia("(max-width: 1024px) and (min-width: 768px)");
     const handler = (e) => {
       if (e.matches) setCollapsed?.(true);
+      else setCollapsed?.(false);
     };
-    handler(mql);
+    if (mql.matches) setCollapsed?.(true);
     mql.addEventListener("change", handler);
     return () => mql.removeEventListener("change", handler);
   }, [setCollapsed]);

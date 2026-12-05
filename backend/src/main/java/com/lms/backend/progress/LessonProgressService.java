@@ -36,6 +36,7 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.lang.NonNull;
+import org.springframework.lang.Nullable;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -359,8 +360,10 @@ public class LessonProgressService {
         Course course = extractVisibleEnrolledCourse(subModule);
         Long courseId = Objects.requireNonNull(course.getId());
 
-        CourseEnrolment enrolment = resolveCourseEnrolment(ownIds, courseId)
-                .orElseThrow(() -> new AccessDeniedException("You are not enrolled in this course"));
+        CourseEnrolment enrolment = resolveCourseEnrolment(ownIds, courseId).orElse(null);
+        if (enrolment == null) {
+            throw new AccessDeniedException("You are not enrolled in this course");
+        }
 
         LocalDateTime now = LocalDateTime.now();
         LessonProgress progress = findOrCreateLessonProgress(primaryLearnerId, ownIds, courseId, subModuleId);
@@ -388,8 +391,10 @@ public class LessonProgressService {
         Course course = extractVisibleEnrolledCourse(subModule);
         Long courseId = Objects.requireNonNull(course.getId());
 
-        CourseEnrolment enrolment = resolveCourseEnrolment(ownIds, courseId)
-                .orElseThrow(() -> new AccessDeniedException("You are not enrolled in this course"));
+        CourseEnrolment enrolment = resolveCourseEnrolment(ownIds, courseId).orElse(null);
+        if (enrolment == null) {
+            throw new AccessDeniedException("You are not enrolled in this course");
+        }
 
         LocalDateTime now = LocalDateTime.now();
         LessonProgress progress = findOrCreateLessonProgress(primaryLearnerId, ownIds, courseId, subModuleId);
@@ -409,13 +414,16 @@ public class LessonProgressService {
     }
 
     private LessonCompletionDto recalculateAndPersistCourseProgress(
-            CourseEnrolment enrolment,
-            LessonProgress lessonProgress,
-            Set<String> ownIds,
-            Long courseId,
-            Long subModuleId,
-            LocalDateTime now) {
-        List<Object[]> courseLessons = subModuleRepository.findOrderedLessonTuplesByCourseIdIn(List.of(courseId));
+            @NonNull CourseEnrolment enrolment,
+            @NonNull LessonProgress lessonProgress,
+            @NonNull Set<String> ownIds,
+            @NonNull Long courseId,
+            @NonNull Long subModuleId,
+            @Nullable LocalDateTime now) {
+        LocalDateTime effectiveNow = now != null ? now : LocalDateTime.now();
+        List<Long> singleCourse = new ArrayList<>(1);
+        singleCourse.add(courseId);
+        List<Object[]> courseLessons = subModuleRepository.findOrderedLessonTuplesByCourseIdIn(singleCourse);
         Set<Long> validSubModuleIds = new LinkedHashSet<>(courseLessons.size());
         for (Object[] tuple : courseLessons) {
             if (tuple != null && tuple.length >= 3 && tuple[2] != null) {
@@ -435,13 +443,13 @@ public class LessonProgressService {
         int progressPercent = computeProgressPercent(completedCount, totalLessons);
 
         enrolment.setProgressPercent(progressPercent);
-        enrolment.setLastAccessedAt(now);
+        enrolment.setLastAccessedAt(effectiveNow);
         enrolment.setLastSubModuleId(subModuleId);
 
         if (totalLessons > 0 && completedCount >= totalLessons) {
             enrolment.setStatus(CourseEnrolment.STATUS_COMPLETED);
             if (enrolment.getCompletedAt() == null) {
-                enrolment.setCompletedAt(now);
+                enrolment.setCompletedAt(effectiveNow);
             }
         } else if (completedCount > 0) {
             enrolment.setStatus(CourseEnrolment.STATUS_IN_PROGRESS);
@@ -468,12 +476,15 @@ public class LessonProgressService {
         );
     }
 
+    @NonNull
     private LessonCompletionDto buildCompletionResult(
-            CourseEnrolment enrolment,
-            LessonProgress progress,
-            Set<String> ownIds,
-            Long courseId) {
-        List<Object[]> courseLessons = subModuleRepository.findOrderedLessonTuplesByCourseIdIn(List.of(courseId));
+            @NonNull CourseEnrolment enrolment,
+            @NonNull LessonProgress progress,
+            @NonNull Set<String> ownIds,
+            @NonNull Long courseId) {
+        List<Long> singleCourse = new ArrayList<>(1);
+        singleCourse.add(courseId);
+        List<Object[]> courseLessons = subModuleRepository.findOrderedLessonTuplesByCourseIdIn(singleCourse);
         Set<Long> validSubIds = new LinkedHashSet<>(courseLessons.size());
         for (Object[] tuple : courseLessons) {
             if (tuple != null && tuple.length >= 3 && tuple[2] != null) {
@@ -503,13 +514,14 @@ public class LessonProgressService {
         );
     }
 
-    private List<StudentCourseProgressDto> buildEnrolledCourses(Set<String> ownIds) {
+    @NonNull
+    private List<StudentCourseProgressDto> buildEnrolledCourses(@NonNull Set<String> ownIds) {
         if (ownIds.isEmpty()) {
-            return List.of();
+            return new ArrayList<>(0);
         }
         List<CourseEnrolment> activeEnrolments = courseEnrolmentRepository.findByLearnerIdInAndActiveTrue(ownIds);
         if (activeEnrolments.isEmpty()) {
-            return List.of();
+            return new ArrayList<>(0);
         }
 
         Map<Long, CourseEnrolment> enrolmentByCourse = new LinkedHashMap<>();
@@ -523,7 +535,7 @@ public class LessonProgressService {
             }
         }
 
-        Set<Long> courseIds = enrolmentByCourse.keySet();
+        Set<Long> courseIds = new LinkedHashSet<>(enrolmentByCourse.keySet());
         List<Course> courses = courseRepository.findAllWithCategoryByIdIn(courseIds);
         List<Course> visibleCourses = new ArrayList<>(courses.size());
         Set<Long> visibleCourseIds = new LinkedHashSet<>(courses.size());
@@ -534,7 +546,7 @@ public class LessonProgressService {
             }
         }
         if (visibleCourses.isEmpty()) {
-            return List.of();
+            return new ArrayList<>(0);
         }
 
         Map<Long, List<LessonTuple>> lessonTuplesByCourse = new HashMap<>();
@@ -674,7 +686,7 @@ public class LessonProgressService {
         return course;
     }
 
-    private Optional<CourseEnrolment> resolveCourseEnrolment(Set<String> ownIds, Long courseId) {
+    private Optional<CourseEnrolment> resolveCourseEnrolment(@NonNull Set<String> ownIds, @NonNull Long courseId) {
         for (CourseEnrolment ce : courseEnrolmentRepository.findByLearnerIdInAndActiveTrue(ownIds)) {
             if (Objects.equals(ce.getCourseId(), courseId)) {
                 return Optional.of(ce);
@@ -683,15 +695,19 @@ public class LessonProgressService {
         return Optional.empty();
     }
 
+    @NonNull
     private LessonProgress findOrCreateLessonProgress(
-            String primaryLearnerId,
-            Set<String> ownIds,
-            Long courseId,
-            Long subModuleId) {
+            @NonNull String primaryLearnerId,
+            @NonNull Set<String> ownIds,
+            @NonNull Long courseId,
+            @NonNull Long subModuleId) {
         for (String lid : ownIds) {
-            Optional<LessonProgress> existing = lessonProgressRepository.findByLearnerIdAndSubModuleId(lid, subModuleId);
-            if (existing.isPresent()) {
-                return existing.get();
+            if (lid == null || lid.isBlank()) {
+                continue;
+            }
+            LessonProgress existing = lessonProgressRepository.findByLearnerIdAndSubModuleId(lid, subModuleId).orElse(null);
+            if (existing != null) {
+                return existing;
             }
         }
         return LessonProgress.builder()
@@ -703,7 +719,7 @@ public class LessonProgressService {
                 .build();
     }
 
-    private void updateStudentAggregateProgress(Set<String> ownIds) {
+    private void updateStudentAggregateProgress(@NonNull Set<String> ownIds) {
         List<Student> students = studentRepository.findAllById(ownIds);
         if (students.isEmpty()) {
             return;
@@ -720,7 +736,7 @@ public class LessonProgressService {
         studentRepository.saveAll(students);
     }
 
-    private Set<Long> loadBatchCourseSet(Set<String> ownIds) {
+    private Set<Long> loadBatchCourseSet(@NonNull Set<String> ownIds) {
         Set<Long> set = new LinkedHashSet<>();
         for (Object[] row : batchRepository.findBatchLearnerCoursePairsByStudentIdIn(ownIds)) {
             if (row != null && row.length >= 2 && row[1] != null) {
@@ -730,7 +746,7 @@ public class LessonProgressService {
         return set;
     }
 
-    private int countPendingAssignments(String studentId) {
+    private int countPendingAssignments(@NonNull String studentId) {
         AssignmentService svc = assignmentServiceProvider.getIfAvailable();
         if (svc == null) {
             return 0;
@@ -747,7 +763,7 @@ public class LessonProgressService {
         return count;
     }
 
-    private int countAvailableQuizzes(String studentId) {
+    private int countAvailableQuizzes(@NonNull String studentId) {
         QuizService svc = quizServiceProvider.getIfAvailable();
         if (svc == null) {
             return 0;
@@ -787,9 +803,12 @@ public class LessonProgressService {
         return Math.round((completedLessons * 100.0f) / totalLessons);
     }
 
+    @NonNull
     private LmsUserDetails requireAuthenticatedStudent() {
-        LmsUserDetails user = AuthContextUtils.getCurrentUser()
-                .orElseThrow(() -> new AccessDeniedException("Authentication required"));
+        LmsUserDetails user = AuthContextUtils.getCurrentUser().orElse(null);
+        if (user == null) {
+            throw new AccessDeniedException("Authentication required");
+        }
         if (!AuthContextUtils.isStudent()) {
             throw new AccessDeniedException("Only learners can access student workspace endpoints");
         }

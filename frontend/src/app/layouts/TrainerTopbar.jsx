@@ -21,10 +21,9 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/shared/components/ui/dropdown-menu";
-import { Avatar, AvatarImage, AvatarFallback } from "@/shared/components/ui/avatar";
+import { Avatar, AvatarFallback } from "@/shared/components/ui/avatar";
 import { Badge } from "@/shared/components/ui/badge";
 import api from "@/shared/services/api";
-import adminProfileIcon from "../../assets/admin_profile_icon.svg";
 import { useAuth } from "@/features/auth/context/AuthContext";
 import HelpSupportDialog from "./HelpSupportDialog";
 
@@ -63,7 +62,9 @@ const PATH_METADATA = {
   "/trainer": { title: "Trainer Dashboard", breadcrumb: "Dashboard" },
   "/trainer/assignments": { title: "Assignments Workspace", breadcrumb: "Assignments" },
   "/trainer/quizzes": { title: "Quiz Center", breadcrumb: "Quizzes" },
-  "/trainer/batches": { title: "Batch Management", breadcrumb: "Batches" },
+  "/trainer/batches": { title: "My Assigned Batches", breadcrumb: "My Batches" },
+  "/trainer/courses": { title: "My Assigned Courses", breadcrumb: "My Courses" },
+  "/trainer/learners": { title: "My Learners", breadcrumb: "My Learners" },
   "/trainer/gradebook": { title: "Gradebook", breadcrumb: "Gradebook" },
   "/trainer/events": { title: "Events Catalog", breadcrumb: "Events" },
   "/trainer/profile": { title: "My Profile", breadcrumb: "Profile" },
@@ -74,7 +75,16 @@ export default function TrainerTopbar({ onOpenMobileMenu }) {
   const location = useLocation();
   const navigate = useNavigate();
   const { user, logout } = useAuth();
-  const activeTrainerId = user?.userId || user?.id || "t1";
+  const activeTrainerId = user?.userId || user?.id || "";
+  const trainerDisplayName = user?.name || "Trainer";
+  const trainerEmail = user?.email || "";
+  const trainerInitials =
+    trainerDisplayName
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((part) => part[0]?.toUpperCase() || "")
+      .join("") || "TR";
   const [scrolled, setScrolled] = useState(false);
 
   const [searchFocused, setSearchFocused] = useState(false);
@@ -245,11 +255,17 @@ export default function TrainerTopbar({ onOpenMobileMenu }) {
 
   useEffect(() => {
     const main = document.querySelector("main");
-    if (!main) return;
-    const handler = () => setScrolled(main.scrollTop > 2);
-    main.addEventListener("scroll", handler, { passive: true });
-    return () => main.removeEventListener("scroll", handler);
-  }, [activeTrainerId, user?.role]);
+    const handler = () => {
+      const top = Math.max(window.scrollY || 0, main?.scrollTop || 0);
+      setScrolled(top > 2);
+    };
+    window.addEventListener("scroll", handler, { passive: true });
+    main?.addEventListener("scroll", handler, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", handler);
+      main?.removeEventListener("scroll", handler);
+    };
+  }, []);
 
   const handleLogout = () => {
     logout();
@@ -483,18 +499,19 @@ export default function TrainerTopbar({ onOpenMobileMenu }) {
                 className="flex items-center justify-center rounded-full w-8 h-8 hover:bg-slate-100 transition-colors cursor-pointer select-none"
               >
                 <Avatar className="h-7 w-7">
-                  <AvatarImage src={adminProfileIcon} alt="Lead Instructor" />
-                  <AvatarFallback className="text-xs bg-[#6C1D5F] text-white">LI</AvatarFallback>
+                  <AvatarFallback className="text-xs bg-[#6C1D5F] text-white">{trainerInitials}</AvatarFallback>
                 </Avatar>
               </button>
             </DropdownMenuTrigger>
             <DropdownMenuContent
               align="end"
-              className="w-52 rounded-xl shadow-lg border border-slate-200 p-1 bg-white"
+              className="w-56 rounded-xl shadow-lg border border-slate-200 p-1 bg-white"
             >
-              <div className="px-3 py-2.5">
-                <p className="text-[13px] font-bold text-slate-800">Lead Instructor</p>
-                <p className="text-[11px] text-slate-400 mt-0.5">trainer@xebia.com</p>
+              <div className="px-3 py-2.5 min-w-0">
+                <p className="text-[13px] font-bold text-slate-800 truncate">{trainerDisplayName}</p>
+                {trainerEmail && (
+                  <p className="text-[11px] text-slate-500 mt-0.5 [overflow-wrap:anywhere]">{trainerEmail}</p>
+                )}
               </div>
               <DropdownMenuSeparator className="bg-slate-100" />
 

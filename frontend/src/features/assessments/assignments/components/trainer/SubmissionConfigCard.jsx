@@ -39,9 +39,9 @@ const SubmissionConfigCard = React.memo(function SubmissionConfigCard({ formData
                   <Checkbox
                     checked={formData.allowedFormats.includes(format)}
                     onCheckedChange={() => onFormatToggle(format)}
-                    className="w-4 h-4 text-[#6C1D5F] rounded border-slate-350 focus:ring-[#6C1D5F]"
+                    className="w-4 h-4 text-[#6C1D5F] rounded border-slate-300 focus:ring-[#6C1D5F]"
                   />
-                  <span className="text-[13px] text-slate-650 group-hover:text-[#6C1D5F] transition-colors">{format}</span>
+                  <span className="text-[13px] text-slate-600 group-hover:text-[#6C1D5F] transition-colors">{format}</span>
                 </label>
               ))}
             </div>
@@ -53,7 +53,7 @@ const SubmissionConfigCard = React.memo(function SubmissionConfigCard({ formData
               Max Upload Size per File
             </label>
             <Select value={formData.maxUploadSize} onValueChange={(val) => onChange("maxUploadSize", val)}>
-              <SelectTrigger className="w-full bg-slate-50/50 border border-slate-200 rounded-lg px-3 py-2 text-[13px] text-slate-750 focus:border-[#6C1D5F] outline-none transition-colors h-9 font-semibold">
+              <SelectTrigger className="w-full bg-slate-50/50 border border-slate-200 rounded-lg px-3 py-2 text-[13px] text-slate-700 focus:border-[#6C1D5F] outline-none transition-colors h-9 font-semibold">
                 <SelectValue placeholder="Select max size" />
               </SelectTrigger>
               <SelectContent>

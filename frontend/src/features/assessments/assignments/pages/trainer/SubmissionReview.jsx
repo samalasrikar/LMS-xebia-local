@@ -115,7 +115,7 @@ export default function SubmissionReview() {
                       <StatusBadge status={selectedSub.status} />
                       <span className="text-[11.5px] text-slate-400 font-semibold">{selectedSub.assignmentTitle}</span>
                     </div>
-                    <h2 className="text-[18px] font-bold text-slate-850">
+                    <h2 className="text-[18px] font-bold text-slate-900">
                       Student: <span className="text-slate-800">{selectedSub.studentName}</span>
                     </h2>
                   </div>
@@ -177,8 +177,8 @@ export default function SubmissionReview() {
                 {/* Student's Note */}
                 {selectedSub.studentNote && (
                   <div>
-                    <h3 className="text-[13.5px] font-bold text-slate-750 mb-2">Student's Note</h3>
-                    <div className="p-4 bg-slate-50 border border-slate-200/80 rounded-xl text-[13px] text-slate-650 leading-relaxed italic">
+                    <h3 className="text-[13.5px] font-bold text-slate-700 mb-2">Student's Note</h3>
+                    <div className="p-4 bg-slate-50 border border-slate-200/80 rounded-xl text-[13px] text-slate-600 leading-relaxed italic">
                       "{selectedSub.studentNote}"
                     </div>
                   </div>

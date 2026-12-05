@@ -1,9 +1,22 @@
 import { useState } from "react";
 import { Navigate, useNavigate } from "react-router-dom";
-import { ShieldCheck, Lock, Eye, EyeOff, CheckCircle2, LogOut, ArrowRight } from "lucide-react";
+import { ShieldCheck, Lock, Eye, EyeOff, CheckCircle2, LogOut, ArrowRight, ArrowLeft, Clock } from "lucide-react";
 import { toast } from "sonner";
 import { ROLE_CONFIG, useAuth } from "@/features/auth/context/AuthContext";
 import { Button } from "@/shared/components/ui/button";
+
+function formatUpdatedAt(value) {
+  if (!value) return null;
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) return null;
+  return new Intl.DateTimeFormat(undefined, {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  }).format(parsed);
+}
 
 export default function ChangePassword() {
   const { user, changePassword, logout } = useAuth();
@@ -23,6 +36,19 @@ export default function ChangePassword() {
   }
 
   const isForced = Boolean(user.mustChangePassword);
+  const roleKey = (user.role || "student").toLowerCase();
+  const profileSecurityRoute =
+    roleKey === "admin"
+      ? "/admin/profile?tab=security"
+      : roleKey === "trainer"
+      ? "/trainer/profile?tab=security"
+      : "/student/profile?tab=security";
+  const lastUpdated = formatUpdatedAt(user.passwordChangedAt);
+  const modeLabel = isForced
+    ? lastUpdated
+      ? "Temporary Reset"
+      : "First-Login Setup"
+    : "Account Security";
   const hasMinLength = newPassword.length >= 12;
   const hasLetterAndDigit = /[A-Za-z]/.test(newPassword) && /\d/.test(newPassword);
   const matchesConfirm = Boolean(newPassword) && newPassword === confirmPassword;
@@ -55,8 +81,19 @@ export default function ChangePassword() {
         newPassword,
         confirmPassword,
       });
-      toast.success("Password updated successfully. Welcome to Xebia LMS!");
-      const destination = ROLE_CONFIG[updatedUser.role]?.homeRoute || "/student";
+      toast.success(
+        isForced
+          ? "Password updated successfully. Welcome to Xebia LMS!"
+          : "Password updated successfully."
+      );
+      const updatedRole = (updatedUser.role || roleKey).toLowerCase();
+      const destination = isForced
+        ? ROLE_CONFIG[updatedRole]?.homeRoute || "/student"
+        : updatedRole === "admin"
+        ? "/admin/profile?tab=security"
+        : updatedRole === "trainer"
+        ? "/trainer/profile?tab=security"
+        : "/student/profile?tab=security";
       navigate(destination, { replace: true });
     } catch (err) {
       setError(
@@ -76,34 +113,57 @@ export default function ChangePassword() {
   return (
     <div className="min-h-screen bg-gradient-to-br from-[#f8f7fa] via-white to-[#f0ecf4] flex items-center justify-center p-4 sm:p-6">
       <div className="w-full max-w-[460px] bg-white border border-slate-200 rounded-2xl shadow-lg p-6 sm:p-8 space-y-6">
-        <div className="flex items-start justify-between gap-3">
-          <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
             <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-[#6C1D5F] to-[#84117C] text-white flex items-center justify-center shadow-md shadow-[#6C1D5F]/20 shrink-0">
               <ShieldCheck size={22} />
             </div>
-            <div>
+            <div className="min-w-0">
+              <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-[#6C1D5F]/10 text-[#6C1D5F] mb-1">
+                {modeLabel}
+              </span>
               <h1 className="text-lg font-extrabold text-slate-900 leading-tight">
-                {isForced ? "Set Your New Password" : "Change Password"}
+                {isForced ? "Set Your New Password" : "Manage Password"}
               </h1>
-              <p className="text-xs text-slate-500 mt-0.5">{user.email}</p>
+              <p className="text-xs text-slate-500 mt-0.5 [overflow-wrap:anywhere]">{user.email}</p>
             </div>
           </div>
 
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={handleSignOut}
-            className="text-xs text-slate-500 hover:text-slate-800 cursor-pointer"
-          >
-            <LogOut size={14} className="mr-1" /> Sign Out
-          </Button>
+          <div className="flex items-center gap-1.5 shrink-0">
+            {!isForced && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => navigate(profileSecurityRoute)}
+                className="text-xs text-slate-600 hover:text-slate-900 cursor-pointer"
+              >
+                <ArrowLeft size={14} className="mr-1" /> Back to Profile
+              </Button>
+            )}
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={handleSignOut}
+              className="text-xs text-slate-500 hover:text-slate-800 cursor-pointer"
+            >
+              <LogOut size={14} className="mr-1" /> Sign Out
+            </Button>
+          </div>
         </div>
 
-        <div className="rounded-xl border border-[#6C1D5F]/20 bg-[#6C1D5F]/5 px-4 py-3 text-[12.5px] text-slate-700 leading-relaxed">
-          {isForced
-            ? "For your security, please set a new password before continuing. You cannot access courses or assessments while using a temporary password."
-            : "Choose a strong, unique password for your Xebia LMS account."}
+        <div className="rounded-xl border border-[#6C1D5F]/20 bg-[#6C1D5F]/5 px-4 py-3 text-[12.5px] text-slate-700 leading-relaxed space-y-1.5">
+          <p>
+            {isForced
+              ? "For your security, please set a new password before continuing. You cannot access courses or assessments while using a temporary password."
+              : "Choose a strong, unique password for your Xebia LMS account. Your current password is required to confirm this change."}
+          </p>
+          {lastUpdated && (
+            <p className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-500">
+              <Clock size={12} className="text-[#6C1D5F]" /> Last password update: {lastUpdated}
+            </p>
+          )}
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4" noValidate>

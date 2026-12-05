@@ -32,7 +32,7 @@ const AssignmentBasicInfoForm = React.memo(function AssignmentBasicInfoForm({ fo
               Assignment Title <span className="text-rose-500">*</span>
             </label>
             <Input
-              className="w-full bg-slate-50/50 border border-slate-200 rounded-lg px-4 py-2.5 text-[14px] text-slate-800 placeholder-slate-405 focus:border-[#6C1D5F] focus:ring-1 focus:ring-[#6C1D5F] outline-none transition-colors h-10 font-semibold"
+              className="w-full bg-slate-50/50 border border-slate-200 rounded-lg px-4 py-2.5 text-[14px] text-slate-800 placeholder-slate-400 focus:border-[#6C1D5F] focus:ring-1 focus:ring-[#6C1D5F] outline-none transition-colors h-10 font-semibold"
               id="assignment-title"
               placeholder="e.g., Final Project: React Architecture"
               type="text"
@@ -129,7 +129,7 @@ const AssignmentBasicInfoForm = React.memo(function AssignmentBasicInfoForm({ fo
               Specific Instructions (Optional)
             </label>
             <Textarea
-              className="w-full bg-slate-50/50 border border-slate-205 rounded-lg px-4 py-2.5 text-[14px] text-slate-800 placeholder-slate-405 focus:border-[#6C1D5F] focus:ring-1 focus:ring-[#6C1D5F] outline-none transition-colors resize-y min-h-[80px]"
+              className="w-full bg-slate-50/50 border border-slate-200 rounded-lg px-4 py-2.5 text-[14px] text-slate-800 placeholder-slate-400 focus:border-[#6C1D5F] focus:ring-1 focus:ring-[#6C1D5F] outline-none transition-colors resize-y min-h-[80px]"
               id="instructions"
               placeholder="Any specific formatting rules, naming conventions, or resources they should use..."
               rows="3"

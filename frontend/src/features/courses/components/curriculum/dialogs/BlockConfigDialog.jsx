@@ -1,5 +1,5 @@
 import React, { useRef } from "react";
-import { Plus, X, FileText, HelpCircle, Calendar as CalendarIcon, Video } from "lucide-react";
+import { Plus, X, FileText, HelpCircle, Calendar as CalendarIcon, Video, Loader2 } from "lucide-react";
 import { format, parseISO } from "date-fns";
 import { Dialog, DialogContent } from "@/shared/components/ui/dialog";
 import { Button } from "@/shared/components/ui/button";
@@ -11,6 +11,7 @@ import { Calendar as CalendarComponent } from "@/shared/components/ui/calendar";
 import { cn } from "@/lib/utils";
 import SafeMediaEmbed from "../SafeMediaEmbed";
 import { ProtectedImage } from "../ProtectedMedia";
+import useCurriculumMediaUpload from "../useCurriculumMediaUpload";
 
 export default function BlockConfigDialog({
     blockConfigOpen,
@@ -72,86 +73,28 @@ export default function BlockConfigDialog({
     const pdfInputRef = useRef(null);
     const videoInputRef = useRef(null);
 
-    const handleVideoUpload = async (e) => {
-        const file = e.target.files?.[0];
-        if (!file) return;
-        try {
-            const contentServiceMod = (await import("@/features/content-library/services/contentService")).default;
-            const result = await contentServiceMod.uploadFile(file);
-            handleVideoUrlChange(result.url);
-            setUploadedFileName(result.filename || file.name);
-            showToast("Video uploaded successfully!");
-        } catch (err) {
-            console.error(err);
-            showToast("Failed to upload video.", "error");
-        }
-    };
-
-    const handleImageUpload = async (e) => {
-        const file = e.target.files?.[0];
-        if (!file) return;
-        try {
-            const contentServiceMod = (await import("@/features/content-library/services/contentService")).default;
-            const result = await contentServiceMod.uploadFile(file);
-            setDownloadUrl(result.url);
-            setUploadedFileName(result.filename || file.name);
-            showToast("Image uploaded!");
-        } catch (err) {
-            console.error(err);
-            showToast("Failed to upload image.", "error");
-        }
-    };
-
-    const handleFileUpload = async (e) => {
-        const file = e.target.files?.[0];
-        if (!file) return;
-        try {
-            const contentServiceMod = (await import("@/features/content-library/services/contentService")).default;
-            const result = await contentServiceMod.uploadFile(file);
-            setDownloadUrl(result.url);
-            setDownloadDisplayName(result.filename || file.name);
-            showToast("File uploaded!");
-        } catch (err) {
-            console.error(err);
-            showToast("Failed to upload file.", "error");
-        }
-    };
-
-    const handleAudioUpload = async (e) => {
-        const file = e.target.files?.[0];
-        if (!file) return;
-        try {
-            const contentServiceMod = (await import("@/features/content-library/services/contentService")).default;
-            const result = await contentServiceMod.uploadFile(file);
-            setDownloadUrl(result.url);
-            setDownloadDisplayName(result.filename || file.name);
-            showToast("Audio uploaded!");
-        } catch (err) {
-            console.error(err);
-            showToast("Failed to upload audio.", "error");
-        }
-    };
-
-    const handlePdfFileChange = async (e) => {
-        const file = e.target.files?.[0];
-        if (!file) return;
-        try {
-            const contentServiceMod = (await import("@/features/content-library/services/contentService")).default;
-            const result = await contentServiceMod.uploadFile(file);
-            setPdfUrl(result.url);
-            setUploadedFileName(result.filename || file.name);
-            showToast("PDF uploaded!");
-        } catch (err) {
-            console.error(err);
-            showToast("Failed to upload PDF.", "error");
-        }
-    };
+    const {
+        uploadingCategory,
+        uploadProgress,
+        handleVideoUpload,
+        handleImageUpload,
+        handleFileUpload,
+        handleAudioUpload,
+        handlePdfUpload: handlePdfFileChange,
+    } = useCurriculumMediaUpload({
+        handleVideoUrlChange,
+        setDownloadUrl,
+        setDownloadDisplayName,
+        setPdfUrl,
+        setUploadedFileName,
+        showToast,
+    });
 
     return (
         <Dialog open={blockConfigOpen} onOpenChange={setBlockConfigOpen}>
-            <DialogContent className="w-[95vw] sm:max-w-5xl rounded-2xl shadow-2xl bg-white border border-slate-200 p-0 flex flex-col max-h-[90vh] overflow-hidden">
+            <DialogContent className="w-[95vw] sm:max-w-5xl rounded-2xl shadow-2xl bg-white border border-slate-200 p-0 gap-0 flex flex-col max-h-[90vh] overflow-hidden">
                 {/* Header */}
-                <header className="px-6 py-4 border-b border-slate-100 flex items-center justify-between shrink-0">
+                <header className="px-6 py-4 pr-14 border-b border-slate-100 flex items-center justify-between shrink-0">
                     <div className="flex items-center gap-3">
                         <div className="w-8 h-8 rounded-lg bg-[#6C1D5F]/5 text-[#6C1D5F] flex items-center justify-center shrink-0">
                             <Plus size={16} />
@@ -227,10 +170,16 @@ export default function BlockConfigDialog({
                                         </button>
                                     </div>
                                 ) : (
-                                    <div onClick={() => videoInputRef.current?.click()} className="border-2 border-dashed border-slate-200 hover:border-[#6C1D5F] rounded-xl p-6 text-center hover:bg-slate-50/50 transition-all cursor-pointer space-y-2">
-                                        <div className="w-10 h-10 rounded-full bg-[#6C1D5F]/5 flex items-center justify-center text-[#6C1D5F] mx-auto"><Video size={18} /></div>
-                                        <p className="text-xs font-bold text-slate-700">Click to upload Video</p>
-                                        <p className="text-[10px] text-slate-400">Video files only (Max. 200MB)</p>
+                                    <div onClick={() => uploadingCategory !== "video" && videoInputRef.current?.click()} className="border-2 border-dashed border-slate-200 hover:border-[#6C1D5F] rounded-xl p-6 text-center hover:bg-slate-50/50 transition-all cursor-pointer space-y-2">
+                                        <div className="w-10 h-10 rounded-full bg-[#6C1D5F]/5 flex items-center justify-center text-[#6C1D5F] mx-auto">
+                                            {uploadingCategory === "video" ? <Loader2 size={18} className="animate-spin" /> : <Video size={18} />}
+                                        </div>
+                                        <p className="text-xs font-bold text-slate-700">
+                                            {uploadingCategory === "video"
+                                                ? `Uploading video${uploadProgress > 0 ? ` (${uploadProgress}%)` : "..."}`
+                                                : "Click to upload Video"}
+                                        </p>
+                                        <p className="text-[10px] text-slate-400">Video files only (MP4, WebM, MOV — Max. 200MB)</p>
                                     </div>
                                 )}
                             </div>
@@ -368,12 +317,14 @@ export default function BlockConfigDialog({
                                     </div>
                                 </div>
                             ) : (
-                                <div onClick={() => imageInputRef.current?.click()} className="border-2 border-dashed border-slate-200 hover:border-[#6C1D5F] rounded-xl p-8 text-center hover:bg-slate-50/50 transition-all cursor-pointer space-y-2">
+                                <div onClick={() => uploadingCategory !== "image" && imageInputRef.current?.click()} className="border-2 border-dashed border-slate-200 hover:border-[#6C1D5F] rounded-xl p-8 text-center hover:bg-slate-50/50 transition-all cursor-pointer space-y-2">
                                     <div className="w-10 h-10 rounded-full bg-[#6C1D5F]/5 flex items-center justify-center text-[#6C1D5F] mx-auto">
-                                        <Plus size={18} />
+                                        {uploadingCategory === "image" ? <Loader2 size={18} className="animate-spin" /> : <Plus size={18} />}
                                     </div>
-                                    <p className="text-xs font-bold text-slate-700">Upload Image</p>
-                                    <p className="text-[10px] text-slate-400">Drag and drop your JPG, PNG or WebP image here, or click to browse</p>
+                                    <p className="text-xs font-bold text-slate-700">
+                                        {uploadingCategory === "image" ? "Uploading image..." : "Upload Image"}
+                                    </p>
+                                    <p className="text-[10px] text-slate-400">Drag and drop your JPG, PNG, GIF or WebP image here, or click to browse</p>
                                 </div>
                             )}
                             <div className="space-y-1.5">
@@ -755,11 +706,11 @@ export default function BlockConfigDialog({
                                                 variant="outline"
                                                 type="button"
                                                 className={cn(
-                                                    "w-full justify-start text-left font-normal border border-slate-200 bg-white hover:bg-slate-50/50 rounded-lg text-slate-750 text-[13px] h-10 px-3",
+                                                    "w-full justify-start text-left font-normal border border-slate-200 bg-white hover:bg-slate-50/50 rounded-lg text-slate-700 text-[13px] h-10 px-3",
                                                     !assignmentDueDate && "text-muted-foreground"
                                                 )}
                                             >
-                                                <CalendarIcon className="mr-2 h-4 w-4 text-slate-450" />
+                                                <CalendarIcon className="mr-2 h-4 w-4 text-slate-400" />
                                                 {assignmentDueDate ? format(parseISO(assignmentDueDate), "PPP") : <span>Pick due date</span>}
                                             </Button>
                                         </PopoverTrigger>

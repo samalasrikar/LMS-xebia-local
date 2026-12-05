@@ -5,6 +5,7 @@ import {
 } from "lucide-react";
 import { DIFF_BADGE, STATUS_BADGE, getCatBadge } from "./courseConstants";
 import { formatModuleCount, formatRating } from "@/shared/utils/courseFormatters";
+import { ProtectedImage } from "@/features/courses/components/curriculum/ProtectedMedia";
 
 import {
   DropdownMenu,
@@ -64,7 +65,7 @@ export default function CoursesTableRow({
       {/* Course */}
       <td className="px-3.5 py-3">
         <div className="flex items-center gap-2.5">
-          <img
+          <ProtectedImage
             src={course.thumbnail}
             alt={course.title}
             className="w-12 h-8 rounded-[4px] object-cover flex-shrink-0 border border-slate-200"

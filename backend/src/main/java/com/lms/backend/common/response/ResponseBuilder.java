@@ -1,11 +1,13 @@
 package com.lms.backend.common.response;
 
+import org.springframework.lang.Nullable;
+
 public final class ResponseBuilder {
 
     private ResponseBuilder() {
     }
 
-    public static <T> ApiResponse<T> success(String message, T data, int status) {
+    public static <T> ApiResponse<T> success(@Nullable String message, @Nullable T data, int status) {
         return ApiResponse.<T>builder()
                 .success(true)
                 .message(message)
@@ -14,7 +16,7 @@ public final class ResponseBuilder {
                 .build();
     }
 
-    public static <T> ApiResponse<T> error(String message, int status) {
+    public static <T> ApiResponse<T> error(@Nullable String message, int status) {
         return ApiResponse.<T>builder()
                 .success(false)
                 .message(message)

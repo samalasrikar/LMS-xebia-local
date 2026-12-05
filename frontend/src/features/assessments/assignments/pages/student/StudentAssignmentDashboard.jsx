@@ -74,7 +74,7 @@ export default function StudentAssignmentDashboard() {
   }, [assignments, filterStatus, sortOrder]);
 
   return (
-    <div className="max-w-[1100px] w-full mx-auto px-6 md:px-8 py-8 space-y-6 animate-fadeIn">
+    <div className="max-w-[1100px] w-full mx-auto space-y-6 animate-fadeIn">
       {/* ── Header ── */}
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
@@ -83,7 +83,7 @@ export default function StudentAssignmentDashboard() {
         </div>
         <div className="flex items-center gap-2">
           <Select value={filterStatus} onValueChange={setFilterStatus}>
-            <SelectTrigger className="bg-white border border-slate-200 rounded-lg px-3 py-1.5 text-[12px] text-slate-650 h-9 font-bold w-36">
+            <SelectTrigger className="bg-white border border-slate-200 rounded-lg px-3 py-1.5 text-[12px] text-slate-600 h-9 font-bold w-36">
               <SelectValue placeholder="All Statuses" />
             </SelectTrigger>
             <SelectContent>
@@ -97,7 +97,7 @@ export default function StudentAssignmentDashboard() {
           </Select>
 
           <Select value={sortOrder} onValueChange={setSortOrder}>
-            <SelectTrigger className="bg-white border border-slate-200 rounded-lg px-3 py-1.5 text-[12px] text-slate-650 h-9 font-bold w-28">
+            <SelectTrigger className="bg-white border border-slate-200 rounded-lg px-3 py-1.5 text-[12px] text-slate-600 h-9 font-bold w-28">
               <SelectValue placeholder="Sort" />
             </SelectTrigger>
             <SelectContent>
@@ -117,7 +117,7 @@ export default function StudentAssignmentDashboard() {
               <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Pending</span>
               <Clock size={16} className="text-[#FF6200]" />
             </div>
-            <div className="text-[26px] font-black text-slate-850 leading-none">{stats.pending}</div>
+            <div className="text-[26px] font-black text-slate-900 leading-none">{stats.pending}</div>
           </CardContent>
         </Card>
         {/* Submitted */}
@@ -127,7 +127,7 @@ export default function StudentAssignmentDashboard() {
               <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Submitted</span>
               <Send size={16} className="text-[#6C1D5F]" />
             </div>
-            <div className="text-[26px] font-black text-slate-850 leading-none">{stats.submitted}</div>
+            <div className="text-[26px] font-black text-slate-900 leading-none">{stats.submitted}</div>
           </CardContent>
         </Card>
         {/* Reviewed */}
@@ -137,7 +137,7 @@ export default function StudentAssignmentDashboard() {
               <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Reviewed</span>
               <CheckCircle size={16} className="text-emerald-500" />
             </div>
-            <div className="text-[26px] font-black text-slate-850 leading-none">{stats.reviewed}</div>
+            <div className="text-[26px] font-black text-slate-900 leading-none">{stats.reviewed}</div>
           </CardContent>
         </Card>
         {/* Overdue */}
@@ -147,7 +147,7 @@ export default function StudentAssignmentDashboard() {
               <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Overdue</span>
               <AlertTriangle size={16} className="text-rose-500" />
             </div>
-            <div className="text-[26px] font-black text-slate-850 leading-none">{stats.overdue}</div>
+            <div className="text-[26px] font-black text-slate-900 leading-none">{stats.overdue}</div>
           </CardContent>
         </Card>
         {/* Late Submitted */}
@@ -157,7 +157,7 @@ export default function StudentAssignmentDashboard() {
               <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Late Submitted</span>
               <AlertTriangle size={16} className="text-amber-500" />
             </div>
-            <div className="text-[26px] font-black text-slate-850 leading-none">{stats.lateSubmitted}</div>
+            <div className="text-[26px] font-black text-slate-900 leading-none">{stats.lateSubmitted}</div>
           </CardContent>
         </Card>
       </div>

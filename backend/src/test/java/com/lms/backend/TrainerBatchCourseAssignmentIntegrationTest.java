@@ -57,7 +57,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "app.security.seed-default-users=true",
         "app.security.seed-default-password=Xebia@2024",
         "app.security.jwt-secret=xebia-enterprise-lms-integration-test-secret-key-2026-secure-min-len",
-        "app.security.rate-limit.enabled=false"
+        "app.security.rate-limit.enabled=false",
+        "app.storage.provider=local"
 })
 @SuppressWarnings("null")
 class TrainerBatchCourseAssignmentIntegrationTest {

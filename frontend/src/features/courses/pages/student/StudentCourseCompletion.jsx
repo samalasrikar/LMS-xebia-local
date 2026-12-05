@@ -167,7 +167,7 @@ export default function StudentCourseCompletion() {
   ];
 
   return (
-    <div className="max-w-[800px] w-full mx-auto px-6 md:px-8 py-10 space-y-8 animate-fadeIn relative">
+    <div className="max-w-[800px] w-full mx-auto py-4 space-y-8 animate-fadeIn relative">
       {/* Confetti Animation */}
       <ConfettiParticles />
 

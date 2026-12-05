@@ -514,7 +514,7 @@ export default function ImportQuiz() {
                 className={`border-2 border-dashed rounded-xl p-10 flex flex-col items-center justify-center text-center transition-all cursor-pointer ${
                   isDragActive 
                     ? "border-[#6C1D5F] bg-[#6C1D5F]/5" 
-                    : "border-slate-200 hover:border-slate-350 bg-white hover:bg-slate-50/20"
+                    : "border-slate-200 hover:border-slate-300 bg-white hover:bg-slate-50/20"
                 }`}
                 onDragEnter={handleDrag}
                 onDragLeave={handleDrag}
@@ -528,7 +528,7 @@ export default function ImportQuiz() {
                 <h4 className="text-sm font-black text-slate-700">Upload Quiz Spreadsheet</h4>
                 <p className="text-xs text-slate-400 mt-1 mb-5 max-w-sm">Drag and drop your spreadsheet here, or <span className="text-[#6C1D5F] font-bold underline">browse files</span>.</p>
                 
-                <div className="flex gap-4 text-[10px] text-slate-405 font-bold uppercase tracking-wider">
+                <div className="flex gap-4 text-[10px] text-slate-400 font-bold uppercase tracking-wider">
                   <span className="flex items-center gap-1"><CheckCircle2 size={12} className="text-emerald-500" /> .xlsx</span>
                   <span className="flex items-center gap-1"><CheckCircle2 size={12} className="text-emerald-500" /> .xls</span>
                   <span className="flex items-center gap-1"><CheckCircle2 size={12} className="text-emerald-500" /> MAX 10MB</span>
@@ -569,7 +569,7 @@ export default function ImportQuiz() {
               <div className="flex justify-end gap-3 pt-2">
                 <button
                   onClick={() => navigate("/trainer/quizzes")}
-                  className="px-6 py-2.5 text-slate-650 hover:bg-slate-100 rounded-lg font-bold text-xs transition-all cursor-pointer"
+                  className="px-6 py-2.5 text-slate-600 hover:bg-slate-100 rounded-lg font-bold text-xs transition-all cursor-pointer"
                 >
                   Cancel
                 </button>
@@ -696,7 +696,7 @@ export default function ImportQuiz() {
               <div className="flex gap-2 flex-wrap">
                 {["All", "Valid", "Invalid", "Warnings"].map(f => {
                   let badgeVal = totalQuestions;
-                  let colorClass = "bg-slate-100 text-slate-650";
+                  let colorClass = "bg-slate-100 text-slate-600";
                   if (f === "Valid") { badgeVal = validQuestions; colorClass = "bg-emerald-100 text-emerald-800"; }
                   if (f === "Invalid") { badgeVal = invalidQuestions; colorClass = "bg-red-100 text-red-800"; }
                   if (f === "Warnings") { badgeVal = duplicateQuestionsCount; colorClass = "bg-amber-100 text-amber-800"; }
@@ -813,25 +813,25 @@ export default function ImportQuiz() {
                           <div className="grid grid-cols-2 gap-2 text-[11px]">
                             <input 
                               placeholder="Option A" 
-                              className="px-2 py-1 border border-slate-200 rounded-md outline-none text-slate-650"
+                              className="px-2 py-1 border border-slate-200 rounded-md outline-none text-slate-600"
                               value={editOptA}
                               onChange={(e) => setEditOptA(e.target.value)}
                             />
                             <input 
                               placeholder="Option B" 
-                              className="px-2 py-1 border border-slate-200 rounded-md outline-none text-slate-650"
+                              className="px-2 py-1 border border-slate-200 rounded-md outline-none text-slate-600"
                               value={editOptB}
                               onChange={(e) => setEditOptB(e.target.value)}
                             />
                             <input 
                               placeholder="Option C" 
-                              className="px-2 py-1 border border-slate-200 rounded-md outline-none text-slate-650"
+                              className="px-2 py-1 border border-slate-200 rounded-md outline-none text-slate-600"
                               value={editOptC}
                               onChange={(e) => setEditOptC(e.target.value)}
                             />
                             <input 
                               placeholder="Option D" 
-                              className="px-2 py-1 border border-slate-200 rounded-md outline-none text-slate-650"
+                              className="px-2 py-1 border border-slate-200 rounded-md outline-none text-slate-600"
                               value={editOptD}
                               onChange={(e) => setEditOptD(e.target.value)}
                             />
@@ -841,7 +841,7 @@ export default function ImportQuiz() {
                             <div className="flex items-center gap-1 text-[11px] text-slate-500">
                               <span>Correct Option:</span>
                               <Select value={editAns} onValueChange={setEditAns}>
-                                <SelectTrigger className="px-2 py-0.5 border border-slate-200 rounded cursor-pointer text-slate-750 font-bold bg-white h-7 w-16">
+                                <SelectTrigger className="px-2 py-0.5 border border-slate-200 rounded cursor-pointer text-slate-700 font-bold bg-white h-7 w-16">
                                   <SelectValue placeholder="A" />
                                 </SelectTrigger>
                                 <SelectContent>
@@ -870,7 +870,7 @@ export default function ImportQuiz() {
                         </div>
                       ) : (
                         <div className="space-y-4">
-                          <h4 className="text-xs font-black text-slate-750 leading-relaxed">{q.question}</h4>
+                          <h4 className="text-xs font-black text-slate-700 leading-relaxed">{q.question}</h4>
                           
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                             {["A", "B", "C", "D"].map(optKey => {
@@ -931,21 +931,21 @@ export default function ImportQuiz() {
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <div>
-                  <h4 className="text-[10px] text-slate-405 font-bold uppercase tracking-wider">Quiz Name</h4>
+                  <h4 className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">Quiz Name</h4>
                   <p className="text-xs font-bold text-slate-800 mt-1">{quizName}</p>
                 </div>
                 <div>
-                  <h4 className="text-[10px] text-slate-405 font-bold uppercase tracking-wider">Description</h4>
+                  <h4 className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">Description</h4>
                   <p className="text-xs text-slate-500 mt-1 leading-relaxed">{description || "No description provided."}</p>
                 </div>
                 <div>
-                  <h4 className="text-[10px] text-slate-405 font-bold uppercase tracking-wider">Course Module</h4>
+                  <h4 className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">Course Module</h4>
                   <p className="text-xs text-slate-700 mt-1 font-semibold">
                     {courses.find(c => c.id === selectedCourse)?.title || selectedCourse}
                   </p>
                 </div>
                 <div>
-                  <h4 className="text-[10px] text-slate-405 font-bold uppercase tracking-wider">Assignment Scope</h4>
+                  <h4 className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">Assignment Scope</h4>
                   <p className="text-xs text-slate-700 mt-1 font-semibold">
                     {scope}
                     {scope === "Specific Batches" && selectedBatches.length > 0 && ` (${selectedBatches.join(", ")})`}
@@ -953,13 +953,13 @@ export default function ImportQuiz() {
                   </p>
                 </div>
                  <div>
-                  <h4 className="text-[10px] text-slate-405 font-bold uppercase tracking-wider">Quiz Parameters</h4>
+                  <h4 className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">Quiz Parameters</h4>
                   <p className="text-xs text-slate-700 mt-1 font-semibold">
                     {duration} Mins | Passing {passingMarksPercent}%
                   </p>
                 </div>
                 <div>
-                  <h4 className="text-[10px] text-slate-405 font-bold uppercase tracking-wider">Imported Questions</h4>
+                  <h4 className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">Imported Questions</h4>
                   <p className="text-xs text-slate-700 mt-1 font-bold text-emerald-600">{totalQuestions} Valid Questions</p>
                 </div>
               </div>
@@ -967,7 +967,7 @@ export default function ImportQuiz() {
 
             {/* Warn if there are duplicates */}
             {duplicateQuestionsCount > 0 && (
-              <div className="p-4 bg-amber-50 text-amber-800 text-xs font-semibold rounded-xl border border-amber-250/50 flex items-start gap-2.5">
+              <div className="p-4 bg-amber-50 text-amber-800 text-xs font-semibold rounded-xl border border-amber-200 flex items-start gap-2.5">
                 <AlertCircle size={16} className="mt-0.5 text-amber-600 flex-shrink-0" />
                 <div>
                   <p className="font-bold">Duplicate Warning</p>
@@ -980,7 +980,7 @@ export default function ImportQuiz() {
             <div className="flex justify-between pt-2">
               <button
                 onClick={() => setStep(3)}
-                className="px-6 py-2.5 border border-slate-200 text-slate-650 hover:bg-slate-50 font-bold rounded-lg text-xs cursor-pointer flex items-center gap-1"
+                className="px-6 py-2.5 border border-slate-200 text-slate-600 hover:bg-slate-50 font-bold rounded-lg text-xs cursor-pointer flex items-center gap-1"
               >
                 <ChevronLeft size={14} /> Back to Preview
               </button>
@@ -988,7 +988,7 @@ export default function ImportQuiz() {
               <div className="flex gap-2">
                 <button
                   onClick={() => handlePublish("Draft")}
-                  className="px-5 py-2.5 border border-slate-250 text-slate-700 font-bold rounded-lg hover:bg-slate-50 text-xs cursor-pointer"
+                  className="px-5 py-2.5 border border-slate-200 text-slate-700 font-bold rounded-lg hover:bg-slate-50 text-xs cursor-pointer"
                 >
                   Save Draft
                 </button>
@@ -1027,7 +1027,7 @@ export default function ImportQuiz() {
               </div>
               <div>
                 <span className="text-[10px] text-slate-400 font-bold uppercase">TARGET COURSE</span>
-                <p className="font-bold text-slate-750 mt-0.5 line-clamp-1">
+                <p className="font-bold text-slate-700 mt-0.5 line-clamp-1">
                   {courses.find(c => c.id === selectedCourse)?.title || selectedCourse}
                 </p>
               </div>

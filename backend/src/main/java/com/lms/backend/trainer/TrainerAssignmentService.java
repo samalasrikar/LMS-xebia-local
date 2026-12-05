@@ -26,14 +26,12 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 
 /**
@@ -69,11 +67,18 @@ public class TrainerAssignmentService {
         this.courseEnrolmentRepository = courseEnrolmentRepository;
     }
 
+    @NonNull
     public TrainerAssignmentsWorkspaceResponse getTrainerAssignmentsWorkspace(@NonNull String rawTrainerId) {
         AuthContextUtils.requireAnyRoleIfAuthenticated("ADMIN");
         String trainerId = requireNonBlankId(rawTrainerId, "Trainer ID is required");
-        Trainer trainer = trainerRepository.findById(trainerId)
-                .orElseThrow(() -> new ResourceNotFoundException("Trainer not found with id: " + trainerId));
+        Trainer trainer = trainerRepository.findById(trainerId).orElse(null);
+        if (trainer == null) {
+            throw new ResourceNotFoundException("Trainer not found with id: " + trainerId);
+        }
+        String entityTrainerId = trainer.getId();
+        String resolvedTrainerId = (entityTrainerId != null && !entityTrainerId.isBlank())
+                ? entityTrainerId
+                : trainerId;
 
         List<Batch> allBatches = batchRepository.findAll();
         allBatches.sort(Comparator.comparing(
@@ -83,9 +88,10 @@ public class TrainerAssignmentService {
         Map<String, Batch> batchById = new LinkedHashMap<>();
         List<String> batchIds = new ArrayList<>(allBatches.size());
         for (Batch batch : allBatches) {
-            if (batch.getId() != null) {
-                batchById.put(batch.getId(), batch);
-                batchIds.add(batch.getId());
+            String batchId = batch.getId();
+            if (batchId != null) {
+                batchById.put(batchId, batch);
+                batchIds.add(batchId);
             }
         }
 
@@ -97,16 +103,19 @@ public class TrainerAssignmentService {
         Set<Long> courseIds = new LinkedHashSet<>();
         Set<String> trainerIds = new LinkedHashSet<>();
         for (BatchCourse bc : allBatchCourses) {
-            if (bc.getCourseId() != null) {
-                courseIds.add(bc.getCourseId());
+            Long courseId = bc.getCourseId();
+            if (courseId != null) {
+                courseIds.add(courseId);
             }
         }
         for (TrainerAssignment ta : allActiveAssignments) {
-            if (ta.getCourseId() != null) {
-                courseIds.add(ta.getCourseId());
+            Long courseId = ta.getCourseId();
+            if (courseId != null) {
+                courseIds.add(courseId);
             }
-            if (ta.getTrainerId() != null) {
-                trainerIds.add(ta.getTrainerId());
+            String taTrainerId = ta.getTrainerId();
+            if (taTrainerId != null) {
+                trainerIds.add(taTrainerId);
             }
         }
 
@@ -115,8 +124,10 @@ public class TrainerAssignmentService {
 
         Map<String, List<Long>> courseIdsByBatch = new HashMap<>();
         for (BatchCourse bc : allBatchCourses) {
-            if (bc.getBatchId() != null && bc.getCourseId() != null) {
-                courseIdsByBatch.computeIfAbsent(bc.getBatchId(), k -> new ArrayList<>()).add(bc.getCourseId());
+            String bcBatchId = bc.getBatchId();
+            Long bcCourseId = bc.getCourseId();
+            if (bcBatchId != null && bcCourseId != null) {
+                courseIdsByBatch.computeIfAbsent(bcBatchId, k -> new ArrayList<>()).add(bcCourseId);
             }
         }
 
@@ -124,14 +135,16 @@ public class TrainerAssignmentService {
         Map<String, Map<Long, List<TrainerAssignment>>> assignmentsByBatchCourse = new HashMap<>();
         List<TrainerAssignment> targetTrainerAssignments = new ArrayList<>();
         for (TrainerAssignment ta : allActiveAssignments) {
-            if (ta.getBatchId() == null || ta.getCourseId() == null) {
+            String taBatchId = ta.getBatchId();
+            Long taCourseId = ta.getCourseId();
+            if (taBatchId == null || taCourseId == null) {
                 continue;
             }
             assignmentsByBatchCourse
-                    .computeIfAbsent(ta.getBatchId(), k -> new HashMap<>())
-                    .computeIfAbsent(ta.getCourseId(), k -> new ArrayList<>())
+                    .computeIfAbsent(taBatchId, k -> new HashMap<>())
+                    .computeIfAbsent(taCourseId, k -> new ArrayList<>())
                     .add(ta);
-            if (trainerId.equalsIgnoreCase(ta.getTrainerId())) {
+            if (resolvedTrainerId.equalsIgnoreCase(ta.getTrainerId())) {
                 targetTrainerAssignments.add(ta);
             }
         }
@@ -139,11 +152,13 @@ public class TrainerAssignmentService {
         Set<String> assignedBatchIds = new LinkedHashSet<>();
         Set<Long> uniqueCourseIds = new LinkedHashSet<>();
         for (TrainerAssignment ta : targetTrainerAssignments) {
-            if (ta.getBatchId() != null) {
-                assignedBatchIds.add(ta.getBatchId());
+            String taBatchId = ta.getBatchId();
+            Long taCourseId = ta.getCourseId();
+            if (taBatchId != null) {
+                assignedBatchIds.add(taBatchId);
             }
-            if (ta.getCourseId() != null) {
-                uniqueCourseIds.add(ta.getCourseId());
+            if (taCourseId != null) {
+                uniqueCourseIds.add(taCourseId);
             }
         }
 
@@ -162,25 +177,33 @@ public class TrainerAssignmentService {
             List<BatchCourseOptionView> courseViews = new ArrayList<>(batchCourseIds.size());
             int assignedCountInBatch = 0;
             for (Long courseId : batchCourseIds) {
+                if (courseId == null) {
+                    continue;
+                }
                 List<TrainerAssignment> rowList = byCourse.getOrDefault(courseId, List.of());
                 List<CoTrainerSummary> coTrainers = new ArrayList<>(rowList.size());
                 TrainerAssignment targetMatch = null;
                 for (TrainerAssignment row : rowList) {
-                    if (trainerId.equalsIgnoreCase(row.getTrainerId())) {
+                    if (row == null) {
+                        continue;
+                    }
+                    if (resolvedTrainerId.equalsIgnoreCase(row.getTrainerId())) {
                         targetMatch = row;
                     }
                     Trainer matchedTrainer = trainerById.get(row.getTrainerId());
                     coTrainers.add(toCoTrainerSummary(row, matchedTrainer));
                 }
-                coTrainers.sort(Comparator.comparing(
-                        t -> t.name() != null ? t.name() : "",
-                        String.CASE_INSENSITIVE_ORDER));
+                coTrainers.sort(CoTrainerSummary::compareByName);
                 if (targetMatch != null) {
                     assignedCountInBatch++;
                 }
+                String courseTitleLabel = courseTitleById.get(courseId);
+                if (courseTitleLabel == null) {
+                    courseTitleLabel = "Course #" + courseId;
+                }
                 courseViews.add(new BatchCourseOptionView(
                         courseId,
-                        courseTitleById.getOrDefault(courseId, "Course #" + courseId),
+                        courseTitleLabel,
                         targetMatch != null,
                         targetMatch != null ? targetMatch.getId() : null,
                         targetMatch != null ? targetMatch.getAssignedAt() : null,
@@ -188,17 +211,16 @@ public class TrainerAssignmentService {
                         coTrainers
                 ));
             }
-            courseViews.sort(Comparator.comparing(
-                    c -> c.courseTitle() != null ? c.courseTitle() : "",
-                    String.CASE_INSENSITIVE_ORDER));
+            courseViews.sort(BatchCourseOptionView::compareByCourseTitle);
 
             int enrolledCount = batch.getStudentIds() != null
                     ? batch.getStudentIds().size()
                     : (batch.getEnrolled() != null ? batch.getEnrolled() : 0);
 
+            String bName = batch.getName();
             batchGroups.add(new TrainerBatchWorkspaceGroup(
                     batchId,
-                    batch.getName() != null ? batch.getName() : batchId,
+                    bName != null ? bName : batchId,
                     batch.getStatus(),
                     batch.getStartDate(),
                     batch.getEndDate(),
@@ -209,7 +231,7 @@ public class TrainerAssignmentService {
         }
 
         return new TrainerAssignmentsWorkspaceResponse(
-                trainer.getId(),
+                resolvedTrainerId,
                 trainer.getName(),
                 trainer.getEmail(),
                 trainer.getSpecialization(),
@@ -223,25 +245,34 @@ public class TrainerAssignmentService {
         );
     }
 
+    @NonNull
     public BatchCourseTrainersWorkspaceResponse getBatchCourseTrainersWorkspace(@NonNull String rawBatchId) {
         AuthContextUtils.requireAnyRoleIfAuthenticated("ADMIN");
         String batchId = requireNonBlankId(rawBatchId, "Batch ID is required");
-        Batch batch = batchRepository.findById(batchId)
-                .orElseThrow(() -> new ResourceNotFoundException("Batch not found with id: " + batchId));
+        Batch batch = batchRepository.findById(batchId).orElse(null);
+        if (batch == null) {
+            throw new ResourceNotFoundException("Batch not found with id: " + batchId);
+        }
+        String entityBatchId = batch.getId();
+        String resolvedBatchId = (entityBatchId != null && !entityBatchId.isBlank()) ? entityBatchId : batchId;
+        String batchNameRaw = batch.getName();
+        String resolvedBatchName = batchNameRaw != null ? batchNameRaw : resolvedBatchId;
 
-        List<BatchCourse> batchCourses = batchCourseRepository.findByBatchId(batchId);
-        List<TrainerAssignment> activeAssignments = assignmentRepository.findByBatchIdAndActiveTrue(batchId);
+        List<BatchCourse> batchCourses = batchCourseRepository.findByBatchId(resolvedBatchId);
+        List<TrainerAssignment> activeAssignments = assignmentRepository.findByBatchIdAndActiveTrue(resolvedBatchId);
 
         Set<Long> courseIds = new LinkedHashSet<>();
         for (BatchCourse bc : batchCourses) {
-            if (bc.getCourseId() != null) {
-                courseIds.add(bc.getCourseId());
+            Long cid = bc.getCourseId();
+            if (cid != null) {
+                courseIds.add(cid);
             }
         }
         Set<String> trainerIds = new LinkedHashSet<>();
         for (TrainerAssignment ta : activeAssignments) {
-            if (ta.getTrainerId() != null) {
-                trainerIds.add(ta.getTrainerId());
+            String tid = ta.getTrainerId();
+            if (tid != null) {
+                trainerIds.add(tid);
             }
         }
 
@@ -250,43 +281,49 @@ public class TrainerAssignmentService {
 
         Map<Long, List<TrainerAssignment>> byCourse = new HashMap<>();
         for (TrainerAssignment ta : activeAssignments) {
-            if (ta.getCourseId() != null) {
-                byCourse.computeIfAbsent(ta.getCourseId(), k -> new ArrayList<>()).add(ta);
+            Long cid = ta.getCourseId();
+            if (cid != null) {
+                byCourse.computeIfAbsent(cid, k -> new ArrayList<>()).add(ta);
             }
         }
 
         List<BatchCourseTrainersView> courses = new ArrayList<>(courseIds.size());
         int unassignedCount = 0;
         for (Long courseId : courseIds) {
+            if (courseId == null) {
+                continue;
+            }
             List<TrainerAssignment> rows = byCourse.getOrDefault(courseId, List.of());
             List<CoTrainerSummary> trainers = new ArrayList<>(rows.size());
             for (TrainerAssignment row : rows) {
-                trainers.add(toCoTrainerSummary(row, trainerById.get(row.getTrainerId())));
+                if (row != null) {
+                    trainers.add(toCoTrainerSummary(row, trainerById.get(row.getTrainerId())));
+                }
             }
-            trainers.sort(Comparator.comparing(
-                    t -> t.name() != null ? t.name() : "",
-                    String.CASE_INSENSITIVE_ORDER));
+            trainers.sort(CoTrainerSummary::compareByName);
             if (trainers.isEmpty()) {
                 unassignedCount++;
             }
+            String courseTitleLabel = courseTitleById.get(courseId);
+            if (courseTitleLabel == null) {
+                courseTitleLabel = "Course #" + courseId;
+            }
             courses.add(new BatchCourseTrainersView(
                     courseId,
-                    courseTitleById.getOrDefault(courseId, "Course #" + courseId),
+                    courseTitleLabel,
                     trainers.size(),
                     trainers
             ));
         }
-        courses.sort(Comparator.comparing(
-                c -> c.courseTitle() != null ? c.courseTitle() : "",
-                String.CASE_INSENSITIVE_ORDER));
+        courses.sort(BatchCourseTrainersView::compareByCourseTitle);
 
         int enrolledCount = batch.getStudentIds() != null
                 ? batch.getStudentIds().size()
                 : (batch.getEnrolled() != null ? batch.getEnrolled() : 0);
 
         return new BatchCourseTrainersWorkspaceResponse(
-                batch.getId(),
-                batch.getName() != null ? batch.getName() : batch.getId(),
+                resolvedBatchId,
+                resolvedBatchName,
                 batch.getStatus(),
                 batch.getStartDate(),
                 batch.getEndDate(),
@@ -302,6 +339,7 @@ public class TrainerAssignmentService {
      * assignments for that trainer in other batches.
      */
     @Transactional
+    @NonNull
     public TrainerAssignmentsWorkspaceResponse setBatchCoursesForTrainer(
             @NonNull String rawTrainerId,
             @NonNull String rawBatchId,
@@ -310,20 +348,28 @@ public class TrainerAssignmentService {
         String trainerId = requireNonBlankId(rawTrainerId, "Trainer ID is required");
         String batchId = requireNonBlankId(rawBatchId, "Batch ID is required for teaching assignments");
 
-        Trainer trainer = trainerRepository.findById(trainerId)
-                .orElseThrow(() -> new ResourceNotFoundException("Trainer not found with id: " + trainerId));
-        Batch batch = batchRepository.findById(batchId)
-                .orElseThrow(() -> new ResourceNotFoundException("Batch not found with id: " + batchId));
+        Trainer trainer = trainerRepository.findById(trainerId).orElse(null);
+        if (trainer == null) {
+            throw new ResourceNotFoundException("Trainer not found with id: " + trainerId);
+        }
+        Batch batch = batchRepository.findById(batchId).orElse(null);
+        if (batch == null) {
+            throw new ResourceNotFoundException("Batch not found with id: " + batchId);
+        }
 
         Set<Long> desiredCourseIds = sanitizeCourseIds(requestedCourseIds);
         validateCoursesBelongToBatch(batch, desiredCourseIds);
 
+        String entityTrainerId = trainer.getId();
+        String resolvedTrainerId = (entityTrainerId != null && !entityTrainerId.isBlank())
+                ? entityTrainerId
+                : trainerId;
         String actor = resolveActorIdentifier();
-        syncSingleTrainerBatchCourses(trainer.getId(), batchId, desiredCourseIds, actor);
+        syncSingleTrainerBatchCourses(resolvedTrainerId, batchId, desiredCourseIds, actor);
 
         log.info("Updated teaching assignments for trainer={} batch={} courses={}",
-                trainer.getId(), batchId, desiredCourseIds);
-        return getTrainerAssignmentsWorkspace(trainer.getId());
+                resolvedTrainerId, batchId, desiredCourseIds);
+        return getTrainerAssignmentsWorkspace(resolvedTrainerId);
     }
 
     /**
@@ -331,13 +377,20 @@ public class TrainerAssignmentService {
      * across multiple batches in the Manage Assignments modal.
      */
     @Transactional
+    @NonNull
     public TrainerAssignmentsWorkspaceResponse replaceTrainerAssignments(
             @NonNull String rawTrainerId,
             @Nullable Collection<TrainerAssignmentPairInput> batchSelections) {
         AuthContextUtils.requireAnyRoleIfAuthenticated("ADMIN");
         String trainerId = requireNonBlankId(rawTrainerId, "Trainer ID is required");
-        Trainer trainer = trainerRepository.findById(trainerId)
-                .orElseThrow(() -> new ResourceNotFoundException("Trainer not found with id: " + trainerId));
+        Trainer trainer = trainerRepository.findById(trainerId).orElse(null);
+        if (trainer == null) {
+            throw new ResourceNotFoundException("Trainer not found with id: " + trainerId);
+        }
+        String entityTrainerId = trainer.getId();
+        String resolvedTrainerId = (entityTrainerId != null && !entityTrainerId.isBlank())
+                ? entityTrainerId
+                : trainerId;
 
         Map<String, Set<Long>> desiredByBatch = new LinkedHashMap<>();
         if (batchSelections != null) {
@@ -355,26 +408,34 @@ public class TrainerAssignmentService {
 
         if (!desiredByBatch.isEmpty()) {
             Map<String, Batch> batchMap = new HashMap<>();
-            for (Batch b : batchRepository.findAllById(desiredByBatch.keySet())) {
-                if (b.getId() != null) {
-                    batchMap.put(b.getId(), b);
+            List<String> requestedBatchIds = new ArrayList<>(desiredByBatch.keySet());
+            for (Batch b : batchRepository.findAllById(requestedBatchIds)) {
+                String bId = b != null ? b.getId() : null;
+                if (b != null && bId != null) {
+                    batchMap.put(bId, b);
                 }
             }
             for (Map.Entry<String, Set<Long>> entry : desiredByBatch.entrySet()) {
-                Batch batch = batchMap.get(entry.getKey());
+                String entryBatchId = entry.getKey();
+                if (entryBatchId == null) {
+                    continue;
+                }
+                Batch batch = batchMap.get(entryBatchId);
                 if (batch == null) {
-                    throw new ResourceNotFoundException("Batch not found with id: " + entry.getKey());
+                    throw new ResourceNotFoundException("Batch not found with id: " + entryBatchId);
                 }
                 validateCoursesBelongToBatch(batch, entry.getValue());
             }
         }
 
         String actor = resolveActorIdentifier();
-        List<TrainerAssignment> existingAll = assignmentRepository.findByTrainerId(trainer.getId());
+        List<TrainerAssignment> existingAll = assignmentRepository.findByTrainerId(resolvedTrainerId);
         Map<String, TrainerAssignment> existingByKey = new HashMap<>(existingAll.size() * 2);
         for (TrainerAssignment ta : existingAll) {
-            if (ta.getBatchId() != null && ta.getCourseId() != null) {
-                existingByKey.put(tupleKey(ta.getBatchId(), ta.getCourseId()), ta);
+            String taBatchId = ta.getBatchId();
+            Long taCourseId = ta.getCourseId();
+            if (taBatchId != null && taCourseId != null) {
+                existingByKey.put(tupleKey(taBatchId, taCourseId), ta);
             }
         }
 
@@ -382,13 +443,20 @@ public class TrainerAssignmentService {
         List<TrainerAssignment> toSave = new ArrayList<>();
         for (Map.Entry<String, Set<Long>> entry : desiredByBatch.entrySet()) {
             String batchId = entry.getKey();
-            for (Long courseId : entry.getValue()) {
+            Set<Long> desiredCourses = entry.getValue();
+            if (batchId == null || desiredCourses == null) {
+                continue;
+            }
+            for (Long courseId : desiredCourses) {
+                if (courseId == null) {
+                    continue;
+                }
                 String key = tupleKey(batchId, courseId);
                 desiredKeys.add(key);
                 TrainerAssignment existing = existingByKey.get(key);
                 if (existing == null) {
                     toSave.add(TrainerAssignment.builder()
-                            .trainerId(trainer.getId())
+                            .trainerId(resolvedTrainerId)
                             .batchId(batchId)
                             .courseId(courseId)
                             .active(true)
@@ -405,10 +473,12 @@ public class TrainerAssignmentService {
         }
 
         for (TrainerAssignment existing : existingAll) {
-            if (existing.getBatchId() == null || existing.getCourseId() == null) {
+            String existingBatchId = existing.getBatchId();
+            Long existingCourseId = existing.getCourseId();
+            if (existingBatchId == null || existingCourseId == null) {
                 continue;
             }
-            String key = tupleKey(existing.getBatchId(), existing.getCourseId());
+            String key = tupleKey(existingBatchId, existingCourseId);
             if (!desiredKeys.contains(key) && existing.isActive()) {
                 existing.setActive(false);
                 existing.setStatus(TrainerAssignment.STATUS_INACTIVE);
@@ -420,7 +490,7 @@ public class TrainerAssignmentService {
             assignmentRepository.saveAll(toSave);
             assignmentRepository.flush();
         }
-        return getTrainerAssignmentsWorkspace(trainer.getId());
+        return getTrainerAssignmentsWorkspace(resolvedTrainerId);
     }
 
     /**
@@ -428,6 +498,7 @@ public class TrainerAssignmentService {
      * other courses in that batch.
      */
     @Transactional
+    @NonNull
     public BatchCourseTrainersWorkspaceResponse setTrainersForBatchCourse(
             @NonNull String rawBatchId,
             @Nullable Long courseId,
@@ -437,8 +508,10 @@ public class TrainerAssignmentService {
         if (courseId == null || courseId <= 0) {
             throw new BadRequestException("Course ID is required");
         }
-        Batch batch = batchRepository.findById(batchId)
-                .orElseThrow(() -> new ResourceNotFoundException("Batch not found with id: " + batchId));
+        Batch batch = batchRepository.findById(batchId).orElse(null);
+        if (batch == null) {
+            throw new ResourceNotFoundException("Batch not found with id: " + batchId);
+        }
 
         validateCoursesBelongToBatch(batch, Set.of(courseId));
 
@@ -463,13 +536,16 @@ public class TrainerAssignmentService {
         if (inputs == null) {
             return;
         }
-        Batch batch = batchRepository.findById(batchId)
-                .orElseThrow(() -> new ResourceNotFoundException("Batch not found with id: " + batchId));
+        Batch batch = batchRepository.findById(batchId).orElse(null);
+        if (batch == null) {
+            throw new ResourceNotFoundException("Batch not found with id: " + batchId);
+        }
 
         Set<Long> validBatchCourses = new LinkedHashSet<>();
         for (BatchCourse bc : batchCourseRepository.findByBatchId(batchId)) {
-            if (bc.getCourseId() != null) {
-                validBatchCourses.add(bc.getCourseId());
+            Long bcCourseId = bc.getCourseId();
+            if (bcCourseId != null) {
+                validBatchCourses.add(bcCourseId);
             }
         }
 
@@ -479,47 +555,55 @@ public class TrainerAssignmentService {
             if (input == null || input.courseId() == null) {
                 continue;
             }
-            if (!validBatchCourses.contains(input.courseId())) {
+            Long inputCourseId = input.courseId();
+            if (!validBatchCourses.contains(inputCourseId)) {
                 throw new BadRequestException(
-                        "Cannot assign trainer to course #" + input.courseId()
+                        "Cannot assign trainer to course #" + inputCourseId
                                 + " because it is not assigned to batch "
                                 + (batch.getName() != null ? batch.getName() : batchId));
             }
             Set<String> ids = sanitizeStringIds(input.trainerIds());
-            desiredByCourse.put(input.courseId(), ids);
+            desiredByCourse.put(inputCourseId, ids);
             allRequestedTrainerIds.addAll(ids);
         }
         validateTrainersExist(allRequestedTrainerIds);
 
         String actor = resolveActorIdentifier();
         for (Map.Entry<Long, Set<String>> entry : desiredByCourse.entrySet()) {
-            syncSingleBatchCourseTrainers(batchId, entry.getKey(), entry.getValue(), actor);
+            Long entryCourseId = entry.getKey();
+            Set<String> entryTrainerIds = entry.getValue();
+            if (entryCourseId != null && entryTrainerIds != null) {
+                syncSingleBatchCourseTrainers(batchId, entryCourseId, entryTrainerIds, actor);
+            }
         }
     }
 
     /**
      * Checks active trainer assignments that would be orphaned by removing courses from {@code batchId}.
      */
+    @NonNull
     public List<AffectedTrainerAssignment> findActiveAffectedAssignments(
             @NonNull String batchId,
             @Nullable Collection<Long> removedCourseIds) {
         if (removedCourseIds == null || removedCourseIds.isEmpty()) {
-            return List.of();
+            return new ArrayList<>(0);
         }
         List<TrainerAssignment> activeRows =
                 assignmentRepository.findByBatchIdAndCourseIdInAndActiveTrue(batchId, removedCourseIds);
         if (activeRows.isEmpty()) {
-            return List.of();
+            return new ArrayList<>(0);
         }
 
         Set<Long> courseIds = new LinkedHashSet<>();
         Set<String> trainerIds = new LinkedHashSet<>();
         for (TrainerAssignment row : activeRows) {
-            if (row.getCourseId() != null) {
-                courseIds.add(row.getCourseId());
+            Long cid = row.getCourseId();
+            if (cid != null) {
+                courseIds.add(cid);
             }
-            if (row.getTrainerId() != null) {
-                trainerIds.add(row.getTrainerId());
+            String tid = row.getTrainerId();
+            if (tid != null) {
+                trainerIds.add(tid);
             }
         }
 
@@ -528,18 +612,25 @@ public class TrainerAssignmentService {
 
         List<AffectedTrainerAssignment> affected = new ArrayList<>(activeRows.size());
         for (TrainerAssignment row : activeRows) {
-            Trainer trainer = trainerById.get(row.getTrainerId());
+            String tid = row.getTrainerId();
+            String safeTrainerId = tid != null ? tid : "";
+            Long cid = row.getCourseId();
+            String courseLabel = cid != null
+                    ? courseTitleById.getOrDefault(cid, "Course #" + cid)
+                    : "";
+            Trainer trainer = tid != null ? trainerById.get(tid) : null;
+            String trainerName = trainer != null && trainer.getName() != null
+                    ? trainer.getName()
+                    : safeTrainerId;
             affected.add(new AffectedTrainerAssignment(
                     row.getId(),
-                    row.getCourseId(),
-                    courseTitleById.getOrDefault(row.getCourseId(), "Course #" + row.getCourseId()),
-                    row.getTrainerId(),
-                    trainer != null && trainer.getName() != null ? trainer.getName() : row.getTrainerId()
+                    cid,
+                    courseLabel,
+                    safeTrainerId,
+                    trainerName
             ));
         }
-        affected.sort(Comparator
-                .comparing(AffectedTrainerAssignment::courseTitle, String.CASE_INSENSITIVE_ORDER)
-                .thenComparing(AffectedTrainerAssignment::trainerName, String.CASE_INSENSITIVE_ORDER));
+        affected.sort(AffectedTrainerAssignment::compareByCourseAndTrainer);
         return affected;
     }
 
@@ -582,42 +673,47 @@ public class TrainerAssignmentService {
      * Computes exact scoped learner IDs reachable by a trainer through active {@code (batch, course)}
      * assignments: learner must be a member of the batch AND actively enrolled in the taught course.
      */
+    @NonNull
     public Set<String> resolveScopedLearnerIdsForTrainer(@NonNull Collection<String> trainerIds) {
         if (trainerIds.isEmpty()) {
-            return Set.of();
+            return new LinkedHashSet<>(0);
         }
         List<TrainerAssignment> activeAssignments = assignmentRepository.findByTrainerIdInAndActiveTrue(trainerIds);
         if (activeAssignments.isEmpty()) {
-            return Set.of();
+            return new LinkedHashSet<>(0);
         }
 
         Set<String> batchIds = new LinkedHashSet<>();
         Set<Long> courseIds = new LinkedHashSet<>();
         for (TrainerAssignment ta : activeAssignments) {
-            if (ta.getBatchId() != null) {
-                batchIds.add(ta.getBatchId());
+            String taBatchId = ta.getBatchId();
+            Long taCourseId = ta.getCourseId();
+            if (taBatchId != null) {
+                batchIds.add(taBatchId);
             }
-            if (ta.getCourseId() != null) {
-                courseIds.add(ta.getCourseId());
+            if (taCourseId != null) {
+                courseIds.add(taCourseId);
             }
         }
         if (batchIds.isEmpty() || courseIds.isEmpty()) {
-            return Set.of();
+            return new LinkedHashSet<>(0);
         }
 
         Map<String, Batch> batchMap = new HashMap<>();
         for (Batch b : batchRepository.findAllById(batchIds)) {
-            if (b.getId() != null) {
-                batchMap.put(b.getId(), b);
+            String bId = b != null ? b.getId() : null;
+            if (b != null && bId != null) {
+                batchMap.put(bId, b);
             }
         }
 
         return computeScopedLearnerIds(activeAssignments, batchMap, loadEnrolledLearnersByCourse(courseIds));
     }
 
+    @NonNull
     public Map<Long, Set<String>> loadEnrolledLearnersByCourse(@NonNull Collection<Long> courseIds) {
         if (courseIds.isEmpty()) {
-            return Map.of();
+            return new HashMap<>(0);
         }
         Map<Long, Set<String>> enrolledByCourse = new HashMap<>();
         for (Object[] row : courseEnrolmentRepository.findActiveCourseAndLearnerIdsByCourseIdIn(courseIds)) {
@@ -631,20 +727,23 @@ public class TrainerAssignmentService {
         return enrolledByCourse;
     }
 
+    @NonNull
     public static Set<String> computeScopedLearnerIds(
             @NonNull Collection<TrainerAssignment> activeAssignments,
             @NonNull Map<String, Batch> batchMap,
             @NonNull Map<Long, Set<String>> enrolledByCourse) {
         Set<String> scoped = new LinkedHashSet<>();
         for (TrainerAssignment ta : activeAssignments) {
-            if (!ta.isActive() || ta.getBatchId() == null || ta.getCourseId() == null) {
+            String taBatchId = ta.getBatchId();
+            Long taCourseId = ta.getCourseId();
+            if (!ta.isActive() || taBatchId == null || taCourseId == null) {
                 continue;
             }
-            Batch batch = batchMap.get(ta.getBatchId());
+            Batch batch = batchMap.get(taBatchId);
             if (batch == null || batch.getStudentIds() == null || batch.getStudentIds().isEmpty()) {
                 continue;
             }
-            Set<String> enrolledInCourse = enrolledByCourse.get(ta.getCourseId());
+            Set<String> enrolledInCourse = enrolledByCourse.get(taCourseId);
             if (enrolledInCourse == null || enrolledInCourse.isEmpty()) {
                 continue;
             }
@@ -658,9 +757,9 @@ public class TrainerAssignmentService {
     }
 
     private int countScopedLearners(
-            List<TrainerAssignment> assignments,
-            Map<String, Batch> batchById,
-            Set<Long> uniqueCourseIds) {
+            @NonNull List<TrainerAssignment> assignments,
+            @NonNull Map<String, Batch> batchById,
+            @NonNull Set<Long> uniqueCourseIds) {
         if (assignments.isEmpty() || uniqueCourseIds.isEmpty()) {
             return 0;
         }
@@ -676,13 +775,17 @@ public class TrainerAssignmentService {
         List<TrainerAssignment> existingRows = assignmentRepository.findByTrainerIdAndBatchId(trainerId, batchId);
         Map<Long, TrainerAssignment> existingByCourse = new HashMap<>(existingRows.size() * 2);
         for (TrainerAssignment row : existingRows) {
-            if (row.getCourseId() != null) {
-                existingByCourse.put(row.getCourseId(), row);
+            Long rowCourseId = row.getCourseId();
+            if (rowCourseId != null) {
+                existingByCourse.put(rowCourseId, row);
             }
         }
 
         List<TrainerAssignment> toSave = new ArrayList<>();
         for (Long courseId : desiredCourseIds) {
+            if (courseId == null) {
+                continue;
+            }
             TrainerAssignment existing = existingByCourse.get(courseId);
             if (existing == null) {
                 toSave.add(TrainerAssignment.builder()
@@ -702,8 +805,9 @@ public class TrainerAssignmentService {
         }
 
         for (TrainerAssignment existing : existingRows) {
-            if (existing.getCourseId() != null
-                    && !desiredCourseIds.contains(existing.getCourseId())
+            Long rowCourseId = existing.getCourseId();
+            if (rowCourseId != null
+                    && !desiredCourseIds.contains(rowCourseId)
                     && existing.isActive()) {
                 existing.setActive(false);
                 existing.setStatus(TrainerAssignment.STATUS_INACTIVE);
@@ -725,13 +829,17 @@ public class TrainerAssignmentService {
         List<TrainerAssignment> existingRows = assignmentRepository.findByBatchIdAndCourseId(batchId, courseId);
         Map<String, TrainerAssignment> existingByTrainer = new HashMap<>(existingRows.size() * 2);
         for (TrainerAssignment row : existingRows) {
-            if (row.getTrainerId() != null) {
-                existingByTrainer.put(row.getTrainerId(), row);
+            String rowTrainerId = row.getTrainerId();
+            if (rowTrainerId != null) {
+                existingByTrainer.put(rowTrainerId, row);
             }
         }
 
         List<TrainerAssignment> toSave = new ArrayList<>();
         for (String trainerId : desiredTrainerIds) {
+            if (trainerId == null) {
+                continue;
+            }
             TrainerAssignment existing = existingByTrainer.get(trainerId);
             if (existing == null) {
                 toSave.add(TrainerAssignment.builder()
@@ -751,8 +859,9 @@ public class TrainerAssignmentService {
         }
 
         for (TrainerAssignment existing : existingRows) {
-            if (existing.getTrainerId() != null
-                    && !desiredTrainerIds.contains(existing.getTrainerId())
+            String rowTrainerId = existing.getTrainerId();
+            if (rowTrainerId != null
+                    && !desiredTrainerIds.contains(rowTrainerId)
                     && existing.isActive()) {
                 existing.setActive(false);
                 existing.setStatus(TrainerAssignment.STATUS_INACTIVE);
@@ -766,21 +875,30 @@ public class TrainerAssignmentService {
         }
     }
 
-    private void validateCoursesBelongToBatch(@NonNull Batch batch, @NonNull Collection<Long> requestedCourseIds) {
-        if (requestedCourseIds.isEmpty()) {
+    private void validateCoursesBelongToBatch(
+            @NonNull Batch batch,
+            @Nullable Collection<Long> requestedCourseIds) {
+        if (requestedCourseIds == null || requestedCourseIds.isEmpty()) {
             return;
         }
-        String batchId = Objects.requireNonNull(batch.getId());
+        String batchId = batch.getId();
+        if (batchId == null || batchId.isBlank()) {
+            throw new BadRequestException("Batch ID is required");
+        }
         Set<Long> attachedCourseIds = new LinkedHashSet<>();
         for (BatchCourse bc : batchCourseRepository.findByBatchId(batchId)) {
-            if (bc.getCourseId() != null) {
-                attachedCourseIds.add(bc.getCourseId());
+            Long bcCourseId = bc.getCourseId();
+            if (bcCourseId != null) {
+                attachedCourseIds.add(bcCourseId);
             }
         }
 
         Map<Long, String> requestedTitles = loadCourseTitles(requestedCourseIds);
         String batchLabel = batch.getName() != null ? batch.getName() : batchId;
         for (Long cid : requestedCourseIds) {
+            if (cid == null) {
+                continue;
+            }
             if (!requestedTitles.containsKey(cid)) {
                 throw new BadRequestException("Referenced course does not exist: " + cid);
             }
@@ -807,9 +925,10 @@ public class TrainerAssignmentService {
         }
     }
 
+    @NonNull
     private Map<Long, String> loadCourseTitles(@NonNull Collection<Long> courseIds) {
         if (courseIds.isEmpty()) {
-            return Map.of();
+            return new HashMap<>(0);
         }
         Map<Long, String> map = new HashMap<>(courseIds.size() * 2);
         for (Object[] row : courseRepository.findIdAndTitleByIdIn(courseIds)) {
@@ -820,25 +939,32 @@ public class TrainerAssignmentService {
         return map;
     }
 
+    @NonNull
     private Map<String, Trainer> loadTrainerMap(@NonNull Collection<String> trainerIds) {
         if (trainerIds.isEmpty()) {
-            return Map.of();
+            return new HashMap<>(0);
         }
         Map<String, Trainer> map = new HashMap<>(trainerIds.size() * 2);
         for (Trainer trainer : trainerRepository.findAllById(trainerIds)) {
-            if (trainer != null && trainer.getId() != null) {
-                map.put(trainer.getId(), trainer);
+            String tid = trainer != null ? trainer.getId() : null;
+            if (trainer != null && tid != null) {
+                map.put(tid, trainer);
             }
         }
         return map;
     }
 
+    @NonNull
     private static CoTrainerSummary toCoTrainerSummary(
             @NonNull TrainerAssignment row,
             @Nullable Trainer trainer) {
+        String tid = row.getTrainerId();
+        String safeTrainerId = tid != null ? tid : "";
+        String entityName = trainer != null ? trainer.getName() : null;
+        String trainerName = entityName != null ? entityName : safeTrainerId;
         return new CoTrainerSummary(
-                row.getTrainerId(),
-                trainer != null && trainer.getName() != null ? trainer.getName() : row.getTrainerId(),
+                safeTrainerId,
+                trainerName,
                 trainer != null ? trainer.getEmail() : null,
                 trainer != null ? trainer.getSpecialization() : null,
                 trainer != null ? trainer.getStatus() : null,
@@ -849,6 +975,9 @@ public class TrainerAssignmentService {
         );
     }
 
+    // JDK String.trim() lacks @NonNull return annotation under Eclipse JDT.
+    @SuppressWarnings("null")
+    @NonNull
     private static String requireNonBlankId(@Nullable String raw, @NonNull String errorMessage) {
         if (raw == null || raw.isBlank()) {
             throw new BadRequestException(errorMessage);
@@ -856,9 +985,10 @@ public class TrainerAssignmentService {
         return raw.trim();
     }
 
+    @NonNull
     private static Set<Long> sanitizeCourseIds(@Nullable Collection<Long> raw) {
         if (raw == null || raw.isEmpty()) {
-            return Collections.emptySet();
+            return new LinkedHashSet<>(0);
         }
         Set<Long> clean = new LinkedHashSet<>();
         for (Long id : raw) {
@@ -870,9 +1000,10 @@ public class TrainerAssignmentService {
         return clean;
     }
 
+    @NonNull
     private static Set<String> sanitizeStringIds(@Nullable Collection<String> raw) {
         if (raw == null || raw.isEmpty()) {
-            return Collections.emptySet();
+            return new LinkedHashSet<>(0);
         }
         Set<String> clean = new LinkedHashSet<>();
         for (String id : raw) {
@@ -883,11 +1014,11 @@ public class TrainerAssignmentService {
         return clean;
     }
 
+    @NonNull
     private static String tupleKey(@NonNull String batchId, @NonNull Long courseId) {
         return batchId + "::" + courseId;
     }
 
-    @Nullable
     private static String resolveActorIdentifier() {
         return AuthContextUtils.getCurrentUserEmail()
                 .or(AuthContextUtils::getCurrentUserId)

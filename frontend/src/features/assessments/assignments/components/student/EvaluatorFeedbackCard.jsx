@@ -14,7 +14,7 @@ const EvaluatorFeedbackCard = React.memo(function EvaluatorFeedbackCard({
       <h2 className="text-[15px] font-bold text-slate-855 mb-4 flex items-center gap-1.5">
         <Award size={16} className="text-[#84117C]" /> Evaluator Feedback
       </h2>
-      <div className="text-[13px] text-slate-650 leading-relaxed whitespace-pre-line">
+      <div className="text-[13px] text-slate-600 leading-relaxed whitespace-pre-line">
         {submission.feedback}
       </div>
 

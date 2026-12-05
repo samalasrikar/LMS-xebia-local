@@ -21,23 +21,23 @@ const GradebookTable = React.memo(function GradebookTable({
 }) {
   return (
     <div className="overflow-x-auto">
-      <Table className="min-w-[900px]">
+      <Table className="w-full">
         <TableHeader>
           <TableRow className="border-b border-slate-100 bg-slate-50/20 hover:bg-slate-50/20">
-            <TableHead className="py-3 px-5 w-12 text-center h-10">
+            <TableHead className="py-3 px-3 w-10 text-center h-10">
               <input className="rounded border-slate-300 text-[#6C1D5F] focus:ring-[#6C1D5F]" type="checkbox" />
             </TableHead>
-            <TableHead className="py-3 px-4 font-bold h-10">Student</TableHead>
-            <TableHead className="py-3 px-4 font-bold h-10">Batch</TableHead>
-            <TableHead className="py-3 px-4 font-bold h-10">Assignment</TableHead>
-            <TableHead className="py-3 px-4 font-bold text-right h-10">Marks</TableHead>
-            <TableHead className="py-3 px-4 font-bold text-center h-10">Grade</TableHead>
-            <TableHead className="py-3 px-4 font-bold h-10">Submission Date</TableHead>
-            <TableHead className="py-3 px-4 font-bold h-10">Status</TableHead>
-            <TableHead className="py-3 px-4 text-center font-bold w-24 h-10">Actions</TableHead>
+            <TableHead className="py-3 px-3 font-bold h-10">Student</TableHead>
+            <TableHead className="py-3 px-3 font-bold h-10">Batch</TableHead>
+            <TableHead className="py-3 px-3 font-bold h-10">Assessment</TableHead>
+            <TableHead className="py-3 px-3 font-bold text-right h-10">Marks</TableHead>
+            <TableHead className="py-3 px-3 font-bold text-center h-10">Grade</TableHead>
+            <TableHead className="py-3 px-3 font-bold h-10">Date / Due</TableHead>
+            <TableHead className="py-3 px-3 font-bold h-10">Status</TableHead>
+            <TableHead className="py-3 px-3 text-center font-bold w-20 h-10">Actions</TableHead>
           </TableRow>
         </TableHeader>
-        <TableBody className="text-[13px] text-slate-650 divide-y divide-slate-100">
+        <TableBody className="text-[13px] text-slate-600 divide-y divide-slate-100">
           {submissions.length === 0 ? (
             <TableRow>
               <TableCell colSpan={9} className="py-8 text-center text-slate-400">

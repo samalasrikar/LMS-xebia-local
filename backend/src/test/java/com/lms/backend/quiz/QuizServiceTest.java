@@ -1,5 +1,8 @@
 package com.lms.backend.quiz;
 
+import com.lms.backend.assignment.AssignmentService;
+import com.lms.backend.batch.BatchRepository;
+import com.lms.backend.quiz.dto.QuizAttemptSummaryDto;
 import com.lms.backend.quiz.dto.QuizSubmitRequest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -7,6 +10,7 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -24,6 +28,9 @@ public class QuizServiceTest {
 
     @Mock
     private QuizAttemptRepository quizAttemptRepository;
+
+    @Mock
+    private BatchRepository batchRepository;
 
     @InjectMocks
     private QuizService quizService;
@@ -129,5 +136,57 @@ public class QuizServiceTest {
         assertThrows(IllegalArgumentException.class, () -> {
             quizService.createQuiz(quiz);
         });
+    }
+
+    @Test
+    public void testGetAllScopedQuizAttempts_ResolvesQuizMetadataAndBatch() {
+        Quiz quiz = new Quiz();
+        quiz.setId("quiz-10");
+        quiz.setName("Spring IoC Quiz");
+        quiz.setCourseId("6");
+        quiz.setCourse("Java and Spring Boot");
+        quiz.setScope("Individual Students");
+        quiz.setBatch("STU-1");
+        quiz.setQuestionsCount(5);
+        quiz.setStatus("Published");
+
+        QuizAttempt attempt = new QuizAttempt();
+        attempt.setId("att-10");
+        attempt.setQuizId("quiz-10");
+        attempt.setStudentId("STU-1");
+        attempt.setStudentName("Ananya Iyer");
+        attempt.setCourse("Java and Spring Boot");
+        attempt.setBatch("STU-1");
+        attempt.setScore(4);
+        attempt.setPercentage(80);
+        attempt.setAttemptDate("Dec 5, 2026");
+        attempt.setTimeTaken("3 mins");
+        attempt.setStatus("Pass");
+
+        when(quizRepository.findAll()).thenReturn(List.of(quiz));
+        when(quizAttemptRepository.findAll()).thenReturn(List.of(attempt));
+        when(batchRepository.findBatchSummariesByStudentIdIn(List.of("STU-1")))
+                .thenReturn(List.<Object[]>of(new Object[]{"STU-1", "BT-9269", "Batch A"}));
+
+        List<QuizAttemptSummaryDto> results = quizService.getAllScopedQuizAttempts();
+
+        assertEquals(1, results.size());
+        QuizAttemptSummaryDto dto = results.get(0);
+        assertEquals("Spring IoC Quiz", dto.quizName());
+        assertEquals("Batch A", dto.batch());
+        assertEquals(4, dto.score());
+        assertEquals(5, dto.maxScore());
+        assertEquals(80, dto.percentage());
+        assertEquals("Pass", dto.status());
+    }
+
+    @Test
+    public void testAssignmentParseDueDateTime_SupportsIsoAndDisplayFormats() {
+        LocalDateTime isoDate = AssignmentService.parseDueDateTime("2026-12-15", false);
+        LocalDateTime displayDate = AssignmentService.parseDueDateTime("Dec 15, 2026", false);
+        assertEquals(isoDate, displayDate);
+        assertEquals(2026, isoDate.getYear());
+        assertEquals(12, isoDate.getMonthValue());
+        assertEquals(15, isoDate.getDayOfMonth());
     }
 }

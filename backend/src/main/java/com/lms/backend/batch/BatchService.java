@@ -449,9 +449,9 @@ public class BatchService {
         boolean trainerView = AuthContextUtils.isTrainer();
         Set<String> currentTrainerProfileIds = Set.of();
         if (trainerView) {
-            Optional<LmsUserDetails> currentUser = AuthContextUtils.getCurrentUser();
-            if (currentUser.isPresent()) {
-                currentTrainerProfileIds = studentAccessResolver.resolveTrainerProfileIds(currentUser.get());
+            LmsUserDetails user = AuthContextUtils.getCurrentUser().orElse(null);
+            if (user != null) {
+                currentTrainerProfileIds = studentAccessResolver.resolveTrainerProfileIds(user);
             }
         }
 

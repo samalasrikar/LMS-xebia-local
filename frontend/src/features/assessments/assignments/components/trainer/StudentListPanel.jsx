@@ -25,7 +25,7 @@ const StudentListPanel = React.memo(function StudentListPanel({
         </button>
         <div>
           <h2 className="text-[14px] font-bold text-slate-800">Review Submissions</h2>
-          <p className="text-[11px] text-slate-450">Select student to grade</p>
+          <p className="text-[11px] text-slate-500">Select student to grade</p>
         </div>
       </div>
       <div className="flex-1 overflow-y-auto p-2.5 space-y-2">

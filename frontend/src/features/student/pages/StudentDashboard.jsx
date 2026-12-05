@@ -362,7 +362,7 @@ export default function StudentDashboard() {
             </button>
             <button
               type="button"
-              onClick={() => navigate("/change-password")}
+              onClick={() => navigate("/student/profile?tab=security")}
               className="w-full p-2.5 rounded-lg border border-slate-200 hover:border-[#6C1D5F] flex items-center justify-between text-xs font-semibold text-slate-700 cursor-pointer"
             >
               <span className="flex items-center gap-2">

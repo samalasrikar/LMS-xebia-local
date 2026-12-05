@@ -1,6 +1,13 @@
 import React, { useRef } from "react";
-import { X, Download, Printer, Award } from "lucide-react";
-import { Dialog, DialogContent } from "@/shared/components/ui/dialog";
+import { Download, Printer, Award } from "lucide-react";
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/shared/components/ui/dialog";
 import { Button } from "@/shared/components/ui/button";
 import xebiaLogo from "../../../../../assets/xebia-logo.png";
 
@@ -294,45 +301,16 @@ export default function CertificateModal({
 
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="w-[95vw] md:w-[750px] max-w-full bg-white rounded-2xl shadow-xl overflow-hidden border border-slate-200 p-0">
-        
-        {/* Header toolbar */}
-        <div className="px-5 py-4 border-b border-slate-100 flex justify-between items-center bg-slate-50 flex-shrink-0">
-          <div className="flex items-center gap-2">
-            <Award className="text-[#6C1D5F]" size={20} />
-            <span className="font-bold text-slate-800 text-sm">Completion Certificate</span>
-          </div>
-          <div className="flex items-center gap-2">
-            <Button
-              onClick={handlePrint}
-              variant="outline"
-              size="sm"
-              className="text-slate-650 hover:bg-slate-100 flex items-center gap-1.5 h-8 font-semibold text-xs rounded-lg"
-            >
-              <Printer size={14} />
-              Print
-            </Button>
-            <Button
-              onClick={handleDownload}
-              size="sm"
-              className="bg-[#6C1D5F] hover:bg-[#4A1E47] text-white flex items-center gap-1.5 h-8 font-bold text-xs rounded-lg shadow-sm"
-            >
-              <Download size={14} />
-              Download
-            </Button>
-            <Button
-              onClick={onClose}
-              variant="ghost"
-              size="icon-xs"
-              className="p-1 text-slate-400 hover:text-slate-600 cursor-pointer ml-1"
-            >
-              <X size={18} />
-            </Button>
-          </div>
-        </div>
+      <DialogContent size="xl" className="p-0 gap-0 overflow-hidden bg-white">
+        <DialogHeader className="px-6 py-4 pr-12 border-b border-slate-100 bg-slate-50/60">
+          <DialogTitle className="flex items-center gap-2 font-bold text-slate-900 text-base">
+            <Award className="text-[#6C1D5F] shrink-0" size={20} />
+            Completion Certificate
+          </DialogTitle>
+        </DialogHeader>
 
         {/* Certificate Landscape Preview Screen */}
-        <div className="p-6 md:p-8 bg-slate-100 overflow-x-auto flex justify-center items-center">
+        <DialogBody className="p-6 md:p-8 bg-slate-100 flex justify-center items-center">
           <div 
             ref={previewRef}
             className="w-[650px] aspect-[1.414/1] bg-white border-[8px] border-[#6C1D5F] p-5 shadow-lg rounded-sm relative overflow-hidden flex flex-col justify-between select-none"
@@ -377,7 +355,7 @@ export default function CertificateModal({
               </h3>
 
               {/* Course name */}
-              <p className="text-[10px] text-slate-450 text-center leading-normal">
+              <p className="text-[10px] text-slate-500 text-center leading-normal">
                 under the course: <span className="font-bold text-slate-700">{courseName}</span>
               </p>
 
@@ -395,8 +373,27 @@ export default function CertificateModal({
 
             </div>
           </div>
-        </div>
+        </DialogBody>
 
+        <DialogFooter className="px-6 py-3.5 border-t border-slate-100 bg-slate-50/70">
+          <Button
+            type="button"
+            onClick={handlePrint}
+            variant="outline"
+            className="text-slate-700 hover:bg-slate-100 flex items-center gap-1.5 h-9 font-semibold text-xs rounded-lg cursor-pointer"
+          >
+            <Printer size={14} />
+            Print
+          </Button>
+          <Button
+            type="button"
+            onClick={handleDownload}
+            className="bg-[#6C1D5F] hover:bg-[#4A1E47] text-white flex items-center gap-1.5 h-9 font-bold text-xs rounded-lg shadow-sm cursor-pointer"
+          >
+            <Download size={14} />
+            Download PNG
+          </Button>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );
