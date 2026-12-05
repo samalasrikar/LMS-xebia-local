@@ -211,7 +211,7 @@ const filteredAssignments = useMemo(() => {
           <StatsCard label="Reviewed Submissions" value={stats.reviewed} accentColor="#6366f1" />
           <StatsCard
             label="Overdue"
-            value={<span className="text-rose-650">{stats.overdue}</span>}
+            value={<span className="text-rose-600">{stats.overdue}</span>}
             accentColor="#e11d48"
             className="bg-rose-50/50 border-rose-100"
           />
@@ -221,7 +221,7 @@ const filteredAssignments = useMemo(() => {
         <div className="bg-white rounded-xl border border-slate-200/80 p-4 shadow-sm">
           <div className="flex flex-wrap items-end gap-4">
             <div className="flex-1 min-w-[200px]">
-              <label className="block text-[11px] font-bold text-slate-450 uppercase mb-1.5">Course</label>
+              <label className="block text-[11px] font-bold text-slate-400 uppercase mb-1.5">Course</label>
               <Select value={selectedCourse} onValueChange={setSelectedCourse}>
                 <SelectTrigger className="w-full rounded-lg border border-slate-200 bg-white text-[13px] px-3 py-2 outline-none focus:border-[#6C1D5F] text-slate-700 h-9 font-semibold">
                   <SelectValue placeholder="All Courses" />
@@ -233,7 +233,7 @@ const filteredAssignments = useMemo(() => {
               </Select>
             </div>
             <div className="flex-1 min-w-[150px]">
-              <label className="block text-[11px] font-bold text-slate-450 uppercase mb-1.5">Batch</label>
+              <label className="block text-[11px] font-bold text-slate-400 uppercase mb-1.5">Batch</label>
               <Select value={selectedBatch} onValueChange={setSelectedBatch}>
                 <SelectTrigger className="w-full rounded-lg border border-slate-200 bg-white text-[13px] px-3 py-2 outline-none focus:border-[#6C1D5F] text-slate-700 h-9 font-semibold">
                   <SelectValue placeholder="All Batches" />
@@ -248,7 +248,7 @@ const filteredAssignments = useMemo(() => {
               </Select>
             </div>
             <div className="flex-1 min-w-[180px]">
-              <label className="block text-[11px] font-bold text-slate-450 uppercase mb-1.5">Status</label>
+              <label className="block text-[11px] font-bold text-slate-400 uppercase mb-1.5">Status</label>
               <Select value={selectedStatus} onValueChange={setSelectedStatus}>
                 <SelectTrigger className="w-full rounded-lg border border-slate-200 bg-white text-[13px] px-3 py-2 outline-none focus:border-[#6C1D5F] text-slate-700 h-9 font-semibold">
                   <SelectValue placeholder="All Statuses" />
@@ -262,18 +262,18 @@ const filteredAssignments = useMemo(() => {
               </Select>
             </div>
             <div className="flex-1 min-w-[150px] flex flex-col justify-end">
-              <label className="block text-[11px] font-bold text-slate-450 uppercase mb-1.5">Due Date</label>
+              <label className="block text-[11px] font-bold text-slate-400 uppercase mb-1.5">Due Date</label>
               <Popover>
                 <PopoverTrigger asChild>
                   <Button
                     variant="outline"
                     type="button"
                     className={cn(
-                      "w-full justify-start text-left font-normal border border-slate-200 bg-white hover:bg-slate-50/50 rounded-lg text-slate-750 text-xs h-9 px-3",
+                      "w-full justify-start text-left font-normal border border-slate-200 bg-white hover:bg-slate-50/50 rounded-lg text-slate-700 text-xs h-9 px-3",
                       !selectedDate && "text-muted-foreground"
                     )}
                   >
-                    <CalendarIcon className="mr-2 h-4 w-4 text-slate-450" />
+                    <CalendarIcon className="mr-2 h-4 w-4 text-slate-400" />
                     {selectedDate ? format(parseISO(selectedDate), "PPP") : <span>Pick due date</span>}
                   </Button>
                 </PopoverTrigger>
@@ -290,7 +290,7 @@ const filteredAssignments = useMemo(() => {
             </div>
             <button
               onClick={handleResetFilters}
-              className="bg-slate-100 hover:bg-slate-200 text-slate-650 px-5 py-2 rounded-lg text-[12px] font-bold border border-slate-200/80 transition-colors whitespace-nowrap cursor-pointer"
+              className="bg-slate-100 hover:bg-slate-200 text-slate-600 px-5 py-2 rounded-lg text-[12px] font-bold border border-slate-200/80 transition-colors whitespace-nowrap cursor-pointer"
             >
               Reset Filters
             </button>

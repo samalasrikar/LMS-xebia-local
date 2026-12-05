@@ -1,6 +1,8 @@
 import React from "react";
 import {
   AlertCircle,
+  BookOpen,
+  CheckCircle2,
   CheckSquare,
   Code2,
   ExternalLink,
@@ -23,11 +25,25 @@ import {
  * Read-only lesson content block renderer shared with the learner Course Learning Workspace,
  * mirroring the CurriculumEditor block types cleanly with protected media fetching.
  */
-export default function ContentBlockRenderer({ blocks = [] }) {
+export default function ContentBlockRenderer({ blocks = [], isCompleted = false }) {
   if (!Array.isArray(blocks) || blocks.length === 0) {
     return (
-      <div className="rounded-xl border border-dashed border-slate-200 bg-white p-10 text-center text-xs text-slate-400">
-        No lesson materials have been published in this lesson yet.
+      <div className="rounded-2xl border border-dashed border-slate-200 bg-white p-8 sm:p-10 text-center space-y-2.5">
+        <div
+          className={`w-10 h-10 rounded-xl mx-auto flex items-center justify-center ${
+            isCompleted ? "bg-emerald-50 text-emerald-600" : "bg-slate-100 text-slate-400"
+          }`}
+        >
+          {isCompleted ? <CheckCircle2 size={20} /> : <BookOpen size={20} />}
+        </div>
+        <h3 className="text-sm font-bold text-slate-800">
+          {isCompleted ? "Topic Completed — No Attached Media" : "No Learning Materials Published Yet"}
+        </h3>
+        <p className="text-xs text-slate-500 max-w-md mx-auto leading-relaxed">
+          {isCompleted
+            ? "This lesson has no embedded readings, videos, or downloadable files, and your completion progress is recorded."
+            : "Your instructor hasn't published reading blocks, videos, or attachments for this topic yet. You can review other lessons or mark this topic complete when ready."}
+        </p>
       </div>
     );
   }

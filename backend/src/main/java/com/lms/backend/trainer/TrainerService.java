@@ -137,10 +137,12 @@ public class TrainerService {
     }
 
     public Optional<TrainerResponse> getTrainerById(@NonNull String id) {
-        return trainerRepository.findById(id).map(trainer -> {
-            verifyCanView(trainer);
-            return mapTrainersBatch(List.of(trainer)).get(0);
-        });
+        Trainer trainer = trainerRepository.findById(id).orElse(null);
+        if (trainer == null) {
+            return Optional.empty();
+        }
+        verifyCanView(trainer);
+        return Optional.of(mapSingleTrainer(trainer));
     }
 
     @Transactional
@@ -181,12 +183,12 @@ public class TrainerService {
         trainer.setImg(accountProvisioningService.normalizeOptionalText(request.getImg()));
         trainer.setCreatedAt(provisionedUser.getCreatedAt());
 
-        Trainer saved = trainerRepository.saveAndFlush(Objects.requireNonNull(trainer));
+        Trainer saved = trainerRepository.saveAndFlush(trainer);
 
         // Newly created trainers always start with zero batch and zero course assignments.
         log.info("Onboarded trainer {} ({}) with zero teaching assignments and mandatory first-login password change",
                 trainerId, email);
-        return mapTrainersBatch(List.of(saved)).get(0);
+        return mapSingleTrainer(saved);
     }
 
     @Transactional
@@ -212,8 +214,10 @@ public class TrainerService {
             }
         }
 
+        String existingId = existing.getId();
+        String existingEmail = existing.getEmail();
         AppUser appUser = accountProvisioningService
-                .findLinkedAppUser(existing.getId(), existing.getEmail()).orElse(null);
+                .findLinkedAppUser(existingId, existingEmail).orElse(null);
 
         String name = accountProvisioningService.normalizeRequiredText(
                 request.getName(), "Trainer full name is required");
@@ -230,7 +234,7 @@ public class TrainerService {
                 : accountProvisioningService.normalizeOptionalText(existing.getDept());
 
         ensureEmailAvailable(email, existing);
-        accountProvisioningService.ensurePhoneAvailableInUsers(normalizedPhone, existing.getId(), existing.getEmail());
+        accountProvisioningService.ensurePhoneAvailableInUsers(normalizedPhone, existingId, existingEmail);
 
         boolean nextActive = !"Inactive".equalsIgnoreCase(existing.getStatus());
         if (isAdmin && request.getStatus() != null && !request.getStatus().isBlank()) {
@@ -271,14 +275,16 @@ public class TrainerService {
         }
 
         log.info("Updated trainer profile {}", id);
-        return Optional.of(mapTrainersBatch(List.of(saved)).get(0));
+        return Optional.of(mapSingleTrainer(saved));
     }
 
     @Transactional
     public TrainerResponse updateCourseContentEditPermission(@NonNull String id, boolean canEditCourseContent) {
         AuthContextUtils.requireAnyRoleIfAuthenticated("ADMIN");
-        Trainer trainer = trainerRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Trainer not found with id: " + id));
+        Trainer trainer = trainerRepository.findById(id).orElse(null);
+        if (trainer == null) {
+            throw new ResourceNotFoundException("Trainer not found with id: " + id);
+        }
         AppUser appUser = accountProvisioningService
                 .findLinkedAppUser(trainer.getId(), trainer.getEmail()).orElse(null);
 
@@ -287,14 +293,16 @@ public class TrainerService {
         accountProvisioningService.updateCourseContentEditPermission(appUser, canEditCourseContent);
 
         log.info("Updated course content editing permission for trainer {} -> {}", id, canEditCourseContent);
-        return mapTrainersBatch(List.of(trainer)).get(0);
+        return mapSingleTrainer(trainer);
     }
 
     @Transactional
     public TrainerResponse updateTrainerStatus(@NonNull String id, boolean active) {
         AuthContextUtils.requireAnyRoleIfAuthenticated("ADMIN");
-        Trainer trainer = trainerRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Trainer not found with id: " + id));
+        Trainer trainer = trainerRepository.findById(id).orElse(null);
+        if (trainer == null) {
+            throw new ResourceNotFoundException("Trainer not found with id: " + id);
+        }
         AppUser appUser = accountProvisioningService
                 .findLinkedAppUser(trainer.getId(), trainer.getEmail()).orElse(null);
 
@@ -303,7 +311,7 @@ public class TrainerService {
         accountProvisioningService.updateAccountActiveStatus(appUser, active);
 
         log.info("Updated trainer {} status to {}", id, active ? "Active" : "Inactive");
-        return mapTrainersBatch(List.of(trainer)).get(0);
+        return mapSingleTrainer(trainer);
     }
 
     @Transactional
@@ -434,9 +442,16 @@ public class TrainerService {
         return stats;
     }
 
+    private TrainerResponse mapSingleTrainer(@NonNull Trainer trainer) {
+        List<Trainer> single = new ArrayList<>(1);
+        single.add(trainer);
+        return mapTrainersBatch(single).get(0);
+    }
+
+    @NonNull
     private List<TrainerResponse> mapTrainersBatch(@NonNull List<Trainer> trainers) {
         if (trainers.isEmpty()) {
-            return List.of();
+            return new ArrayList<>(0);
         }
 
         List<String> trainerIds = new ArrayList<>(trainers.size());
@@ -488,7 +503,7 @@ public class TrainerService {
         }
 
         Map<Long, Set<String>> enrolledByCourse = allCourseIds.isEmpty()
-                ? Map.of()
+                ? new HashMap<>(0)
                 : trainerAssignmentService.loadEnrolledLearnersByCourse(allCourseIds);
 
         LocalDateTime now = LocalDateTime.now();
@@ -513,7 +528,10 @@ public class TrainerService {
                     ? trainer.getCreatedAt()
                     : (appUser != null ? appUser.getCreatedAt() : null);
 
-            List<TrainerAssignment> trainerAssignments = assignmentsByTrainerId.getOrDefault(tid, List.of());
+            List<TrainerAssignment> trainerAssignments = tid != null ? assignmentsByTrainerId.get(tid) : null;
+            if (trainerAssignments == null) {
+                trainerAssignments = new ArrayList<>(0);
+            }
             Map<String, TrainerResponse.BatchRef> uniqueBatches = new LinkedHashMap<>();
             Map<Long, TrainerResponse.CourseRef> uniqueCoursesById = new LinkedHashMap<>();
             Map<String, List<TrainerResponse.AssignedCourseDetail>> detailsByBatchId = new LinkedHashMap<>();
@@ -641,6 +659,7 @@ public class TrainerService {
         return a != null && b != null && a.trim().equalsIgnoreCase(b.trim());
     }
 
+    @NonNull
     private static Sort sanitizeSort(@Nullable Sort sort) {
         if (sort == null || sort.isUnsorted()) {
             return Sort.by(Sort.Direction.ASC, "name");
@@ -654,7 +673,7 @@ public class TrainerService {
         return safeOrders.isEmpty() ? Sort.by(Sort.Direction.ASC, "name") : Sort.by(safeOrders);
     }
 
-    private static String resolveOptionalDept(TrainerRequest request) {
+    private static String resolveOptionalDept(@NonNull TrainerRequest request) {
         String raw = request.getDept() != null ? request.getDept() : request.getDepartment();
         return raw == null ? "" : raw.trim();
     }

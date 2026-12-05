@@ -35,7 +35,7 @@ const StatsCard = React.memo(function StatsCard({
           <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">{label}</span>
           {Icon && <Icon size={16} className={accentColor ? `text-[${accentColor}]` : "text-slate-400"} style={accentColor ? { color: accentColor } : undefined} />}
         </div>
-        <div className="text-[26px] font-black text-slate-850 leading-none">{value}</div>
+        <div className="text-[26px] font-black text-slate-900 leading-none">{value}</div>
       </div>
     );
   }
@@ -46,7 +46,7 @@ const StatsCard = React.memo(function StatsCard({
       {accentColor && (
         <div className="absolute left-0 top-0 bottom-0 w-1" style={{ backgroundColor: accentColor }} />
       )}
-      <div className={`text-slate-450 text-[10px] font-bold uppercase tracking-wider ${accentColor ? "pl-1.5" : ""}`}>
+      <div className={`text-slate-500 text-[10px] font-bold uppercase tracking-wider ${accentColor ? "pl-1.5" : ""}`}>
         {label}
       </div>
       <div className={`text-[28px] font-black leading-none ${accentColor ? "pl-1.5" : ""}`} style={subtitle ? undefined : { color: "#1e293b" }}>

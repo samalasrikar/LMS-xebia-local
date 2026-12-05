@@ -6,6 +6,7 @@ import {
 } from "lucide-react";
 import { DIFF_BADGE, STATUS_BADGE, getCatBadge } from "./courseConstants";
 import { formatModuleCount, formatRating } from "@/shared/utils/courseFormatters";
+import { ProtectedImage } from "@/features/courses/components/curriculum/ProtectedMedia";
 import CoursesBulkBar from "./CoursesBulkBar";
 import {
   DropdownMenu,
@@ -126,7 +127,7 @@ export default function CoursesGridView({
               >
                 {/* Thumbnail Header */}
                 <div className="h-40 w-full relative overflow-hidden bg-slate-50 border-b border-slate-100 flex-shrink-0">
-                  <img
+                  <ProtectedImage
                     src={course.thumbnail}
                     alt={course.title}
                     className="w-full h-full object-cover"

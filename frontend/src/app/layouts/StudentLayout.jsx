@@ -1,11 +1,12 @@
 import { useState, useEffect } from "react";
-import { Outlet } from "react-router-dom";
+import { Outlet, useLocation } from "react-router-dom";
 import StudentSidebar from "./StudentSidebar";
 import StudentTopbar from "./StudentTopbar";
 
 const STORAGE_KEY = "lms-student-sidebar-collapsed";
 
 export default function StudentLayout() {
+  const location = useLocation();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(() => {
     try {
@@ -20,6 +21,10 @@ export default function StudentLayout() {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(collapsed));
     } catch { /* ignore */ }
   }, [collapsed]);
+
+  const isLessonWorkspace =
+    /^\/student\/courses\/[^/]+\/learn$/.test(location.pathname) ||
+    /^\/student\/courses\/[^/]+\/modules\/[^/]+\/lessons\/[^/]+$/.test(location.pathname);
 
   const marginLeft = collapsed ? "md:ml-[60px]" : "md:ml-[240px]";
 
@@ -37,7 +42,13 @@ export default function StudentLayout() {
       >
         <StudentTopbar onOpenMobileMenu={() => setMobileOpen(true)} />
 
-        <main className="flex-1 min-w-0 overflow-y-auto overflow-x-hidden">
+        <main
+          className={
+            isLessonWorkspace
+              ? "flex-1 min-w-0 flex flex-col lg:h-[calc(100dvh-3.5rem)] lg:overflow-hidden"
+              : "flex-1 min-w-0 overflow-x-hidden p-4 sm:p-6 lg:p-8"
+          }
+        >
           <Outlet />
         </main>
       </div>

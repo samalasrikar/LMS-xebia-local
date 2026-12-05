@@ -1,8 +1,7 @@
 import React, { useEffect, useState } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import AppLayout from "@/app/layouts/AppLayout";
 import { Tabs, TabsList, TabsTrigger } from "@/shared/components/ui/tabs";
-import { toast } from "sonner";
 import { useAuth } from "@/features/auth/context/AuthContext";
 import studentService from "@/features/student/services/studentService";
 import {
@@ -15,14 +14,35 @@ import {
   GraduationCap,
   ShieldCheck,
   KeyRound,
+  AlertTriangle,
+  Clock,
+  ArrowRight,
 } from "lucide-react";
 
-const MIN_PASSWORD_LENGTH = 12;
+function resolveProfileTab(tabParam, roleKey) {
+  if (tabParam === "security" || tabParam === "account") return "security";
+  if (tabParam === "learning" && roleKey === "student") return "learning";
+  return "general";
+}
+
+function formatPasswordUpdatedAt(value) {
+  if (!value) return null;
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) return null;
+  return new Intl.DateTimeFormat(undefined, {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  }).format(parsed);
+}
 
 export default function StudentProfile() {
   const { pathname } = useLocation();
   const navigate = useNavigate();
-  const { user, changePassword } = useAuth();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const { user } = useAuth();
 
   const role = (() => {
     if (pathname.startsWith("/admin")) return "admin";
@@ -30,17 +50,16 @@ export default function StudentProfile() {
     return user?.role?.toLowerCase() || "student";
   })();
 
-  const [activeTab, setActiveTab] = useState("general");
+  const [activeTab, setActiveTab] = useState(() =>
+    resolveProfileTab(searchParams.get("tab"), role)
+  );
   const [dashboard, setDashboard] = useState(null);
-  const [passwordForm, setPasswordForm] = useState({
-    current: "",
-    next: "",
-    confirm: "",
-  });
-  const [submittingPwd, setSubmittingPwd] = useState(false);
 
   useEffect(() => {
-    setActiveTab("general");
+    setActiveTab(resolveProfileTab(searchParams.get("tab"), role));
+  }, [searchParams, role, pathname]);
+
+  useEffect(() => {
     if (role !== "student") return undefined;
 
     let active = true;
@@ -57,6 +76,17 @@ export default function StudentProfile() {
     };
   }, [role, pathname]);
 
+  const handleTabChange = (nextTab) => {
+    setActiveTab(nextTab);
+    const nextParams = new URLSearchParams(searchParams);
+    if (nextTab === "general") {
+      nextParams.delete("tab");
+    } else {
+      nextParams.set("tab", nextTab);
+    }
+    setSearchParams(nextParams, { replace: true });
+  };
+
   const displayName = user?.name || "User";
   const initials = displayName
     .split(/\s+/)
@@ -68,36 +98,8 @@ export default function StudentProfile() {
   const roleLabel =
     role === "admin" ? "Administrator" : role === "trainer" ? "Trainer" : "Learner";
 
-  const handlePasswordSubmit = async (e) => {
-    e.preventDefault();
-    if (!passwordForm.current || !passwordForm.next || !passwordForm.confirm) {
-      toast.error("Please fill in all password fields.");
-      return;
-    }
-    if (passwordForm.next.length < MIN_PASSWORD_LENGTH) {
-      toast.error(`New password must be at least ${MIN_PASSWORD_LENGTH} characters.`);
-      return;
-    }
-    if (passwordForm.next !== passwordForm.confirm) {
-      toast.error("New password and confirmation do not match.");
-      return;
-    }
-
-    setSubmittingPwd(true);
-    try {
-      await changePassword({
-        currentPassword: passwordForm.current,
-        newPassword: passwordForm.next,
-        confirmPassword: passwordForm.confirm,
-      });
-      toast.success("Password updated successfully.");
-      setPasswordForm({ current: "", next: "", confirm: "" });
-    } catch (err) {
-      toast.error(err?.response?.data?.message || "Failed to update password.");
-    } finally {
-      setSubmittingPwd(false);
-    }
-  };
+  const isTemporaryPassword = Boolean(user?.mustChangePassword);
+  const lastPasswordUpdated = formatPasswordUpdatedAt(user?.passwordChangedAt);
 
   const summary = dashboard?.summary || {};
   const statsList =
@@ -136,102 +138,79 @@ export default function StudentProfile() {
             border: "border-[#6C1D5F]/10",
           },
         ]
-      : [
-          {
-            label: "Role",
-            value: roleLabel,
-            icon: ShieldCheck,
-            bg: "bg-[#6C1D5F]/5",
-            text: "text-[#6C1D5F]",
-            border: "border-[#6C1D5F]/10",
-          },
-          {
-            label: "Account ID",
-            value: user?.userId || user?.id || "-",
-            icon: User,
-            bg: "bg-teal-50",
-            text: "text-teal-600",
-            border: "border-teal-100",
-          },
-          {
-            label: "Department",
-            value: user?.department || "LMS Platform",
-            icon: Layers,
-            bg: "bg-orange-50",
-            text: "text-orange-600",
-            border: "border-orange-100",
-          },
-        ];
+      : [];
 
   const profileContent = (
-    <div className="max-w-[1000px] w-full mx-auto px-4 sm:px-6 md:px-8 py-6 sm:py-8 space-y-6 sm:space-y-8 animate-fadeIn">
-      <section className="flex flex-col md:flex-row items-center md:items-start gap-8 bg-white p-6 md:p-8 rounded-3xl border border-slate-200/70 shadow-sm relative overflow-hidden">
+    <div className="max-w-[1000px] w-full mx-auto space-y-6 animate-fadeIn">
+      <section className="flex flex-col md:flex-row items-center md:items-start gap-6 md:gap-8 bg-white p-6 md:p-8 rounded-3xl border border-slate-200/70 shadow-sm relative overflow-hidden">
         <div className="w-24 h-24 md:w-28 md:h-28 rounded-full bg-[#6C1D5F] text-white flex items-center justify-center text-3xl font-black shrink-0 shadow-md">
           {initials}
         </div>
 
-        <div className="flex-1 text-center md:text-left space-y-3">
-          <div className="flex flex-col md:flex-row md:items-center justify-center md:justify-start gap-2.5">
-            <h1 className="text-2xl md:text-3xl font-black text-slate-800 tracking-tight leading-tight">
+        <div className="flex-1 min-w-0 text-center md:text-left space-y-3">
+          <div className="flex flex-col md:flex-row md:items-center justify-center md:justify-start gap-2.5 min-w-0">
+            <h1 className="text-2xl md:text-3xl font-black text-slate-800 tracking-tight leading-tight break-words">
               {displayName}
             </h1>
-            <span className="px-3 py-0.5 bg-[#84117C]/10 border border-[#84117C]/20 text-[#84117C] rounded-full text-[10px] font-black uppercase tracking-wider w-fit mx-auto md:mx-0">
+            <span className="px-3 py-0.5 bg-[#84117C]/10 border border-[#84117C]/20 text-[#84117C] rounded-full text-[10px] font-black uppercase tracking-wider w-fit mx-auto md:mx-0 shrink-0">
               {roleLabel}
             </span>
           </div>
-          <p className="text-[12.5px] text-slate-500 font-semibold">
+          <p className="text-[12.5px] text-slate-500 font-semibold [overflow-wrap:anywhere]">
             {user?.email || user?.phoneNumber || "Authenticated LMS Account"}
           </p>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-3 border-t border-slate-100 text-left">
-            <div>
+            <div className="min-w-0">
               <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">Account ID</p>
-              <p className="text-[12.5px] font-bold text-slate-800 mt-0.5">{user?.userId || user?.id || "-"}</p>
+              <p className="text-[12.5px] font-bold text-slate-800 mt-0.5 [overflow-wrap:anywhere]">{user?.userId || user?.id || "-"}</p>
             </div>
-            <div>
+            <div className="min-w-0">
               <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">Phone Number</p>
-              <p className="text-[12.5px] font-bold text-slate-800 mt-0.5">{user?.phoneNumber || "Not set"}</p>
+              <p className="text-[12.5px] font-bold text-slate-800 mt-0.5 [overflow-wrap:anywhere]">{user?.phoneNumber || "Not set"}</p>
             </div>
-            <div>
+            <div className="min-w-0">
               <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">Department</p>
-              <p className="text-[12.5px] font-bold text-slate-800 mt-0.5">{user?.department || "General"}</p>
+              <p className="text-[12.5px] font-bold text-slate-800 mt-0.5 [overflow-wrap:anywhere]">{user?.department || "General"}</p>
             </div>
           </div>
         </div>
       </section>
 
-      <section className={`grid grid-cols-2 ${statsList.length >= 4 ? "md:grid-cols-4" : "md:grid-cols-3"} gap-4`}>
-        {statsList.map((stat, index) => {
-          const IconComponent = stat.icon;
-          return (
-            <div
-              key={index}
-              className="bg-white p-4.5 rounded-2xl border border-slate-200/70 shadow-sm flex flex-col justify-between h-[110px]"
-            >
-              <div className={`w-8 h-8 rounded-lg ${stat.bg} ${stat.text} flex items-center justify-center border ${stat.border}`}>
-                <IconComponent size={15} />
+      {statsList.length > 0 && (
+        <section className="grid grid-cols-2 md:grid-cols-4 gap-4">
+          {statsList.map((stat) => {
+            const IconComponent = stat.icon;
+            return (
+              <div
+                key={stat.label}
+                className="bg-white p-4.5 rounded-2xl border border-slate-200/70 shadow-sm flex flex-col justify-between min-h-[110px] min-w-0"
+              >
+                <div className={`w-8 h-8 rounded-lg ${stat.bg} ${stat.text} flex items-center justify-center border ${stat.border}`}>
+                  <IconComponent size={15} />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider truncate">{stat.label}</p>
+                  <p className="text-lg font-black text-slate-800 truncate">{stat.value}</p>
+                </div>
               </div>
-              <div>
-                <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">{stat.label}</p>
-                <p className="text-lg font-black text-slate-800 truncate">{stat.value}</p>
-              </div>
-            </div>
-          );
-        })}
-      </section>
+            );
+          })}
+        </section>
+      )}
 
       <section className="bg-white rounded-3xl border border-slate-200/70 overflow-hidden shadow-sm">
-        <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
-          <TabsList variant="line" className="w-full justify-start border-b border-slate-100 rounded-none px-6 bg-slate-50/50 gap-2 h-14 overflow-x-auto whitespace-nowrap">
-            <TabsTrigger value="general" className="data-active:text-[#6C1D5F] data-active:border-[#6C1D5F] after:bg-[#6C1D5F] py-4 px-4 font-bold text-[13px] border-none shadow-none bg-transparent">
+        <Tabs value={activeTab} onValueChange={handleTabChange} className="w-full gap-0">
+          <TabsList variant="line" className="w-full justify-start border-b border-slate-100 rounded-none px-4 sm:px-6 bg-slate-50/50 gap-2 h-auto py-0 overflow-x-auto overflow-y-hidden whitespace-nowrap">
+            <TabsTrigger value="general" className="data-active:text-[#6C1D5F] data-active:border-[#6C1D5F] after:bg-[#6C1D5F] py-3.5 px-3.5 font-bold text-[13px] border-none shadow-none bg-transparent cursor-pointer">
               <User size={15} /> Account Details
             </TabsTrigger>
             {role === "student" && (
-              <TabsTrigger value="learning" className="data-active:text-[#6C1D5F] data-active:border-[#6C1D5F] after:bg-[#6C1D5F] py-4 px-4 font-bold text-[13px] border-none shadow-none bg-transparent">
+              <TabsTrigger value="learning" className="data-active:text-[#6C1D5F] data-active:border-[#6C1D5F] after:bg-[#6C1D5F] py-3.5 px-3.5 font-bold text-[13px] border-none shadow-none bg-transparent cursor-pointer">
                 <GraduationCap size={15} /> Enrolment Summary
               </TabsTrigger>
             )}
-            <TabsTrigger value="account" className="data-active:text-[#6C1D5F] data-active:border-[#6C1D5F] after:bg-[#6C1D5F] py-4 px-4 font-bold text-[13px] border-none shadow-none bg-transparent">
+            <TabsTrigger value="security" className="data-active:text-[#6C1D5F] data-active:border-[#6C1D5F] after:bg-[#6C1D5F] py-3.5 px-3.5 font-bold text-[13px] border-none shadow-none bg-transparent cursor-pointer">
               <Settings size={15} /> Security &amp; Password
             </TabsTrigger>
           </TabsList>
@@ -302,65 +281,75 @@ export default function StudentProfile() {
               </div>
             )}
 
-            {activeTab === "account" && (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-8 animate-fadeIn">
-                <form onSubmit={handlePasswordSubmit} className="space-y-4">
-                  <h4 className="text-[15px] font-bold text-slate-800 pb-2 border-b border-slate-100">Change Password</h4>
-                  <div className="space-y-1.5">
-                    <label htmlFor="prof-curr-pwd" className="text-[11.5px] font-black uppercase text-slate-500 tracking-wider">Current Password</label>
-                    <input
-                      id="prof-curr-pwd"
-                      type="password"
-                      value={passwordForm.current}
-                      onChange={(e) => setPasswordForm((p) => ({ ...p, current: e.target.value }))}
-                      placeholder="Enter current password"
-                      className="w-full bg-slate-50/50 border border-slate-200 rounded-xl px-4 py-2.5 text-[13px] focus:outline-none focus:border-[#6C1D5F]"
-                    />
+            {activeTab === "security" && (
+              <div className="space-y-6 animate-fadeIn">
+                <div className="rounded-2xl border border-slate-200/80 bg-slate-50/60 p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div className="flex items-start gap-3.5 min-w-0">
+                    <div
+                      className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 border ${
+                        isTemporaryPassword
+                          ? "bg-amber-50 border-amber-200 text-amber-700"
+                          : "bg-emerald-50 border-emerald-200 text-emerald-700"
+                      }`}
+                    >
+                      {isTemporaryPassword ? <AlertTriangle size={20} /> : <ShieldCheck size={20} />}
+                    </div>
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h4 className="text-[15px] font-bold text-slate-900">Password &amp; Credential Status</h4>
+                        <span
+                          className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${
+                            isTemporaryPassword
+                              ? "bg-amber-50 text-amber-800 border-amber-200"
+                              : "bg-emerald-50 text-emerald-700 border-emerald-200"
+                          }`}
+                        >
+                          {isTemporaryPassword ? "Password Change Required" : "Password Active"}
+                        </span>
+                      </div>
+                      <p className="text-[12.5px] text-slate-600 leading-relaxed">
+                        {isTemporaryPassword
+                          ? "Your account currently uses a temporary credential. Update your password in the dedicated security screen before continuing."
+                          : "Your account password is active and verified for portal sign-in. Manage password updates in one unified security view."}
+                      </p>
+                      <div className="flex items-center gap-1.5 text-[11.5px] text-slate-500 pt-1">
+                        <Clock size={13} className="shrink-0 text-slate-400" />
+                        <span>
+                          {lastPasswordUpdated
+                            ? `Last updated on ${lastPasswordUpdated}`
+                            : "No password update recorded since onboarding"}
+                        </span>
+                      </div>
+                    </div>
                   </div>
-                  <div className="space-y-1.5">
-                    <label htmlFor="prof-new-pwd" className="text-[11.5px] font-black uppercase text-slate-500 tracking-wider">New Password</label>
-                    <input
-                      id="prof-new-pwd"
-                      type="password"
-                      value={passwordForm.next}
-                      onChange={(e) => setPasswordForm((p) => ({ ...p, next: e.target.value }))}
-                      placeholder={`Minimum ${MIN_PASSWORD_LENGTH} characters`}
-                      className="w-full bg-slate-50/50 border border-slate-200 rounded-xl px-4 py-2.5 text-[13px] focus:outline-none focus:border-[#6C1D5F]"
-                    />
-                  </div>
-                  <div className="space-y-1.5">
-                    <label htmlFor="prof-conf-pwd" className="text-[11.5px] font-black uppercase text-slate-500 tracking-wider">Confirm New Password</label>
-                    <input
-                      id="prof-conf-pwd"
-                      type="password"
-                      value={passwordForm.confirm}
-                      onChange={(e) => setPasswordForm((p) => ({ ...p, confirm: e.target.value }))}
-                      placeholder="Re-enter new password"
-                      className="w-full bg-slate-50/50 border border-slate-200 rounded-xl px-4 py-2.5 text-[13px] focus:outline-none focus:border-[#6C1D5F]"
-                    />
-                  </div>
-                  <button
-                    type="submit"
-                    disabled={submittingPwd}
-                    className="bg-[#6C1D5F] hover:bg-[#521347] disabled:opacity-60 text-white px-6 py-2.5 rounded-xl text-[12px] font-bold transition-all cursor-pointer"
-                  >
-                    {submittingPwd ? "Updating..." : "Update Password"}
-                  </button>
-                </form>
 
-                <div className="space-y-4">
-                  <h4 className="text-[15px] font-bold text-slate-800 pb-2 border-b border-slate-100">Password Setup Page</h4>
-                  <p className="text-sm text-slate-500 leading-relaxed">
-                    You can also open the dedicated password setup screen to update your credentials at any time.
-                    Forgot your password? Contact your LMS administrator to issue a temporary password reset.
-                  </p>
                   <button
                     type="button"
                     onClick={() => navigate("/change-password")}
-                    className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-slate-200 text-slate-700 text-xs font-bold hover:bg-slate-50 cursor-pointer"
+                    className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-[#6C1D5F] hover:bg-[#521347] text-white text-xs font-bold shadow-sm transition-colors cursor-pointer shrink-0"
                   >
-                    <KeyRound size={15} /> Open Password Setup Screen
+                    <KeyRound size={15} />
+                    <span>Manage Password</span>
+                    <ArrowRight size={14} />
                   </button>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div className="rounded-2xl border border-slate-200/70 bg-white p-5 space-y-2.5">
+                    <h5 className="text-[13px] font-bold text-slate-800">Password Policy &amp; Requirements</h5>
+                    <ul className="space-y-1.5 text-[12px] text-slate-600 list-disc pl-4">
+                      <li>Minimum 12 characters in length.</li>
+                      <li>Must contain both alphabetic letters and numeric digits.</li>
+                      <li>Current password verification is enforced for voluntary updates.</li>
+                    </ul>
+                  </div>
+
+                  <div className="rounded-2xl border border-slate-200/70 bg-white p-5 space-y-2.5">
+                    <h5 className="text-[13px] font-bold text-slate-800">Credential Recovery</h5>
+                    <p className="text-[12px] text-slate-600 leading-relaxed">
+                      Forgot your current password or locked out of your account? Contact your LMS administrator to issue a temporary password reset link or credential reset.
+                    </p>
+                  </div>
                 </div>
               </div>
             )}

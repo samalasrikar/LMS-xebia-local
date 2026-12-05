@@ -4,6 +4,8 @@ import org.springframework.lang.Nullable;
 
 public class ResourceConflictException extends RuntimeException {
 
+    private static final long serialVersionUID = 1L;
+
     @Nullable
     private final transient Object details;
 

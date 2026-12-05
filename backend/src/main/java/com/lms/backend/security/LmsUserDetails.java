@@ -10,7 +10,8 @@ import org.springframework.security.core.userdetails.UserDetails;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.List;
+import java.util.Collections;
+import java.util.Locale;
 
 @Getter
 public class LmsUserDetails implements UserDetails {
@@ -35,8 +36,10 @@ public class LmsUserDetails implements UserDetails {
     private final boolean canEditCourseContent;
     @Nullable
     private final LocalDateTime tempPasswordExpiresAt;
+    @Nullable
+    private final LocalDateTime passwordChangedAt;
     private final int tokenVersion;
-    private final Collection<? extends GrantedAuthority> authorities;
+    private final ArrayList<GrantedAuthority> authorities;
 
     public LmsUserDetails(@NonNull AppUser user) {
         this.id = user.getId();
@@ -50,13 +53,13 @@ public class LmsUserDetails implements UserDetails {
         this.mustChangePassword = user.isMustChangePassword();
         this.canEditCourseContent = "ADMIN".equalsIgnoreCase(this.role) || user.isCanEditCourseContent();
         this.tempPasswordExpiresAt = user.getTempPasswordExpiresAt();
+        this.passwordChangedAt = user.getPasswordChangedAt();
         this.tokenVersion = user.getTokenVersion();
-        List<GrantedAuthority> granted = new ArrayList<>(2);
-        granted.add(new SimpleGrantedAuthority("ROLE_" + this.role));
+        this.authorities = new ArrayList<>(2);
+        this.authorities.add(new SimpleGrantedAuthority("ROLE_" + this.role));
         if (this.canEditCourseContent) {
-            granted.add(new SimpleGrantedAuthority(PERM_COURSE_CONTENT_EDIT));
+            this.authorities.add(new SimpleGrantedAuthority(PERM_COURSE_CONTENT_EDIT));
         }
-        this.authorities = List.copyOf(granted);
     }
 
     public LmsUserDetails(
@@ -76,22 +79,22 @@ public class LmsUserDetails implements UserDetails {
         this.mustChangePassword = false;
         this.canEditCourseContent = "ADMIN".equalsIgnoreCase(this.role);
         this.tempPasswordExpiresAt = null;
+        this.passwordChangedAt = null;
         this.tokenVersion = 0;
-        List<GrantedAuthority> granted = new ArrayList<>(2);
-        granted.add(new SimpleGrantedAuthority("ROLE_" + this.role));
+        this.authorities = new ArrayList<>(2);
+        this.authorities.add(new SimpleGrantedAuthority("ROLE_" + this.role));
         if (this.canEditCourseContent) {
-            granted.add(new SimpleGrantedAuthority(PERM_COURSE_CONTENT_EDIT));
+            this.authorities.add(new SimpleGrantedAuthority(PERM_COURSE_CONTENT_EDIT));
         }
-        this.authorities = List.copyOf(granted);
     }
 
     private static String normalizeRole(@Nullable String role) {
-        return (role != null && !role.isBlank()) ? role.trim().toUpperCase() : "STUDENT";
+        return (role != null && !role.isBlank()) ? role.trim().toUpperCase(Locale.ROOT) : "STUDENT";
     }
 
     @Override
     public Collection<? extends GrantedAuthority> getAuthorities() {
-        return authorities;
+        return Collections.unmodifiableList(authorities);
     }
 
     @Override

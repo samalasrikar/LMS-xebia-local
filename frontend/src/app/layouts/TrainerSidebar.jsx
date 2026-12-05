@@ -68,11 +68,11 @@ export default function TrainerSidebar({ collapsed, setCollapsed, mobileOpen = f
   const location = useLocation();
 
   useEffect(() => {
-    const mql = window.matchMedia("(max-width: 1024px)");
+    const mql = window.matchMedia("(max-width: 1024px) and (min-width: 768px)");
     const handler = (e) => {
-      if (e.matches && setCollapsed) setCollapsed(true);
+      if (setCollapsed) setCollapsed(e.matches);
     };
-    handler(mql);
+    if (mql.matches && setCollapsed) setCollapsed(true);
     mql.addEventListener("change", handler);
     return () => mql.removeEventListener("change", handler);
   }, [setCollapsed]);

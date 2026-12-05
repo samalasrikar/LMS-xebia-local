@@ -220,8 +220,11 @@ export default function StudentTopbar({ onOpenMobileMenu }) {
 
   const resolveMeta = (path) => {
     if (PATH_METADATA[path]) return PATH_METADATA[path];
+    if (/^\/student\/courses\/[^/]+\/learn$/.test(path)) {
+      return { title: "Lesson Viewer", breadcrumb: "Courses / Lesson Viewer" };
+    }
     if (/^\/student\/courses\/[^/]+\/modules\/[^/]+\/lessons\/[^/]+$/.test(path)) {
-      return { title: "Lesson", breadcrumb: "Courses / Lesson" };
+      return { title: "Lesson Viewer", breadcrumb: "Courses / Lesson Viewer" };
     }
     if (/^\/student\/courses\/[^/]+\/modules\/[^/]+$/.test(path)) {
       return { title: "Module", breadcrumb: "Courses / Module" };
@@ -245,11 +248,17 @@ export default function StudentTopbar({ onOpenMobileMenu }) {
 
   useEffect(() => {
     const main = document.querySelector("main");
-    if (!main) return;
-    const handler = () => setScrolled(main.scrollTop > 2);
-    main.addEventListener("scroll", handler, { passive: true });
-    return () => main.removeEventListener("scroll", handler);
-  }, [activeStudentId, user?.role]);
+    const handler = () => {
+      const top = Math.max(window.scrollY || 0, main?.scrollTop || 0);
+      setScrolled(top > 2);
+    };
+    window.addEventListener("scroll", handler, { passive: true });
+    main?.addEventListener("scroll", handler, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", handler);
+      main?.removeEventListener("scroll", handler);
+    };
+  }, []);
 
   const handleKeyDown = useCallback((e) => {
     if ((e.ctrlKey || e.metaKey) && e.key === "k") {

@@ -235,9 +235,9 @@ export default function BatchDashboard() {
               <div>
                 <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">Upcoming Cohorts</p>
                 <h3 className="text-3xl font-black text-slate-800">{stats.upcoming}</h3>
-                <div className="mt-2 flex items-center gap-1 text-[10px] text-orange-600 font-bold">
+                <div className={`mt-2 flex items-center gap-1 text-[10px] font-bold ${stats.upcoming > 0 ? "text-orange-600" : "text-slate-500"}`}>
                   <Calendar size={11} />
-                  <span>Starting in 14 days</span>
+                  <span>{stats.upcoming > 0 ? "Scheduled upcoming cohorts" : "No upcoming cohorts"}</span>
                 </div>
               </div>
               <div className="w-10 h-10 bg-orange-100 rounded-lg flex items-center justify-center text-orange-500 shrink-0">
@@ -265,7 +265,7 @@ export default function BatchDashboard() {
               </div>
 
               <Select value={statusFilter} onValueChange={val => { setStatusFilter(val); setCurrentPage(1); }}>
-                <SelectTrigger className="bg-slate-50 border-none text-xs font-bold rounded-lg h-8 text-slate-650 w-[120px]">
+                <SelectTrigger className="bg-slate-50 border-none text-xs font-bold rounded-lg h-8 text-slate-600 w-[120px]">
                   <SelectValue placeholder="Status: All" />
                 </SelectTrigger>
                 <SelectContent>
@@ -277,7 +277,7 @@ export default function BatchDashboard() {
               </Select>
 
               <Select value={courseFilter} onValueChange={val => { setCourseFilter(val); setCurrentPage(1); }}>
-                <SelectTrigger className="bg-slate-50 border-none text-xs font-bold rounded-lg h-8 text-slate-650 max-w-[200px]">
+                <SelectTrigger className="bg-slate-50 border-none text-xs font-bold rounded-lg h-8 text-slate-600 max-w-[200px]">
                   <SelectValue placeholder="Course: All" />
                 </SelectTrigger>
                 <SelectContent>
@@ -362,181 +362,183 @@ export default function BatchDashboard() {
           )}
 
           {/* Table */}
-          <div className="overflow-x-auto">
-            <Table>
-              <TableHeader>
-                <TableRow className="bg-slate-50/70 hover:bg-slate-50/70 border-b border-slate-100">
-                  <TableHead className="px-6 py-3 text-[10px] text-slate-400 font-bold uppercase tracking-wider h-10">Batch Name</TableHead>
-                  <TableHead className="px-6 py-3 text-[10px] text-slate-400 font-bold uppercase tracking-wider h-10">Courses &amp; Trainers</TableHead>
-                  <TableHead className="px-6 py-3 text-[10px] text-slate-400 font-bold uppercase tracking-wider h-10">Enrollment</TableHead>
-                  <TableHead className="px-6 py-3 text-[10px] text-slate-400 font-bold uppercase tracking-wider h-10">Date Range</TableHead>
-                  <TableHead className="px-6 py-3 text-[10px] text-slate-400 font-bold uppercase tracking-wider h-10">Status</TableHead>
-                  {isAdmin && (
-                    <TableHead className="px-6 py-3 text-[10px] text-slate-400 font-bold uppercase tracking-wider h-10 text-right">Actions</TableHead>
-                  )}
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {paginatedBatches.length === 0 ? (
-                  <TableRow>
-                    <TableCell colSpan={isAdmin ? 6 : 5} className="py-10">
-                      <EmptyState
-                        icon={Layers}
-                        title={!isAdmin && batches.length === 0 ? "No batches assigned yet" : "No matching batches found"}
-                        description={
-                          !isAdmin && batches.length === 0
-                            ? "Once an LMS administrator assigns courses in a batch to your account, they will appear here."
-                            : "Try adjusting your search query or filter criteria."
-                        }
-                      />
-                    </TableCell>
-                  </TableRow>
-                ) : paginatedBatches.map(batch => {
-                  const pct = batch.capacity ? Math.round((batch.enrolled / batch.capacity) * 100) : 0;
-                  const courseSummaries = Array.isArray(batch.courseTrainerSummaries) && batch.courseTrainerSummaries.length > 0
-                    ? batch.courseTrainerSummaries
-                    : (Array.isArray(batch.courses) ? batch.courses.map((c) => ({ courseId: c.id, courseTitle: c.title, trainers: [] })) : []);
-                  const unassignedCount = Number(batch.unassignedCourseCount || 0);
-                  return (
-                    <TableRow key={batch.id} className="hover:bg-slate-50/40 transition-colors group border-b border-slate-100">
-                      <TableCell className="px-6 py-4 align-top">
-                        <p className="text-sm font-bold text-slate-700 [overflow-wrap:anywhere]">{batch.name}</p>
-                        <p className="text-[10px] text-slate-400 mt-0.5 font-mono">ID: {batch.id}</p>
-                      </TableCell>
-                      <TableCell className="px-6 py-4 align-top min-w-[240px]">
-                        {courseSummaries.length === 0 ? (
-                          <span className="text-xs text-slate-400 italic">No courses</span>
-                        ) : (
-                          <div className="space-y-1.5">
-                            {courseSummaries.map((cs) => (
-                              <div key={cs.courseId || cs.courseTitle} className="flex flex-wrap items-center gap-1.5 text-[11px]">
-                                <span className="px-2 py-0.5 rounded bg-[#6C1D5F]/10 text-[#6C1D5F] font-semibold [overflow-wrap:anywhere]">
-                                  {cs.courseTitle}
-                                </span>
-                                <span className="text-slate-400">→</span>
-                                {Array.isArray(cs.trainers) && cs.trainers.length > 0 ? (
-                                  <span className="text-slate-600 font-medium [overflow-wrap:anywhere]">
-                                    {cs.trainers.map((t) => t.name).join(", ")}
-                                  </span>
-                                ) : (
-                                  <span className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-200 text-[10px] font-bold">
-                                    Unassigned
-                                  </span>
-                                )}
-                              </div>
-                            ))}
-                            {isAdmin && unassignedCount > 0 && (
-                              <p className="text-[10px] font-semibold text-amber-700">
-                                {unassignedCount} course{unassignedCount === 1 ? "" : "s"} awaiting trainer assignment
-                              </p>
-                            )}
-                          </div>
-                        )}
-                      </TableCell>
-                      <TableCell className="px-6 py-4 align-top">
-                        <div className="flex items-center gap-3">
-                          <div className="w-20 bg-slate-100 h-1.5 rounded-full overflow-hidden">
-                            <div
-                              className="bg-[#6C1D5F] h-full rounded-full transition-all"
-                              style={{ width: `${Math.min(pct, 100)}%` }}
-                            />
-                          </div>
-                          <span className="text-[11px] font-medium text-slate-400">
-                            {batch.enrolled || 0}/{batch.capacity || 0}
-                          </span>
-                        </div>
-                      </TableCell>
-                      <TableCell className="px-6 py-4 align-top text-xs text-slate-500">
-                        {batch.startDate && batch.endDate
-                          ? `${batch.startDate} - ${batch.endDate}`
-                          : "—"}
-                      </TableCell>
-                      <TableCell className="px-6 py-4 align-top">
-                        <Badge className={`px-2.5 py-0.5 rounded-full text-[9px] font-black uppercase tracking-widest border-none pointer-events-none ${statusColor(batch.status)}`}>
-                          {batch.status || "—"}
-                        </Badge>
-                      </TableCell>
+          {paginatedBatches.length === 0 ? (
+            <div className="p-8 sm:p-10">
+              <EmptyState
+                icon={Layers}
+                title={!isAdmin && batches.length === 0 ? "No batches assigned yet" : "No matching batches found"}
+                description={
+                  !isAdmin && batches.length === 0
+                    ? "Once an LMS administrator assigns courses in a batch to your account, they will appear here."
+                    : "Try adjusting your search query or filter criteria."
+                }
+              />
+            </div>
+          ) : (
+            <>
+              <div className="overflow-x-auto">
+                <Table>
+                  <TableHeader>
+                    <TableRow className="bg-slate-50/70 hover:bg-slate-50/70 border-b border-slate-100">
+                      <TableHead className="px-6 py-3 text-[10px] text-slate-400 font-bold uppercase tracking-wider h-10">Batch Name</TableHead>
+                      <TableHead className="px-6 py-3 text-[10px] text-slate-400 font-bold uppercase tracking-wider h-10">Courses &amp; Trainers</TableHead>
+                      <TableHead className="px-6 py-3 text-[10px] text-slate-400 font-bold uppercase tracking-wider h-10">Enrollment</TableHead>
+                      <TableHead className="px-6 py-3 text-[10px] text-slate-400 font-bold uppercase tracking-wider h-10">Date Range</TableHead>
+                      <TableHead className="px-6 py-3 text-[10px] text-slate-400 font-bold uppercase tracking-wider h-10">Status</TableHead>
                       {isAdmin && (
-                        <TableCell className="px-6 py-4 align-top text-right">
-                          <div className="flex justify-end gap-1">
-                            <Button
-                              variant="ghost"
-                              size="icon-xs"
-                              onClick={() => setManageTrainersBatch(batch)}
-                              className="p-1.5 text-slate-500 hover:text-[#6C1D5F] rounded cursor-pointer"
-                              title="Manage Trainers"
-                              aria-label={`Manage trainers for ${batch.name}`}
-                            >
-                              <Users size={13} />
-                            </Button>
-                            <Button
-                              variant="ghost"
-                              size="icon-xs"
-                              onClick={() => navigate(`/admin/batches/edit/${batch.id}`)}
-                              className="p-1.5 text-slate-400 hover:text-[#6C1D5F] rounded cursor-pointer"
-                              title="Edit"
-                            >
-                              <Edit2 size={13} />
-                            </Button>
-                            <Button
-                              variant="ghost"
-                              size="icon-xs"
-                              onClick={() => setDeleteTarget(batch)}
-                              className="p-1.5 text-slate-400 hover:text-red-500 rounded cursor-pointer"
-                              title="Delete"
-                            >
-                              <Trash2 size={13} />
-                            </Button>
-                          </div>
-                        </TableCell>
+                        <TableHead className="px-6 py-3 text-[10px] text-slate-400 font-bold uppercase tracking-wider h-10 text-right">Actions</TableHead>
                       )}
                     </TableRow>
-                  );
-                })}
-              </TableBody>
-            </Table>
-          </div>
+                  </TableHeader>
+                  <TableBody>
+                    {paginatedBatches.map(batch => {
+                      const pct = batch.capacity ? Math.round((batch.enrolled / batch.capacity) * 100) : 0;
+                      const courseSummaries = Array.isArray(batch.courseTrainerSummaries) && batch.courseTrainerSummaries.length > 0
+                        ? batch.courseTrainerSummaries
+                        : (Array.isArray(batch.courses) ? batch.courses.map((c) => ({ courseId: c.id, courseTitle: c.title, trainers: [] })) : []);
+                      const unassignedCount = Number(batch.unassignedCourseCount || 0);
+                      return (
+                        <TableRow key={batch.id} className="hover:bg-slate-50/40 transition-colors group border-b border-slate-100">
+                          <TableCell className="px-6 py-4 align-top">
+                            <p className="text-sm font-bold text-slate-700 [overflow-wrap:anywhere]">{batch.name}</p>
+                            <p className="text-[10px] text-slate-400 mt-0.5 font-mono">ID: {batch.id}</p>
+                          </TableCell>
+                          <TableCell className="px-6 py-4 align-top min-w-[240px]">
+                            {courseSummaries.length === 0 ? (
+                              <span className="text-xs text-slate-400 italic">No courses</span>
+                            ) : (
+                              <div className="space-y-1.5">
+                                {courseSummaries.map((cs) => (
+                                  <div key={cs.courseId || cs.courseTitle} className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                                    <span className="px-2 py-0.5 rounded bg-[#6C1D5F]/10 text-[#6C1D5F] font-semibold [overflow-wrap:anywhere]">
+                                      {cs.courseTitle}
+                                    </span>
+                                    <span className="text-slate-400">→</span>
+                                    {Array.isArray(cs.trainers) && cs.trainers.length > 0 ? (
+                                      <span className="text-slate-600 font-medium [overflow-wrap:anywhere]">
+                                        {cs.trainers.map((t) => t.name).join(", ")}
+                                      </span>
+                                    ) : (
+                                      <span className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-200 text-[10px] font-bold">
+                                        Unassigned
+                                      </span>
+                                    )}
+                                  </div>
+                                ))}
+                                {isAdmin && unassignedCount > 0 && (
+                                  <p className="text-[10px] font-semibold text-amber-700">
+                                    {unassignedCount} course{unassignedCount === 1 ? "" : "s"} awaiting trainer assignment
+                                  </p>
+                                )}
+                              </div>
+                            )}
+                          </TableCell>
+                          <TableCell className="px-6 py-4 align-top">
+                            <div className="flex items-center gap-3">
+                              <div className="w-20 bg-slate-100 h-1.5 rounded-full overflow-hidden">
+                                <div
+                                  className="bg-[#6C1D5F] h-full rounded-full transition-all"
+                                  style={{ width: `${Math.min(pct, 100)}%` }}
+                                />
+                              </div>
+                              <span className="text-[11px] font-medium text-slate-400">
+                                {batch.enrolled || 0}/{batch.capacity || 0}
+                              </span>
+                            </div>
+                          </TableCell>
+                          <TableCell className="px-6 py-4 align-top text-xs text-slate-500">
+                            {batch.startDate && batch.endDate
+                              ? `${batch.startDate} - ${batch.endDate}`
+                              : "—"}
+                          </TableCell>
+                          <TableCell className="px-6 py-4 align-top">
+                            <Badge className={`px-2.5 py-0.5 rounded-full text-[9px] font-black uppercase tracking-widest border-none pointer-events-none ${statusColor(batch.status)}`}>
+                              {batch.status || "—"}
+                            </Badge>
+                          </TableCell>
+                          {isAdmin && (
+                            <TableCell className="px-6 py-4 align-top text-right">
+                              <div className="flex justify-end gap-1">
+                                <Button
+                                  variant="ghost"
+                                  size="icon-xs"
+                                  onClick={() => setManageTrainersBatch(batch)}
+                                  className="p-1.5 text-slate-500 hover:text-[#6C1D5F] rounded cursor-pointer"
+                                  title="Manage Trainers"
+                                  aria-label={`Manage trainers for ${batch.name}`}
+                                >
+                                  <Users size={13} />
+                                </Button>
+                                <Button
+                                  variant="ghost"
+                                  size="icon-xs"
+                                  onClick={() => navigate(`/admin/batches/edit/${batch.id}`)}
+                                  className="p-1.5 text-slate-400 hover:text-[#6C1D5F] rounded cursor-pointer"
+                                  title="Edit"
+                                >
+                                  <Edit2 size={13} />
+                                </Button>
+                                <Button
+                                  variant="ghost"
+                                  size="icon-xs"
+                                  onClick={() => setDeleteTarget(batch)}
+                                  className="p-1.5 text-slate-400 hover:text-red-500 rounded cursor-pointer"
+                                  title="Delete"
+                                >
+                                  <Trash2 size={13} />
+                                </Button>
+                              </div>
+                            </TableCell>
+                          )}
+                        </TableRow>
+                      );
+                    })}
+                  </TableBody>
+                </Table>
+              </div>
 
-          {/* Pagination */}
-          <div className="px-6 py-4 border-t border-slate-100 flex items-center justify-between">
-            <p className="text-[11px] text-slate-400">
-              Showing {filteredBatches.length === 0 ? 0 : (currentPage - 1) * ROWS_PER_PAGE + 1}–{Math.min(currentPage * ROWS_PER_PAGE, filteredBatches.length)} of {filteredBatches.length} batches
-            </p>
-            <div className="flex items-center gap-1.5">
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                disabled={currentPage === 1}
-                onClick={() => setCurrentPage(p => p - 1)}
-                className="text-slate-400 hover:bg-slate-100 transition-colors cursor-pointer"
-              >
-                <ChevronLeft size={15} />
-              </Button>
-              {Array.from({ length: totalPages }, (_, i) => i + 1).map(page => (
-                <Button
-                  key={page}
-                  onClick={() => setCurrentPage(page)}
-                  className={`w-7 h-7 text-[11px] font-bold rounded transition-all ${
-                    currentPage === page
-                      ? "bg-[#6C1D5F] text-white hover:bg-[#6C1D5F]/90"
-                      : "text-slate-500 hover:bg-slate-100"
-                  }`}
-                  size="xs"
-                >
-                  {page}
-                </Button>
-              ))}
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                disabled={currentPage === totalPages}
-                onClick={() => setCurrentPage(p => p + 1)}
-                className="text-slate-400 hover:bg-slate-100 transition-colors cursor-pointer"
-              >
-                <ChevronRight size={15} />
-              </Button>
-            </div>
-          </div>
+              {/* Pagination */}
+              <div className="px-6 py-4 border-t border-slate-100 flex items-center justify-between">
+                <p className="text-[11px] text-slate-400">
+                  Showing {(currentPage - 1) * ROWS_PER_PAGE + 1}–{Math.min(currentPage * ROWS_PER_PAGE, filteredBatches.length)} of {filteredBatches.length} batches
+                </p>
+                <div className="flex items-center gap-1.5">
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    disabled={currentPage === 1}
+                    onClick={() => setCurrentPage(p => p - 1)}
+                    className="text-slate-400 hover:bg-slate-100 transition-colors cursor-pointer"
+                  >
+                    <ChevronLeft size={15} />
+                  </Button>
+                  {Array.from({ length: totalPages }, (_, i) => i + 1).map(page => (
+                    <Button
+                      key={page}
+                      onClick={() => setCurrentPage(page)}
+                      className={`w-7 h-7 text-[11px] font-bold rounded transition-all ${
+                        currentPage === page
+                          ? "bg-[#6C1D5F] text-white hover:bg-[#6C1D5F]/90"
+                          : "text-slate-500 hover:bg-slate-100"
+                      }`}
+                      size="xs"
+                    >
+                      {page}
+                    </Button>
+                  ))}
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    disabled={currentPage === totalPages}
+                    onClick={() => setCurrentPage(p => p + 1)}
+                    className="text-slate-400 hover:bg-slate-100 transition-colors cursor-pointer"
+                  >
+                    <ChevronRight size={15} />
+                  </Button>
+                </div>
+              </div>
+            </>
+          )}
         </div>
 
       </div>

@@ -115,7 +115,8 @@ public class EnrolmentService {
         List<Long> validCourseIds = validateAndDistinctCourseIds(requestedCourseIds);
         Set<Long> directSet = new LinkedHashSet<>(validCourseIds);
 
-        List<String> singleLearner = List.of(learnerId);
+        List<String> singleLearner = new ArrayList<>(1);
+        singleLearner.add(learnerId);
         Map<Long, CourseEnrolment> existingByCourse = loadEnrolmentsByLearner(singleLearner)
                 .getOrDefault(learnerId, Map.of());
         Set<Long> batchCourseIds = loadBatchCourseIdsByLearner(singleLearner)
@@ -163,7 +164,9 @@ public class EnrolmentService {
         Set<String> desiredBatchIds = new LinkedHashSet<>();
         addNonBlankIds(desiredBatchIds, requestedBatchIds);
 
-        List<Batch> currentBatches = batchRepository.findBatchesContainingAnyStudent(List.of(learnerId));
+        List<String> learnerList = new ArrayList<>(1);
+        learnerList.add(learnerId);
+        List<Batch> currentBatches = batchRepository.findBatchesContainingAnyStudent(learnerList);
         Map<String, Batch> targetBatchMap = new HashMap<>();
         if (!desiredBatchIds.isEmpty()) {
             List<Batch> foundTargets = batchRepository.findAllById(desiredBatchIds);
@@ -445,7 +448,8 @@ public class EnrolmentService {
         }
     }
 
-    private Map<String, Map<Long, CourseEnrolment>> loadEnrolmentsByLearner(Collection<String> learnerIds) {
+    @NonNull
+    private Map<String, Map<Long, CourseEnrolment>> loadEnrolmentsByLearner(@NonNull Collection<String> learnerIds) {
         Map<String, Map<Long, CourseEnrolment>> result = new HashMap<>();
         for (CourseEnrolment ce : courseEnrolmentRepository.findByLearnerIdIn(learnerIds)) {
             if (ce.getLearnerId() != null && ce.getCourseId() != null) {
@@ -456,7 +460,8 @@ public class EnrolmentService {
         return result;
     }
 
-    private Map<String, Set<Long>> loadBatchCourseIdsByLearner(Collection<String> learnerIds) {
+    @NonNull
+    private Map<String, Set<Long>> loadBatchCourseIdsByLearner(@NonNull Collection<String> learnerIds) {
         Map<String, Set<Long>> result = new HashMap<>();
         for (Object[] row : batchRepository.findBatchLearnerCoursePairsByStudentIdIn(learnerIds)) {
             if (row == null || row.length < 2 || row[0] == null || row[1] == null) {

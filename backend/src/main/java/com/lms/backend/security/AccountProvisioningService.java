@@ -18,7 +18,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.regex.Pattern;
@@ -49,6 +48,9 @@ public class AccountProvisioningService {
         this.tempPasswordExpiryHours = tempPasswordExpiryHours;
     }
 
+    // JDK String.trim() lacks @NonNull return annotation under Eclipse JDT.
+    @SuppressWarnings("null")
+    @NonNull
     public String normalizeRequiredText(@Nullable String value, @NonNull String errorMessage) {
         if (value == null || value.trim().isEmpty()) {
             throw new BadRequestException(errorMessage);
@@ -60,19 +62,22 @@ public class AccountProvisioningService {
         return value == null ? "" : value.trim();
     }
 
+    @NonNull
     public String normalizeAndValidateEmail(@Nullable String email) {
-        String trimmed = normalizeRequiredText(email, "Email address is required").toLowerCase(Locale.ROOT);
+        String trimmed = toLowerRoot(normalizeRequiredText(email, "Email address is required"));
         if (!EMAIL_PATTERN.matcher(trimmed).matches()) {
             throw new BadRequestException("Enter a valid email address");
         }
         return trimmed;
     }
 
+    @NonNull
     public String normalizePhoneNumber(@Nullable String rawPhone) {
         normalizeRequiredText(rawPhone, "Phone number is required");
         return PhoneNumberUtils.normalizeIndianMobile(rawPhone);
     }
 
+    @NonNull
     public String resolvePhoneForUpdate(@Nullable String incomingPhone, @Nullable String existingPhone) {
         if (incomingPhone != null && !incomingPhone.isBlank()) {
             return PhoneNumberUtils.normalizeIndianMobile(incomingPhone);
@@ -87,8 +92,8 @@ public class AccountProvisioningService {
             @NonNull String normalizedEmail,
             @Nullable String currentUserId,
             @Nullable String currentUserEmail) {
-        Optional<AppUser> existingUser = appUserRepository.findByEmailIgnoreCase(normalizedEmail);
-        if (existingUser.isPresent() && !isSameOwner(existingUser.get(), currentUserId, currentUserEmail)) {
+        AppUser existingUser = appUserRepository.findByEmailIgnoreCase(normalizedEmail).orElse(null);
+        if (existingUser != null && !isSameOwner(existingUser, currentUserId, currentUserEmail)) {
             throw new ResourceAlreadyExistsException("An account with this email already exists");
         }
     }
@@ -97,13 +102,14 @@ public class AccountProvisioningService {
             @NonNull String normalizedPhone,
             @Nullable String currentUserId,
             @Nullable String currentUserEmail) {
-        Optional<AppUser> existingUser = appUserRepository.findFirstByPhoneNumber(normalizedPhone);
-        if (existingUser.isPresent() && !isSameOwner(existingUser.get(), currentUserId, currentUserEmail)) {
+        AppUser existingUser = appUserRepository.findFirstByPhoneNumber(normalizedPhone).orElse(null);
+        if (existingUser != null && !isSameOwner(existingUser, currentUserId, currentUserEmail)) {
             throw new ResourceAlreadyExistsException("An account with this mobile number already exists");
         }
     }
 
     @Transactional
+    @NonNull
     public AppUser provisionAccount(
             @NonNull String userId,
             @NonNull String name,
@@ -132,7 +138,7 @@ public class AccountProvisioningService {
                 .tokenVersion(0)
                 .createdAt(now)
                 .build();
-        return appUserRepository.saveAndFlush(Objects.requireNonNull(user));
+        return appUserRepository.saveAndFlush(user);
     }
 
     @Transactional
@@ -189,6 +195,7 @@ public class AccountProvisioningService {
     }
 
     @Transactional
+    @NonNull
     public PasswordResetResponse resetTemporaryPassword(
             @NonNull AppUser appUser,
             @NonNull String subjectLabel) {
@@ -206,6 +213,7 @@ public class AccountProvisioningService {
      * a cryptographically random temporary password.
      */
     @Transactional
+    @NonNull
     public PasswordResetResponse provisionOrResetTemporaryPassword(
             @Nullable AppUser existingUser,
             @NonNull String profileId,
@@ -225,19 +233,19 @@ public class AccountProvisioningService {
 
         String normalizedPhone = null;
         if (rawPhone != null && !rawPhone.isBlank()) {
-            Optional<String> parsedPhone = PhoneNumberUtils.tryNormalizeIndianMobile(rawPhone);
-            if (parsedPhone.isPresent()) {
-                ensurePhoneAvailableInUsers(parsedPhone.get(), profileId, normalizedEmail);
-                normalizedPhone = parsedPhone.get();
+            String parsedPhone = PhoneNumberUtils.tryNormalizeIndianMobile(rawPhone).orElse(null);
+            if (parsedPhone != null) {
+                ensurePhoneAvailableInUsers(parsedPhone, profileId, normalizedEmail);
+                normalizedPhone = parsedPhone;
             }
         }
 
         String safeName = (name != null && !name.isBlank()) ? name.trim() : normalizedEmail;
         String safeUserId = !profileId.isBlank()
                 ? profileId
-                : UUID.randomUUID().toString();
+                : randomUuidString();
         if (appUserRepository.existsById(safeUserId)) {
-            safeUserId = "USR-" + UUID.randomUUID().toString().replace("-", "").substring(0, 10).toUpperCase(Locale.ROOT);
+            safeUserId = generateFallbackUserId();
         }
 
         LocalDateTime now = LocalDateTime.now();
@@ -256,13 +264,14 @@ public class AccountProvisioningService {
                 .build();
 
         return issueTemporaryPasswordAndAudit(
-                Objects.requireNonNull(provisioned),
+                provisioned,
                 "ADMIN_LEGACY_ACCOUNT_RECOVERY",
                 "Admin provisioned missing login account and generated temporary password valid for "
                         + tempPasswordExpiryHours + " hours",
                 subjectLabel);
     }
 
+    @NonNull
     private PasswordResetResponse issueTemporaryPasswordAndAudit(
             @NonNull AppUser appUser,
             @NonNull String action,
@@ -289,7 +298,7 @@ public class AccountProvisioningService {
                 .action(action)
                 .notes(notes)
                 .build();
-        passwordResetAuditRepository.save(Objects.requireNonNull(audit));
+        passwordResetAuditRepository.save(audit);
 
         log.info("Admin {} executed {} for {} {}", actorEmail, action, subjectLabel, savedUser.getEmail());
 
@@ -304,10 +313,12 @@ public class AccountProvisioningService {
     }
 
     @Transactional(readOnly = true)
+    @NonNull
     public List<PasswordResetAudit> getPasswordResetAudits(
             @Nullable AppUser appUser,
             @NonNull String fallbackUserId) {
-        String targetUserId = appUser != null && appUser.getId() != null ? appUser.getId() : fallbackUserId;
+        String appUserId = appUser != null ? appUser.getId() : null;
+        String targetUserId = (appUserId != null && !appUserId.isBlank()) ? appUserId : fallbackUserId;
         return passwordResetAuditRepository.findByTargetUserIdOrderByCreatedAtDesc(targetUserId);
     }
 
@@ -326,6 +337,7 @@ public class AccountProvisioningService {
     }
 
     @Transactional(readOnly = true)
+    @NonNull
     public LinkedAccountLookup findLinkedAppUsersBatch(
             @NonNull Collection<String> ids,
             @NonNull Collection<String> emails) {
@@ -367,7 +379,8 @@ public class AccountProvisioningService {
         });
     }
 
-    public String resolvePasswordSetupStatus(@Nullable AppUser appUser, @NonNull LocalDateTime now) {
+    @NonNull
+    public String resolvePasswordSetupStatus(@Nullable AppUser appUser, @Nullable LocalDateTime now) {
         if (appUser == null) {
             return "NO_LOGIN";
         }
@@ -375,7 +388,8 @@ public class AccountProvisioningService {
             return "COMPLETED";
         }
         LocalDateTime expiresAt = appUser.getTempPasswordExpiresAt();
-        if (expiresAt != null && expiresAt.isBefore(now)) {
+        LocalDateTime referenceTime = now != null ? now : LocalDateTime.now();
+        if (expiresAt != null && expiresAt.isBefore(referenceTime)) {
             return "EXPIRED";
         }
         return "PENDING_FIRST_LOGIN";
@@ -393,6 +407,25 @@ public class AccountProvisioningService {
                 && existingUser.getEmail() != null
                 && existingUser.getEmail().equalsIgnoreCase(currentUserEmail);
         return idMatches || emailMatches;
+    }
+
+    // JDK String.toLowerCase(Locale) lacks @NonNull return annotation under Eclipse JDT.
+    @SuppressWarnings("null")
+    @NonNull
+    private static String toLowerRoot(@NonNull String value) {
+        return value.toLowerCase(Locale.ROOT);
+    }
+
+    // JDK UUID.toString() lacks @NonNull return annotation under Eclipse JDT.
+    @SuppressWarnings("null")
+    @NonNull
+    private static String randomUuidString() {
+        return UUID.randomUUID().toString();
+    }
+
+    @NonNull
+    private static String generateFallbackUserId() {
+        return "USR-" + UUID.randomUUID().toString().replace("-", "").substring(0, 10).toUpperCase(Locale.ROOT);
     }
 
     public record LinkedAccountLookup(

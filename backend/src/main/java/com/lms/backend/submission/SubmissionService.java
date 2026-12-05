@@ -24,7 +24,6 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -69,12 +68,15 @@ public class SubmissionService {
         if (currentUserOpt.isEmpty() || AuthContextUtils.isAdmin()) {
             return all;
         }
-        LmsUserDetails user = Objects.requireNonNull(currentUserOpt.get());
+        LmsUserDetails user = currentUserOpt.orElse(null);
+        if (user == null) {
+            return all;
+        }
         if (AuthContextUtils.isStudent() && studentAccessResolver != null) {
             Set<String> ownIds = studentAccessResolver.resolveOwnStudentIds(user);
             List<Submission> own = new ArrayList<>();
             for (Submission s : all) {
-                if (ownIds.contains(s.getStudentId())) {
+                if (s != null && ownIds.contains(s.getStudentId())) {
                     own.add(s);
                 }
             }
@@ -84,7 +86,7 @@ public class SubmissionService {
             Set<String> trainerStudents = studentAccessResolver.resolveTrainerBatchStudentIds(user);
             List<Submission> scoped = new ArrayList<>();
             for (Submission s : all) {
-                if (canTrainerAccessSubmission(s, user, trainerStudents)) {
+                if (s != null && canTrainerAccessSubmission(s, user, trainerStudents)) {
                     scoped.add(s);
                 }
             }
@@ -206,9 +208,9 @@ public class SubmissionService {
             assignmentService.getAssignmentById(Objects.requireNonNull(assignment.getId()));
         }
 
-        Submission existingSubmission = submissionRepository
-                .findByStudentIdAndAssignmentId(effectiveStudentId, assignmentId)
-                .orElse(null);
+        Submission existingSubmission = (assignmentId != null && !assignmentId.isBlank())
+                ? submissionRepository.findByStudentIdAndAssignmentId(effectiveStudentId, assignmentId).orElse(null)
+                : null;
         if (existingSubmission != null) {
             submissionRepository.delete(existingSubmission);
         }
@@ -232,7 +234,9 @@ public class SubmissionService {
         }
 
         if (batchLabel.isBlank() && batchRepository != null) {
-            List<Object[]> summaries = batchRepository.findBatchSummariesByStudentIdIn(List.of(effectiveStudentId));
+            List<String> singleStudent = new ArrayList<>(1);
+            singleStudent.add(effectiveStudentId);
+            List<Object[]> summaries = batchRepository.findBatchSummariesByStudentIdIn(singleStudent);
             if (!summaries.isEmpty() && summaries.get(0)[2] != null) {
                 batchLabel = summaries.get(0)[2].toString();
             }
@@ -253,17 +257,9 @@ public class SubmissionService {
         if (assignment != null) {
             submission.setAssignment(assignment);
             try {
-                if (assignment.getDueDate() != null && !assignment.getDueDate().isEmpty()) {
-                    String dueDateString = assignment.getDueDate();
-                    LocalDateTime dueDateTime;
-                    if (dueDateString.contains("T")) {
-                        dueDateTime = Instant.parse(dueDateString)
-                                .atZone(ZoneId.systemDefault())
-                                .toLocalDateTime();
-                    } else {
-                        LocalDate dueDate = LocalDate.parse(dueDateString, DISPLAY_DATE_FORMATTER);
-                        dueDateTime = dueDate.atTime(23, 59);
-                    }
+                String dueDateString = assignment.getDueDate();
+                if (dueDateString != null && !dueDateString.trim().isEmpty()) {
+                    LocalDateTime dueDateTime = AssignmentService.parseDueDateTime(dueDateString, false);
                     if (LocalDateTime.now().isAfter(dueDateTime)) {
                         resolvedStatus = "Late Submitted";
                     }
@@ -319,12 +315,11 @@ public class SubmissionService {
         return stats;
     }
 
-    private void verifyCanViewSubmission(Submission submission) {
-        Optional<LmsUserDetails> currentUserOpt = AuthContextUtils.getCurrentUser();
-        if (currentUserOpt.isEmpty() || AuthContextUtils.isAdmin()) {
+    private void verifyCanViewSubmission(@NonNull Submission submission) {
+        LmsUserDetails user = AuthContextUtils.getCurrentUser().orElse(null);
+        if (user == null || AuthContextUtils.isAdmin()) {
             return;
         }
-        LmsUserDetails user = Objects.requireNonNull(currentUserOpt.get());
         if (AuthContextUtils.isStudent() && studentAccessResolver != null) {
             Set<String> ownIds = studentAccessResolver.resolveOwnStudentIds(user);
             if (!ownIds.contains(submission.getStudentId())) {
@@ -340,15 +335,14 @@ public class SubmissionService {
         }
     }
 
-    private void verifyTrainerCanEvaluateSubmission(Submission submission) {
+    private void verifyTrainerCanEvaluateSubmission(@NonNull Submission submission) {
         if (!AuthContextUtils.isTrainer() || studentAccessResolver == null) {
             return;
         }
-        Optional<LmsUserDetails> currentUserOpt = AuthContextUtils.getCurrentUser();
-        if (currentUserOpt.isEmpty()) {
+        LmsUserDetails user = AuthContextUtils.getCurrentUser().orElse(null);
+        if (user == null) {
             return;
         }
-        LmsUserDetails user = Objects.requireNonNull(currentUserOpt.get());
         Set<String> trainerStudents = studentAccessResolver.resolveTrainerBatchStudentIds(user);
         if (!canTrainerAccessSubmission(submission, user, trainerStudents)) {
             throw new AccessDeniedException("Trainers can only grade or reject submissions for their assigned batches");
@@ -356,17 +350,18 @@ public class SubmissionService {
     }
 
     private boolean canTrainerAccessSubmission(
-            Submission submission,
-            LmsUserDetails trainerUser,
-            Set<String> trainerStudentIds) {
+            @NonNull Submission submission,
+            @NonNull LmsUserDetails trainerUser,
+            @NonNull Set<String> trainerStudentIds) {
         String sid = submission.getStudentId();
         boolean studentAllowed = sid == null || sid.isBlank() || trainerStudentIds.contains(sid);
         if (!studentAllowed) {
             return false;
         }
         Assignment assignment = submission.getAssignment();
-        if (assignment == null && submission.getAssignmentId() != null && !submission.getAssignmentId().isBlank()) {
-            assignment = assignmentRepository.findById(submission.getAssignmentId()).orElse(null);
+        String assignmentId = submission.getAssignmentId();
+        if (assignment == null && assignmentId != null && !assignmentId.isBlank()) {
+            assignment = assignmentRepository.findById(assignmentId).orElse(null);
         }
         if (assignment != null && assignmentService != null) {
             return assignmentService.isAssignmentAccessibleToTrainer(assignment, trainerUser);

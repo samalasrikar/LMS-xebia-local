@@ -48,7 +48,7 @@ const SubmissionCard = React.memo(function SubmissionCard({
               <span className="text-[10px] font-bold text-emerald-700 uppercase tracking-wider">Trainer Feedback</span>
               <span className="text-[13px] font-extrabold text-emerald-600">{sub.score} / 100</span>
             </div>
-            <p className="text-[12.5px] text-slate-650 leading-relaxed">
+            <p className="text-[12.5px] text-slate-600 leading-relaxed">
               "{sub.feedback}"
             </p>
           </div>
@@ -69,7 +69,7 @@ const SubmissionCard = React.memo(function SubmissionCard({
               <span className="text-[10px] font-bold text-rose-700 uppercase tracking-wider">Revision Comments</span>
               <span className="text-[13px] font-extrabold text-rose-500">-- / 100</span>
             </div>
-            <p className="text-[12.5px] text-slate-650 leading-relaxed">
+            <p className="text-[12.5px] text-slate-600 leading-relaxed">
               "{sub.feedback}"
             </p>
           </div>
@@ -88,7 +88,7 @@ const SubmissionCard = React.memo(function SubmissionCard({
             </button>
             <button
               onClick={onNavigateResult}
-              className="w-full text-center px-4 py-1.5 border border-slate-200 bg-white text-slate-750 text-[12px] font-bold rounded-lg hover:bg-slate-50 transition-colors hidden sm:block"
+              className="w-full text-center px-4 py-1.5 border border-slate-200 bg-white text-slate-700 text-[12px] font-bold rounded-lg hover:bg-slate-50 transition-colors hidden sm:block"
             >
               Details
             </button>
@@ -103,7 +103,7 @@ const SubmissionCard = React.memo(function SubmissionCard({
         ) : (
           <button
             onClick={onNavigateDetails}
-            className="w-full text-center px-4 py-1.5 border border-slate-200 bg-white text-slate-750 text-[12px] font-bold rounded-lg hover:bg-slate-50 transition-colors cursor-pointer"
+            className="w-full text-center px-4 py-1.5 border border-slate-200 bg-white text-slate-700 text-[12px] font-bold rounded-lg hover:bg-slate-50 transition-colors cursor-pointer"
           >
             View Details
           </button>

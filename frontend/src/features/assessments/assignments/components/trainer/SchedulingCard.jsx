@@ -32,11 +32,11 @@ const SchedulingCard = React.memo(function SchedulingCard({ formData, onChange }
                     variant="outline"
                     type="button"
                     className={cn(
-                      "w-full justify-start text-left font-normal border border-slate-200 bg-slate-50/50 hover:bg-slate-100/50 rounded-lg text-slate-750 text-xs h-9 px-3",
+                      "w-full justify-start text-left font-normal border border-slate-200 bg-slate-50/50 hover:bg-slate-100/50 rounded-lg text-slate-700 text-xs h-9 px-3",
                       !formData.dueDate && "text-muted-foreground"
                     )}
                   >
-                    <CalendarIcon className="mr-2 h-4 w-4 text-slate-450" />
+                    <CalendarIcon className="mr-2 h-4 w-4 text-slate-400" />
                     {formData.dueDate ? format(parseISO(formData.dueDate), "PPP") : <span>Pick date</span>}
                   </Button>
                 </PopoverTrigger>

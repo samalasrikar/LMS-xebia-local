@@ -1,5 +1,8 @@
 package com.lms.backend.trainer.dto;
 
+import org.springframework.lang.NonNull;
+import org.springframework.lang.Nullable;
+
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -12,97 +15,163 @@ public final class TrainerAssignmentDtos {
     }
 
     public record CoTrainerSummary(
-            String trainerId,
-            String name,
-            String email,
-            String specialization,
-            String status,
-            Long assignmentId,
-            String assignedBy,
-            LocalDateTime assignedAt,
-            LocalDateTime updatedAt
-    ) {}
+            @NonNull String trainerId,
+            @NonNull String name,
+            @Nullable String email,
+            @Nullable String specialization,
+            @Nullable String status,
+            @Nullable Long assignmentId,
+            @Nullable String assignedBy,
+            @Nullable LocalDateTime assignedAt,
+            @Nullable LocalDateTime updatedAt
+    ) {
+        public static int compareByName(@Nullable CoTrainerSummary a, @Nullable CoTrainerSummary b) {
+            if (a == b) {
+                return 0;
+            }
+            if (a == null) {
+                return -1;
+            }
+            if (b == null) {
+                return 1;
+            }
+            return String.CASE_INSENSITIVE_ORDER.compare(a.name(), b.name());
+        }
+    }
 
     public record BatchCourseOptionView(
-            Long courseId,
-            String courseTitle,
+            @NonNull Long courseId,
+            @NonNull String courseTitle,
             boolean assignedToTargetTrainer,
-            Long targetAssignmentId,
-            LocalDateTime assignedAt,
-            String assignedBy,
-            List<CoTrainerSummary> assignedTrainers
-    ) {}
+            @Nullable Long targetAssignmentId,
+            @Nullable LocalDateTime assignedAt,
+            @Nullable String assignedBy,
+            @NonNull List<CoTrainerSummary> assignedTrainers
+    ) {
+        public static int compareByCourseTitle(@Nullable BatchCourseOptionView a, @Nullable BatchCourseOptionView b) {
+            if (a == b) {
+                return 0;
+            }
+            if (a == null) {
+                return -1;
+            }
+            if (b == null) {
+                return 1;
+            }
+            return String.CASE_INSENSITIVE_ORDER.compare(a.courseTitle(), b.courseTitle());
+        }
+    }
 
     public record TrainerBatchWorkspaceGroup(
-            String batchId,
-            String batchName,
-            String batchStatus,
-            String startDate,
-            String endDate,
+            @NonNull String batchId,
+            @NonNull String batchName,
+            @Nullable String batchStatus,
+            @Nullable String startDate,
+            @Nullable String endDate,
             int enrolledCount,
             int assignedCourseCount,
-            List<BatchCourseOptionView> courses
+            @NonNull List<BatchCourseOptionView> courses
     ) {}
 
     public record TrainerAssignmentsWorkspaceResponse(
-            String trainerId,
-            String trainerName,
-            String trainerEmail,
-            String specialization,
+            @NonNull String trainerId,
+            @Nullable String trainerName,
+            @Nullable String trainerEmail,
+            @Nullable String specialization,
             boolean active,
             boolean canEditCourseContent,
             int assignedBatchesCount,
             int uniqueCoursesCount,
             int totalAssignmentsCount,
             int scopedLearnersCount,
-            List<TrainerBatchWorkspaceGroup> batches
+            @NonNull List<TrainerBatchWorkspaceGroup> batches
     ) {}
 
     public record BatchCourseTrainersView(
-            Long courseId,
-            String courseTitle,
+            @NonNull Long courseId,
+            @NonNull String courseTitle,
             int trainerCount,
-            List<CoTrainerSummary> trainers
-    ) {}
+            @NonNull List<CoTrainerSummary> trainers
+    ) {
+        public static int compareByCourseTitle(
+                @Nullable BatchCourseTrainersView a,
+                @Nullable BatchCourseTrainersView b) {
+            if (a == b) {
+                return 0;
+            }
+            if (a == null) {
+                return -1;
+            }
+            if (b == null) {
+                return 1;
+            }
+            return String.CASE_INSENSITIVE_ORDER.compare(a.courseTitle(), b.courseTitle());
+        }
+    }
 
     public record BatchCourseTrainersWorkspaceResponse(
-            String batchId,
-            String batchName,
-            String batchStatus,
-            String startDate,
-            String endDate,
+            @NonNull String batchId,
+            @NonNull String batchName,
+            @Nullable String batchStatus,
+            @Nullable String startDate,
+            @Nullable String endDate,
             int enrolledCount,
             int totalCourseCount,
             int unassignedCourseCount,
-            List<BatchCourseTrainersView> courses
+            @NonNull List<BatchCourseTrainersView> courses
     ) {}
 
     public record BatchCourseAssignmentUpdateRequest(
-            List<Long> courseIds
+            @Nullable List<Long> courseIds
     ) {}
 
     public record TrainerAssignmentPairInput(
-            String batchId,
-            List<Long> courseIds
+            @Nullable String batchId,
+            @Nullable List<Long> courseIds
     ) {}
 
     public record TrainerAssignmentsBulkUpdateRequest(
-            List<TrainerAssignmentPairInput> batches
+            @Nullable List<TrainerAssignmentPairInput> batches
     ) {}
 
     public record CourseTrainersUpdateRequest(
-            List<String> trainerIds
+            @Nullable List<String> trainerIds
     ) {}
 
     public record CourseContentPermissionRequest(
-            Boolean canEditCourseContent
+            @Nullable Boolean canEditCourseContent
     ) {}
 
     public record AffectedTrainerAssignment(
-            Long assignmentId,
-            Long courseId,
-            String courseTitle,
-            String trainerId,
-            String trainerName
-    ) {}
+            @Nullable Long assignmentId,
+            @Nullable Long courseId,
+            @NonNull String courseTitle,
+            @NonNull String trainerId,
+            @NonNull String trainerName
+    ) {
+        public AffectedTrainerAssignment {
+            courseTitle = courseTitle != null ? courseTitle : "";
+            trainerId = trainerId != null ? trainerId : "";
+            trainerName = trainerName != null ? trainerName : "";
+        }
+
+        public static int compareByCourseAndTrainer(
+                @Nullable AffectedTrainerAssignment a,
+                @Nullable AffectedTrainerAssignment b) {
+            if (a == b) {
+                return 0;
+            }
+            if (a == null) {
+                return -1;
+            }
+            if (b == null) {
+                return 1;
+            }
+            int byCourse = String.CASE_INSENSITIVE_ORDER.compare(a.courseTitle(), b.courseTitle());
+            if (byCourse != 0) {
+                return byCourse;
+            }
+            return String.CASE_INSENSITIVE_ORDER.compare(a.trainerName(), b.trainerName());
+        }
+    }
 }

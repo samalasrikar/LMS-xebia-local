@@ -133,7 +133,7 @@ export default function QuizDashboard() {
             <Button
               onClick={() => navigate("/trainer/quizzes/import")}
               variant="outline"
-              className="text-slate-650 hover:bg-slate-50 transition-all text-xs font-bold rounded-lg bg-white flex items-center gap-1.5 shadow-sm h-9"
+              className="text-slate-600 hover:bg-slate-50 transition-all text-xs font-bold rounded-lg bg-white flex items-center gap-1.5 shadow-sm h-9"
             >
               <FileSpreadsheet size={15} />
               <span>Import from Excel</span>
@@ -159,26 +159,30 @@ export default function QuizDashboard() {
               {/* Left Illustration block */}
               <div className="w-full md:w-5/12 flex justify-center">
                 <div className="relative group">
-                  <div className="absolute inset-0 bg-[#6C1D5F]/5 rounded-full scale-110 blur-xl"></div>
-                  <HelpCircle size={100} className="text-[#6C1D5F]/20 relative z-10 animate-bounce" style={{ animationDuration: '4s' }} />
+                  <div className="w-28 h-28 rounded-3xl bg-[#6C1D5F]/5 border border-[#6C1D5F]/15 flex items-center justify-center">
+                    <HelpCircle size={56} className="text-[#6C1D5F]/40" />
+                  </div>
                 </div>
               </div>
 
               {/* Right content block */}
               <div className="w-full md:w-7/12 flex flex-col text-center md:text-left">
-                <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-50 border border-amber-250 mb-4 self-center md:self-start">
-                  <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-ping"></span>
+                <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-50 border border-amber-200 mb-4 self-center md:self-start">
+                  <span className="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
                   <span className="text-[10px] font-bold text-amber-800 uppercase tracking-widest">Setup Pending</span>
                 </div>
                 <h2 className="text-xl font-black text-slate-800 leading-tight mb-2">No Quizzes Found</h2>
-                <p className="text-xs text-slate-400 mb-6 leading-relaxed max-w-md">
-                  Your quiz dashboard is currently empty. Start building your curriculum by creating a new quiz or importing existing data from an Excel file.
+                <p className="text-xs text-slate-500 mb-6 leading-relaxed max-w-md">
+                  Your quiz dashboard is currently empty. Start building your assessment library by creating a new quiz or importing questions from an Excel spreadsheet.
                 </p>
 
                 <div className="flex flex-col sm:flex-row items-center gap-3 w-full">
                   <Button
-                    onClick={() => setIsCreateOpen(true)}
-                    className="w-full sm:w-auto bg-[#6C1D5F] hover:bg-[#4A1E47] text-white font-bold rounded-lg text-xs flex items-center justify-center gap-1.5 shadow-sm h-10"
+                    onClick={() => {
+                      setSelectedQuizId(null);
+                      setIsCreateOpen(true);
+                    }}
+                    className="w-full sm:w-auto bg-[#6C1D5F] hover:bg-[#4A1E47] text-white font-bold rounded-lg text-xs flex items-center justify-center gap-1.5 shadow-sm h-10 cursor-pointer"
                   >
                     <Plus size={14} />
                     <span>Create New Quiz</span>
@@ -186,7 +190,7 @@ export default function QuizDashboard() {
                   <Button
                     onClick={() => navigate("/trainer/quizzes/import")}
                     variant="outline"
-                    className="w-full sm:w-auto text-slate-650 hover:bg-slate-100 rounded-lg font-bold text-xs flex items-center justify-center gap-1.5 h-10"
+                    className="w-full sm:w-auto text-slate-600 hover:bg-slate-100 rounded-lg font-bold text-xs flex items-center justify-center gap-1.5 h-10 cursor-pointer"
                   >
                     <FileSpreadsheet size={14} />
                     <span>Import from Excel</span>
@@ -203,7 +207,7 @@ export default function QuizDashboard() {
                 </div>
                 <div>
                   <h4 className="font-bold text-slate-800 text-xs mb-0.5">Bulk Upload</h4>
-                  <p className="text-[11px] text-slate-400 leading-normal">Import up to 500 questions at once with our Excel template.</p>
+                  <p className="text-[11px] text-slate-500 leading-normal">Import structured multiple-choice question banks using our Excel template.</p>
                 </div>
               </div>
               <div className="bg-white border border-slate-100 p-5 rounded-xl flex gap-3.5 shadow-sm">
@@ -211,8 +215,8 @@ export default function QuizDashboard() {
                   <HelpCircle size={18} />
                 </div>
                 <div>
-                  <h4 className="font-bold text-slate-800 text-xs mb-0.5">AI Generator</h4>
-                  <p className="text-[11px] text-slate-400 leading-normal">Generate questions automatically from your course content.</p>
+                  <h4 className="font-bold text-slate-800 text-xs mb-0.5">Targeted Delivery</h4>
+                  <p className="text-[11px] text-slate-500 leading-normal">Assign quizzes directly to your authorized courses and training cohorts.</p>
                 </div>
               </div>
               <div className="bg-white border border-slate-100 p-5 rounded-xl flex gap-3.5 shadow-sm">
@@ -220,8 +224,8 @@ export default function QuizDashboard() {
                   <Award size={18} />
                 </div>
                 <div>
-                  <h4 className="font-bold text-slate-800 text-xs mb-0.5">Proctoring</h4>
-                  <p className="text-[11px] text-slate-400 leading-normal">Enable anti-cheat measures in your quiz configurations.</p>
+                  <h4 className="font-bold text-slate-800 text-xs mb-0.5">Proctoring &amp; Grading</h4>
+                  <p className="text-[11px] text-slate-500 leading-normal">Configure passing thresholds, attempt limits, and automated scoring rules.</p>
                 </div>
               </div>
             </div>
@@ -300,7 +304,7 @@ export default function QuizDashboard() {
                       >
                         <span>{tab}</span>
                         <span className={`px-1.5 py-0.5 rounded-full text-[9px] font-bold transition-colors ${
-                          activeTab === tab ? "bg-[#6C1D5F]/10 text-[#6C1D5F]" : "bg-slate-100 text-slate-450"
+                          activeTab === tab ? "bg-[#6C1D5F]/10 text-[#6C1D5F]" : "bg-slate-100 text-slate-500"
                         }`}>{count}</span>
                       </TabsTrigger>
                     );
@@ -322,7 +326,7 @@ export default function QuizDashboard() {
                 </div>
                 <div>
                   <Select value={selectedCourse} onValueChange={setSelectedCourse}>
-                    <SelectTrigger className="w-full px-3 bg-slate-50 border-transparent rounded-lg text-xs h-8 text-slate-650 font-bold">
+                    <SelectTrigger className="w-full px-3 bg-slate-50 border-transparent rounded-lg text-xs h-8 text-slate-600 font-bold">
                       <SelectValue placeholder="All Courses" />
                     </SelectTrigger>
                     <SelectContent>
@@ -335,13 +339,13 @@ export default function QuizDashboard() {
                 </div>
                 <div>
                   <Select value={selectedBatch} onValueChange={setSelectedBatch}>
-                    <SelectTrigger className="w-full px-3 bg-slate-50 border-transparent rounded-lg text-xs h-8 text-slate-650 font-bold">
+                    <SelectTrigger className="w-full px-3 bg-slate-50 border-transparent rounded-lg text-xs h-8 text-slate-600 font-bold">
                       <SelectValue placeholder="All Batches" />
                     </SelectTrigger>
                     <SelectContent>
                       <SelectItem value="All Batches">All Batches</SelectItem>
                       {batches.map(b => (
-                        <SelectItem key={b.id} value={b.id}>{b.id}</SelectItem>
+                        <SelectItem key={b.id} value={b.id}>{b.name ? `${b.name} (${b.id})` : b.id}</SelectItem>
                       ))}
                     </SelectContent>
                   </Select>
@@ -377,11 +381,11 @@ export default function QuizDashboard() {
                             </div>
                           </TableCell>
                           <TableCell className="px-6 py-4 text-slate-500 font-semibold text-xs">{quiz.course}</TableCell>
-                          <TableCell className="px-6 py-4 text-center font-bold text-slate-650 text-xs">{quiz.questionsCount || 0}</TableCell>
+                          <TableCell className="px-6 py-4 text-center font-bold text-slate-600 text-xs">{quiz.questionsCount || 0}</TableCell>
                           <TableCell className="px-6 py-4">
                             <Badge variant={quiz.status === "Published" ? "default" : "outline"} className={`px-2.5 py-0.5 rounded-full font-black uppercase tracking-wider text-[8.5px] border ${quiz.status === "Published"
                               ? "bg-green-50 text-green-700 border-green-200"
-                              : "bg-amber-50 text-amber-700 border-amber-250"
+                              : "bg-amber-50 text-amber-700 border-amber-200"
                               }`}>
                               {quiz.status}
                             </Badge>

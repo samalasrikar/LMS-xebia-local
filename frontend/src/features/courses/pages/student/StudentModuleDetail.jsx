@@ -52,7 +52,7 @@ export default function StudentModuleDetail() {
 
   if (accessDenied) {
     return (
-      <div className="max-w-[700px] mx-auto py-16 px-6 text-center space-y-4">
+      <div className="max-w-[700px] mx-auto py-16 text-center space-y-4">
         <div className="w-12 h-12 rounded-2xl bg-red-50 text-red-600 flex items-center justify-center mx-auto">
           <Lock size={22} />
         </div>
@@ -75,7 +75,7 @@ export default function StudentModuleDetail() {
 
   if (!workspace?.course || !currentModule) {
     return (
-      <div className="max-w-[960px] mx-auto py-16 px-6 text-center space-y-4">
+      <div className="max-w-[960px] mx-auto py-16 text-center space-y-4">
         <p className="text-slate-500">Module not found in this course.</p>
         <button
           onClick={() => navigate(`/student/courses/${courseId}`)}
@@ -93,7 +93,7 @@ export default function StudentModuleDetail() {
   const nextPendingLesson = lessons.find((l) => !l.completed) || lessons[0];
 
   return (
-    <div className="max-w-[960px] w-full mx-auto px-4 sm:px-6 md:px-8 py-6 sm:py-8 space-y-6 animate-fadeIn">
+    <div className="max-w-[960px] w-full mx-auto space-y-6 animate-fadeIn">
       <button
         onClick={() => navigate(`/student/courses/${courseId}`)}
         className="inline-flex items-center gap-2 text-xs font-semibold text-slate-500 hover:text-[#6C1D5F] cursor-pointer bg-transparent border-none"

@@ -1,13 +1,22 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from "react";
-import { X, Plus, Trash2, HelpCircle, FileText, ListOrdered, Send, AlertTriangle } from "lucide-react";
+import { Plus, Trash2, HelpCircle, FileText, ListOrdered, Send } from "lucide-react";
 import { toast } from "sonner";
-import { Dialog, DialogContent } from "@/shared/components/ui/dialog";
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/shared/components/ui/dialog";
 import assignmentService from "@/features/assessments/assignments/services/assignmentService";
 import quizService from "../../services/quizService";
 import ScopeSelector from "@/features/assessments/assignments/components/trainer/ScopeSelector";
 import SelectBatchesModal from "@/features/assessments/assignments/components/trainer/SelectBatchesModal";
 import SelectStudentsModal from "@/features/assessments/assignments/components/trainer/SelectStudentsModal";
 import SelectCourseModal from "@/features/assessments/assignments/components/trainer/SelectCourseModal";
+import UnsavedChangesDialog from "@/shared/components/form/UnsavedChangesDialog";
 import { Button } from "@/shared/components/ui/button";
 import { Input } from "@/shared/components/ui/input";
 import { Textarea } from "@/shared/components/ui/textarea";
@@ -348,42 +357,41 @@ export default function CreateQuizModal({ isOpen, onClose, quizId, onSave }) {
     hasError: (tabErrors[t.id] || 0) > 0,
   }));
 
+  const hasChildOverlay =
+    showUnsavedConfirm || isBatchesModalOpen || isStudentsModalOpen || isCourseModalOpen;
+
   return (
-    <Dialog
-      open={isOpen}
-      onOpenChange={(open) => {
-        if (!open) {
-          if (showUnsavedConfirm) {
-            setShowUnsavedConfirm(false);
-            return;
+    <>
+      <Dialog
+        open={isOpen}
+        onOpenChange={(open) => {
+          if (!open) {
+            if (hasChildOverlay) return;
+            handleRequestClose();
           }
-          handleRequestClose();
-        }
-      }}
-    >
-      <DialogContent className="relative w-[95vw] md:w-[860px] max-w-full max-h-[90vh] flex flex-col bg-white rounded-2xl shadow-xl overflow-hidden border border-slate-200 p-0">
-          {/* Header + Compact Tabs */}
-          <div className="px-6 pt-5 pb-0 border-b border-slate-100 bg-slate-50/40 shrink-0 space-y-3">
-            <div className="flex justify-between items-center">
-              <div>
-                <h1 className="text-base font-bold text-slate-800 tracking-tight flex items-center gap-2">
-                  <HelpCircle size={18} className="text-[#6C1D5F]" />
-                  {isEdit ? "Edit Assessment Quiz" : "Create New Assessment Quiz"}
-                </h1>
-                <p className="text-[11px] text-slate-400 mt-0.5">
-                  Configure quiz parameters and manage questions cleanly across tabs.
-                </p>
-              </div>
-              <Button
-                type="button"
-                onClick={handleRequestClose}
-                variant="ghost"
-                size="icon-xs"
-                className="p-1.5 text-slate-400 hover:text-slate-600 cursor-pointer"
-                aria-label="Close modal"
-              >
-                <X size={18} />
-              </Button>
+        }}
+      >
+        <DialogContent
+          size="2xl"
+          showCloseButton={!submitting}
+          preventOutsideClose={submitting || hasChildOverlay}
+          onEscapeKeyDown={(e) => {
+            if (submitting || hasChildOverlay) {
+              e.preventDefault();
+            }
+          }}
+          className="p-0 gap-0 overflow-hidden bg-white"
+        >
+          {/* Fixed Header + Compact Tabs */}
+          <DialogHeader className="px-6 pt-5 pb-0 pr-12 border-b border-slate-100 bg-slate-50/50 space-y-3">
+            <div>
+              <DialogTitle className="text-base font-bold text-slate-900 tracking-tight flex items-center gap-2">
+                <HelpCircle size={18} className="text-[#6C1D5F] shrink-0" />
+                {isEdit ? "Edit Assessment Quiz" : "Create New Assessment Quiz"}
+              </DialogTitle>
+              <DialogDescription className="text-xs text-slate-500 mt-0.5">
+                Configure quiz parameters and manage questions cleanly across tabs.
+              </DialogDescription>
             </div>
 
             <FormTabs
@@ -394,10 +402,10 @@ export default function CreateQuizModal({ isOpen, onClose, quizId, onSave }) {
               idPrefix="quiz"
               ariaLabel="Quiz modal sections"
             />
-          </div>
+          </DialogHeader>
 
-          {/* Scrollable Body */}
-          <div className="flex-1 overflow-y-auto p-6 space-y-4">
+          {/* Single Scrollable Body */}
+          <DialogBody className="px-6 py-5 space-y-4 bg-white">
             {validationError && (
               <div
                 role="alert"
@@ -638,10 +646,10 @@ export default function CreateQuizModal({ isOpen, onClose, quizId, onSave }) {
                 </div>
               </div>
             </FormTabPanel>
-          </div>
+          </DialogBody>
 
-          {/* Footer Actions */}
-          <div className="px-6 py-3.5 border-t border-slate-100 bg-slate-50/50 flex flex-wrap items-center justify-between gap-2.5 shrink-0">
+          {/* Pinned Footer Actions */}
+          <DialogFooter className="px-6 py-3.5 border-t border-slate-100 bg-slate-50/70 flex-wrap sm:justify-between">
             <span className="text-[11.5px] font-medium text-slate-500 flex items-center gap-2">
               <span
                 className={cn(
@@ -652,7 +660,7 @@ export default function CreateQuizModal({ isOpen, onClose, quizId, onSave }) {
               {isDirty ? "Unsaved edits" : isEdit ? "Editing quiz" : "New quiz"}
             </span>
 
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <Button
                 type="button"
                 onClick={handleRequestClose}
@@ -693,83 +701,48 @@ export default function CreateQuizModal({ isOpen, onClose, quizId, onSave }) {
                 {submitting ? "Saving..." : isEdit ? "Save Changes" : "Publish Quiz"}
               </Button>
             </div>
-          </div>
-
-          {showUnsavedConfirm && (
-            <div
-              role="alertdialog"
-              aria-modal="true"
-              aria-labelledby="quiz-unsaved-title"
-              aria-describedby="quiz-unsaved-desc"
-              className="absolute inset-0 z-50 bg-slate-900/40 backdrop-blur-[1px] flex items-center justify-center p-4"
-            >
-              <div className="bg-white border border-slate-200 rounded-xl shadow-2xl max-w-[400px] w-full p-5 space-y-4 text-left">
-                <div className="flex items-start gap-3">
-                  <div className="w-9 h-9 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
-                    <AlertTriangle size={18} />
-                  </div>
-                  <div>
-                    <h3 id="quiz-unsaved-title" className="text-[14.5px] font-bold text-slate-800">
-                      Discard unsaved changes?
-                    </h3>
-                    <p id="quiz-unsaved-desc" className="text-xs text-slate-500 mt-1 leading-relaxed">
-                      You have unsaved changes on this quiz. If you close now, your edits will be lost.
-                    </p>
-                  </div>
-                </div>
-                <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={() => setShowUnsavedConfirm(false)}
-                    className="text-xs font-semibold cursor-pointer h-8 px-3.5"
-                  >
-                    Keep Editing
-                  </Button>
-                  <Button
-                    type="button"
-                    onClick={() => {
-                      setShowUnsavedConfirm(false);
-                      onClose();
-                    }}
-                    className="bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold cursor-pointer h-8 px-4"
-                  >
-                    Discard & Leave
-                  </Button>
-                </div>
-              </div>
-            </div>
-          )}
+          </DialogFooter>
         </DialogContent>
-
-        {isBatchesModalOpen && (
-          <SelectBatchesModal
-            isOpen={isBatchesModalOpen}
-            onClose={() => setIsBatchesModalOpen(false)}
-            selectedBatches={selectedBatches}
-            courseId={selectedCourse}
-            courseTitle={courses.find((c) => String(c.id) === String(selectedCourse))?.title}
-            onApply={(nextBatches) => setSelectedBatches(nextBatches)}
-          />
-        )}
-        {isStudentsModalOpen && (
-          <SelectStudentsModal
-            isOpen={isStudentsModalOpen}
-            onClose={() => setIsStudentsModalOpen(false)}
-            selectedStudents={selectedStudents}
-            courseId={selectedCourse}
-            courseTitle={courses.find((c) => String(c.id) === String(selectedCourse))?.title}
-            onApply={(students) => setSelectedStudents(students)}
-          />
-        )}
-        {isCourseModalOpen && (
-          <SelectCourseModal
-            isOpen={isCourseModalOpen}
-            onClose={() => setIsCourseModalOpen(false)}
-            autoAssign={autoAssign}
-            onApply={(val) => setAutoAssign(val)}
-          />
-        )}
       </Dialog>
+
+      <UnsavedChangesDialog
+        open={showUnsavedConfirm}
+        onKeepEditing={() => setShowUnsavedConfirm(false)}
+        onDiscard={() => {
+          setShowUnsavedConfirm(false);
+          onClose();
+        }}
+        description="You have unsaved changes on this quiz. If you close now, your edits will be lost."
+      />
+
+      {isBatchesModalOpen && (
+        <SelectBatchesModal
+          isOpen={isBatchesModalOpen}
+          onClose={() => setIsBatchesModalOpen(false)}
+          selectedBatches={selectedBatches}
+          courseId={selectedCourse}
+          courseTitle={courses.find((c) => String(c.id) === String(selectedCourse))?.title}
+          onApply={(nextBatches) => setSelectedBatches(nextBatches)}
+        />
+      )}
+      {isStudentsModalOpen && (
+        <SelectStudentsModal
+          isOpen={isStudentsModalOpen}
+          onClose={() => setIsStudentsModalOpen(false)}
+          selectedStudents={selectedStudents}
+          courseId={selectedCourse}
+          courseTitle={courses.find((c) => String(c.id) === String(selectedCourse))?.title}
+          onApply={(students) => setSelectedStudents(students)}
+        />
+      )}
+      {isCourseModalOpen && (
+        <SelectCourseModal
+          isOpen={isCourseModalOpen}
+          onClose={() => setIsCourseModalOpen(false)}
+          autoAssign={autoAssign}
+          onApply={(val) => setAutoAssign(val)}
+        />
+      )}
+    </>
   );
 }

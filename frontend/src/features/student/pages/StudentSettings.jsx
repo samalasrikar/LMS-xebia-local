@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { Tabs, TabsList, TabsTrigger } from "@/shared/components/ui/tabs";
 import {
   Palette,
@@ -19,7 +20,6 @@ import {
   Mail,
   ExternalLink,
   AlertTriangle,
-  X,
 } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -109,6 +109,7 @@ function ClearCacheModal({ onClose, onConfirm }) {
 
 // ─── Main Component ────────────────────────────────────────────────────────────
 export default function StudentSettings() {
+  const navigate = useNavigate();
   const [activeTab, setActiveTab]         = useState("appearance");
   const [theme, setTheme]                 = useState("light");
   const [showClearModal, setShowClearModal] = useState(false);
@@ -171,7 +172,7 @@ export default function StudentSettings() {
         />
       )}
 
-      <div className="max-w-[1000px] w-full mx-auto px-6 md:px-8 py-8 space-y-8 animate-fadeIn">
+      <div className="max-w-[1000px] w-full mx-auto space-y-6 animate-fadeIn">
         {/* ── Page Header ── */}
         <div>
           <h2 className="text-2xl font-black text-slate-800 tracking-tight">Settings</h2>
@@ -346,10 +347,11 @@ export default function StudentSettings() {
                     </div>
                   ))}
 
-                  {/* Change Password */}
+                  {/* Manage Password */}
                   <div className="py-4">
                     <button
-                      onClick={() => toast.info("Redirecting to password change…")}
+                      type="button"
+                      onClick={() => navigate("/change-password")}
                       className="flex items-center justify-between w-full group cursor-pointer bg-transparent border-none outline-none"
                     >
                       <div className="flex items-center gap-3">
@@ -357,8 +359,8 @@ export default function StudentSettings() {
                           <Lock size={15} />
                         </div>
                         <div className="text-left">
-                          <h4 className="text-[13px] font-bold text-slate-700">Change Password</h4>
-                          <p className="text-[11px] text-slate-400 mt-0.5">Update your login credentials</p>
+                          <h4 className="text-[13px] font-bold text-slate-700">Manage Password</h4>
+                          <p className="text-[11px] text-slate-400 mt-0.5">Open unified password settings to update your login credentials</p>
                         </div>
                       </div>
                       <ChevronRight size={16} className="text-slate-400 group-hover:text-slate-600 transition-colors" />

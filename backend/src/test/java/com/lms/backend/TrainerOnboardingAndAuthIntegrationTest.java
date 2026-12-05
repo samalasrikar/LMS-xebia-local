@@ -39,6 +39,8 @@ import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.not;
+import static org.hamcrest.Matchers.notNullValue;
+import static org.hamcrest.Matchers.nullValue;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -64,8 +66,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "app.security.seed-default-password=Xebia@2024",
         "app.security.jwt-secret=xebia-enterprise-lms-integration-test-secret-key-2026-secure-min-len",
         "app.security.temp-password-expiry-hours=48",
-        "app.security.rate-limit.enabled=false"
+        "app.security.rate-limit.enabled=false",
+        "app.storage.provider=local"
 })
+@SuppressWarnings("null")
 class TrainerOnboardingAndAuthIntegrationTest {
 
     @Autowired private MockMvc mockMvc;
@@ -125,47 +129,49 @@ class TrainerOnboardingAndAuthIntegrationTest {
         unassignedCourse.setActive(true);
         unassignedCourse = courseRepository.save(unassignedCourse);
 
-        assignedLearner = Student.builder()
-                .id("STU-BATCH-A1")
+        String assignedLearnerId = "STU-BATCH-A1";
+        assignedLearner = studentRepository.save(Student.builder()
+                .id(assignedLearnerId)
                 .name("Alice Batch Learner")
                 .email("alice.batch@xebia.com")
                 .phoneNumber("9988776655")
                 .status("Active")
-                .build();
-        studentRepository.save(assignedLearner);
+                .build());
 
-        otherLearner = Student.builder()
-                .id("STU-BATCH-B1")
+        String otherLearnerId = "STU-BATCH-B1";
+        otherLearner = studentRepository.save(Student.builder()
+                .id(otherLearnerId)
                 .name("Bob Other Learner")
                 .email("bob.other@xebia.com")
                 .phoneNumber("9988776644")
                 .status("Active")
-                .build();
-        studentRepository.save(otherLearner);
+                .build());
 
-        assignedBatch = new Batch("BT-TRN-01", "Java Cloud Cohort");
-        assignedBatch.setName("Java Cloud Cohort");
-        assignedBatch.setStatus("Active");
-        assignedBatch.setStudentIds(List.of(assignedLearner.getId()));
-        batchRepository.save(assignedBatch);
+        String assignedBatchId = "BT-TRN-01";
+        Batch batchA = new Batch(assignedBatchId, "Java Cloud Cohort");
+        batchA.setName("Java Cloud Cohort");
+        batchA.setStatus("Active");
+        batchA.setStudentIds(List.of(assignedLearnerId));
+        assignedBatch = batchRepository.save(batchA);
 
-        otherBatch = new Batch("BT-TRN-02", "Unassigned Cohort");
-        otherBatch.setName("Unassigned Cohort");
-        otherBatch.setStatus("Active");
-        otherBatch.setStudentIds(List.of(otherLearner.getId()));
-        batchRepository.save(otherBatch);
+        String otherBatchId = "BT-TRN-02";
+        Batch batchB = new Batch(otherBatchId, "Unassigned Cohort");
+        batchB.setName("Unassigned Cohort");
+        batchB.setStatus("Active");
+        batchB.setStudentIds(List.of(otherLearnerId));
+        otherBatch = batchRepository.save(batchB);
 
         batchCourseRepository.save(BatchCourse.builder()
-                .batchId(assignedBatch.getId())
+                .batchId(assignedBatchId)
                 .courseId(assignedCourse.getId())
                 .build());
         batchCourseRepository.save(BatchCourse.builder()
-                .batchId(otherBatch.getId())
+                .batchId(otherBatchId)
                 .courseId(unassignedCourse.getId())
                 .build());
 
-        enrolmentService.assignBatchesToLearner(assignedLearner.getId(), List.of(assignedBatch.getId()));
-        enrolmentService.assignBatchesToLearner(otherLearner.getId(), List.of(otherBatch.getId()));
+        enrolmentService.assignBatchesToLearner(assignedLearnerId, List.of(assignedBatchId));
+        enrolmentService.assignBatchesToLearner(otherLearnerId, List.of(otherBatchId));
     }
 
     private String login(String identifier, String password) throws Exception {
@@ -287,6 +293,7 @@ class TrainerOnboardingAndAuthIntegrationTest {
                 .andExpect(jsonPath("$.data.user.role").value("trainer"))
                 .andExpect(jsonPath("$.data.user.homeRoute").value("/trainer"))
                 .andExpect(jsonPath("$.data.user.mustChangePassword").value(true))
+                .andExpect(jsonPath("$.data.user.passwordChangedAt").value(nullValue()))
                 .andReturn();
         String restrictedToken = objectMapper.readTree(firstLoginRes.getResponse().getContentAsString())
                 .path("data").path("token").asText();
@@ -348,16 +355,32 @@ class TrainerOnboardingAndAuthIntegrationTest {
                         ))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.user.mustChangePassword").value(false))
+                .andExpect(jsonPath("$.data.user.passwordChangedAt").value(notNullValue()))
                 .andExpect(jsonPath("$.data.user.homeRoute").value("/trainer"))
                 .andReturn();
         String fullToken = objectMapper.readTree(changePwdRes.getResponse().getContentAsString())
                 .path("data").path("token").asText();
         assertNotEquals(restrictedToken, fullToken);
 
-        // Old token invalidated immediately
+        // Old token invalidated immediately, and new /me reflects persisted passwordChangedAt
         mockMvc.perform(get("/api/auth/me")
                         .header("Authorization", "Bearer " + restrictedToken))
                 .andExpect(status().isUnauthorized());
+
+        mockMvc.perform(get("/api/auth/me")
+                        .header("Authorization", "Bearer " + fullToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.passwordChangedAt").value(notNullValue()));
+
+        // Regular active user cannot bypass currentPassword verification on /api/auth/change-password
+        mockMvc.perform(post("/api/auth/change-password")
+                        .header("Authorization", "Bearer " + fullToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "newPassword", "BypassAttempt@2026!",
+                                "confirmPassword", "BypassAttempt@2026!"
+                        ))))
+                .andExpect(status().isBadRequest());
 
         // Trainer sees only assigned batch, assigned course, and learners in assigned batch
         mockMvc.perform(get("/api/batches")
@@ -493,6 +516,7 @@ class TrainerOnboardingAndAuthIntegrationTest {
                         ))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.user.mustChangePassword").value(true))
+                .andExpect(jsonPath("$.data.user.passwordChangedAt").value(notNullValue()))
                 .andReturn();
         String tempToken = objectMapper.readTree(tempLoginRes.getResponse().getContentAsString())
                 .path("data").path("token").asText();
@@ -580,8 +604,9 @@ class TrainerOnboardingAndAuthIntegrationTest {
         String adminToken = login("admin@xebia.com", "Xebia@2024");
 
         // Simulate a legacy admin-created trainer profile persisted before AppUser provisioning existed
+        String legacyTrainerId = "t_1796303816527";
         Trainer legacyTrainer = new Trainer();
-        legacyTrainer.setId("t_1796303816527");
+        legacyTrainer.setId(legacyTrainerId);
         legacyTrainer.setName("Legacy Trainer Profile");
         legacyTrainer.setEmail("legacy.trainer@xebia.com");
         legacyTrainer.setPhoneNumber("8008076124");
@@ -595,15 +620,15 @@ class TrainerOnboardingAndAuthIntegrationTest {
         trainerRepository.saveAndFlush(legacyTrainer);
 
         trainerAssignmentRepository.save(TrainerAssignment.builder()
-                .trainerId(legacyTrainer.getId())
+                .trainerId(legacyTrainerId)
                 .batchId(assignedBatch.getId())
                 .courseId(assignedCourse.getId())
                 .assignedBy("admin@xebia.com")
                 .build());
 
-        assertFalse(appUserRepository.findById(legacyTrainer.getId()).isPresent());
+        assertFalse(appUserRepository.findById(legacyTrainerId).isPresent());
 
-        mockMvc.perform(get("/api/trainers/" + legacyTrainer.getId())
+        mockMvc.perform(get("/api/trainers/" + legacyTrainerId)
                         .header("Authorization", "Bearer " + adminToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.passwordSetupStatus").value("NO_LOGIN"))
@@ -620,21 +645,21 @@ class TrainerOnboardingAndAuthIntegrationTest {
                 .andExpect(status().isUnauthorized());
 
         // Admin provisions missing AppUser via secure reset-password workflow, preserving exact trainer ID & batches
-        MvcResult provisionRes = mockMvc.perform(post("/api/trainers/" + legacyTrainer.getId() + "/reset-password")
+        MvcResult provisionRes = mockMvc.perform(post("/api/trainers/" + legacyTrainerId + "/reset-password")
                         .header("Authorization", "Bearer " + adminToken))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.userId").value(legacyTrainer.getId()))
+                .andExpect(jsonPath("$.data.userId").value(legacyTrainerId))
                 .andExpect(jsonPath("$.data.email").value("legacy.trainer@xebia.com"))
                 .andExpect(jsonPath("$.data.temporaryPassword").isNotEmpty())
                 .andReturn();
         String tempPassword = objectMapper.readTree(provisionRes.getResponse().getContentAsString())
                 .path("data").path("temporaryPassword").asText();
 
-        assertEquals(legacyTrainer.getId(), appUserRepository.findByEmailIgnoreCase("legacy.trainer@xebia.com")
+        assertEquals(legacyTrainerId, appUserRepository.findByEmailIgnoreCase("legacy.trainer@xebia.com")
                 .orElseThrow().getId());
-        assertEquals("TRAINER", appUserRepository.findById(legacyTrainer.getId()).orElseThrow().getRole());
+        assertEquals("TRAINER", appUserRepository.findById(legacyTrainerId).orElseThrow().getRole());
 
-        mockMvc.perform(get("/api/trainers/" + legacyTrainer.getId() + "/password-reset-audits")
+        mockMvc.perform(get("/api/trainers/" + legacyTrainerId + "/password-reset-audits")
                         .header("Authorization", "Bearer " + adminToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data", hasSize(1)))
@@ -651,6 +676,7 @@ class TrainerOnboardingAndAuthIntegrationTest {
                 .andExpect(jsonPath("$.data.user.role").value("trainer"))
                 .andExpect(jsonPath("$.data.user.homeRoute").value("/trainer"))
                 .andExpect(jsonPath("$.data.user.mustChangePassword").value(true))
+                .andExpect(jsonPath("$.data.user.passwordChangedAt").value(nullValue()))
                 .andReturn();
         String tempJwt = objectMapper.readTree(firstLoginRes.getResponse().getContentAsString())
                 .path("data").path("token").asText();
@@ -742,7 +768,7 @@ class TrainerOnboardingAndAuthIntegrationTest {
         assertFalse(appUserRepository.findByEmailIgnoreCase("deletable.trainer@xebia.com").isPresent());
         assertEquals(0, trainerAssignmentRepository.findByTrainerIdAndActiveTrue(trainerId).size());
 
-        Batch updatedBatch = batchRepository.findById(assignedBatch.getId()).orElseThrow();
+        Batch updatedBatch = batchRepository.findById("BT-TRN-01").orElseThrow();
         assertEquals(null, updatedBatch.getTrainerId());
         assertEquals(null, updatedBatch.getInstructor());
 

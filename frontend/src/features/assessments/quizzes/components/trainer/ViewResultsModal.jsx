@@ -1,6 +1,15 @@
 import React, { useState, useEffect, useMemo } from "react";
-import { X, Trophy, CheckCircle, XCircle, Clock, Percent, FileText, User } from "lucide-react";
-import { Dialog, DialogContent } from "@/shared/components/ui/dialog";
+import { Trophy, CheckCircle, XCircle, Clock, Percent, FileText, User } from "lucide-react";
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/shared/components/ui/dialog";
+import { Button } from "@/shared/components/ui/button";
 import {
   Select,
   SelectContent,
@@ -64,31 +73,23 @@ export default function ViewResultsModal({ isOpen, onClose, quizId }) {
 
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="w-[95vw] md:w-[850px] max-w-full max-h-[90vh] flex flex-col bg-white rounded-2xl shadow-xl overflow-hidden border border-slate-200">
-        {/* Header */}
-        <div className="px-6 py-5 border-b border-slate-100 flex justify-between items-center bg-slate-50/50 flex-shrink-0">
-          <div>
-            <h1 className="text-lg font-bold text-slate-800 tracking-tight flex items-center gap-2">
-              <Trophy size={18} className="text-[#6C1D5F]" />
-              Quiz Assessment Results
-            </h1>
-            <p className="text-[11px] text-slate-405 text-slate-400 mt-0.5">Analyze and review submissions made by students</p>
-          </div>
-          <button
-            onClick={onClose}
-            type="button"
-            className="p-1.5 hover:bg-slate-100 rounded-full transition-colors text-slate-400 hover:text-slate-600 cursor-pointer"
-          >
-            <X size={18} />
-          </button>
-        </div>
+      <DialogContent size="2xl" className="p-0 gap-0 overflow-hidden bg-white">
+        <DialogHeader className="px-6 py-4 pr-12 border-b border-slate-100 bg-slate-50/50">
+          <DialogTitle className="text-base font-bold text-slate-900 tracking-tight flex items-center gap-2">
+            <Trophy size={18} className="text-[#6C1D5F] shrink-0" />
+            Quiz Assessment Results
+          </DialogTitle>
+          <DialogDescription className="text-xs text-slate-500 mt-0.5">
+            Analyze and review submissions made by students.
+          </DialogDescription>
+        </DialogHeader>
 
         {/* Filters Top Bar */}
-        <div className="px-6 py-4 bg-slate-50/40 border-b border-slate-100 grid grid-cols-1 sm:grid-cols-2 gap-3 flex-shrink-0">
+        <div className="px-6 py-3.5 bg-slate-50/40 border-b border-slate-100 grid grid-cols-1 sm:grid-cols-2 gap-3 shrink-0">
           <div className="space-y-1">
-            <label className="text-[10px] font-semibold text-slate-405 text-slate-500">Filter Cohort / Batch</label>
+            <label className="text-[11px] font-semibold text-slate-500">Filter Cohort / Batch</label>
             <Select value={selectedBatchFilter} onValueChange={setSelectedBatchFilter}>
-              <SelectTrigger className="w-full px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-xs outline-none focus:border-[#6C1D5F] cursor-pointer h-8 font-semibold">
+              <SelectTrigger className="w-full px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-xs outline-none focus:border-[#6C1D5F] cursor-pointer h-9 font-semibold">
                 <SelectValue placeholder="All Batches" />
               </SelectTrigger>
               <SelectContent>
@@ -100,9 +101,9 @@ export default function ViewResultsModal({ isOpen, onClose, quizId }) {
             </Select>
           </div>
           <div className="space-y-1">
-            <label className="text-[10px] font-semibold text-slate-405 text-slate-500">Select Student Attempt</label>
+            <label className="text-[11px] font-semibold text-slate-500">Select Student Attempt</label>
             <Select value={selectedStudentFilter} onValueChange={setSelectedStudentFilter}>
-              <SelectTrigger className="w-full px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-xs outline-none focus:border-[#6C1D5F] cursor-pointer h-8 font-semibold">
+              <SelectTrigger className="w-full px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-xs outline-none focus:border-[#6C1D5F] cursor-pointer h-9 font-semibold">
                 <SelectValue placeholder="All Students" />
               </SelectTrigger>
               <SelectContent>
@@ -116,9 +117,9 @@ export default function ViewResultsModal({ isOpen, onClose, quizId }) {
         </div>
 
         {/* Content */}
-        <div className="flex-1 overflow-y-auto p-6 space-y-6">
+        <DialogBody className="px-6 py-5 space-y-6 bg-white">
           {loading ? (
-            <div className="text-center py-16 text-slate-405 text-slate-400 text-xs">Loading quiz attempts...</div>
+            <div className="text-center py-16 text-slate-400 text-xs">Loading quiz attempts...</div>
           ) : !activeResult ? (
             <div className="text-center py-16 space-y-3">
               <div className="w-12 h-12 rounded-full bg-slate-100 text-slate-400 flex items-center justify-center mx-auto">
@@ -166,7 +167,7 @@ export default function ViewResultsModal({ isOpen, onClose, quizId }) {
                     <span className="text-[10px] text-emerald-600 font-bold uppercase tracking-wider">Correct Answers</span>
                     <div className="text-base font-black text-emerald-700 mt-0.5">{stats.correct}</div>
                   </div>
-                  <div className="bg-red-55/30 bg-red-50/30 p-3 rounded-lg border border-red-100">
+                  <div className="bg-red-50/40 p-3 rounded-lg border border-red-100">
                     <span className="text-[10px] text-red-500 font-bold uppercase tracking-wider">Incorrect Answers</span>
                     <div className="text-base font-black text-red-700 mt-0.5">{stats.incorrect}</div>
                   </div>
@@ -231,18 +232,17 @@ export default function ViewResultsModal({ isOpen, onClose, quizId }) {
               </div>
             </>
           )}
-        </div>
+        </DialogBody>
 
-        {/* Footer */}
-        <div className="px-6 py-4 border-t border-slate-100 bg-slate-50/50 flex justify-end flex-shrink-0">
-          <button
+        <DialogFooter className="px-6 py-4 border-t border-slate-100 bg-slate-50/70">
+          <Button
             onClick={onClose}
             type="button"
-            className="px-6 py-2 rounded-lg bg-[#6C1D5F] text-white hover:bg-[#4A1E47] transition-all text-xs font-bold active:scale-95 shadow-sm cursor-pointer"
+            className="px-6 h-9 rounded-lg bg-[#6C1D5F] text-white hover:bg-[#4A1E47] text-xs font-bold shadow-sm cursor-pointer"
           >
             Done
-          </button>
-        </div>
+          </Button>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );

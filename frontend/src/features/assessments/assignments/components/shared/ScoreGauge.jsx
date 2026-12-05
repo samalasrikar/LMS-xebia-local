@@ -39,7 +39,7 @@ const ScoreGauge = React.memo(function ScoreGauge({
       <div className="w-full grid grid-cols-2 gap-4 mt-4 pt-4 border-t border-slate-100">
         <div>
           <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Percentage</p>
-          <p className="text-[18px] font-black text-slate-750">{score}%</p>
+          <p className="text-[18px] font-black text-slate-700">{score}%</p>
         </div>
         <div>
           <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Grade</p>

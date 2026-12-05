@@ -248,7 +248,7 @@ export default function StudentAssessments() {
   };
 
   return (
-    <div className="max-w-[1100px] w-full mx-auto px-6 md:px-8 py-8 space-y-6 animate-fadeIn">
+    <div className="max-w-[1100px] w-full mx-auto space-y-6 animate-fadeIn">
       {/* ── Header ── */}
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
@@ -271,7 +271,7 @@ export default function StudentAssessments() {
           </div>
 
           <Select value={filterType} onValueChange={setFilterType}>
-            <SelectTrigger className="bg-white border border-slate-200 rounded-lg px-3 py-1.5 text-[12px] text-slate-650 h-9 font-bold w-32">
+            <SelectTrigger className="bg-white border border-slate-200 rounded-lg px-3 py-1.5 text-[12px] text-slate-600 h-9 font-bold w-32">
               <SelectValue placeholder="All Types" />
             </SelectTrigger>
             <SelectContent>
@@ -282,7 +282,7 @@ export default function StudentAssessments() {
           </Select>
 
           <Select value={filterStatus} onValueChange={setFilterStatus}>
-            <SelectTrigger className="bg-white border border-slate-200 rounded-lg px-3 py-1.5 text-[12px] text-slate-650 h-9 font-bold w-36">
+            <SelectTrigger className="bg-white border border-slate-200 rounded-lg px-3 py-1.5 text-[12px] text-slate-600 h-9 font-bold w-36">
               <SelectValue placeholder="All Statuses" />
             </SelectTrigger>
             <SelectContent>
@@ -295,7 +295,7 @@ export default function StudentAssessments() {
           </Select>
 
           <Select value={sortOrder} onValueChange={setSortOrder}>
-            <SelectTrigger className="bg-white border border-slate-200 rounded-lg px-3 py-1.5 text-[12px] text-slate-650 h-9 font-bold w-32">
+            <SelectTrigger className="bg-white border border-slate-200 rounded-lg px-3 py-1.5 text-[12px] text-slate-600 h-9 font-bold w-32">
               <SelectValue placeholder="Sort" />
             </SelectTrigger>
             <SelectContent>
@@ -533,13 +533,13 @@ export default function StudentAssessments() {
         </Table>
       </div>
       {totalPages > 1 && (
-        <div className="flex justify-between items-center text-[12.5px] text-slate-450 font-bold px-2 pt-4 border-t border-slate-100 mt-2">
+        <div className="flex justify-between items-center text-[12.5px] text-slate-500 font-bold px-2 pt-4 border-t border-slate-100 mt-2">
           <span>Showing {(currentPage - 1) * itemsPerPage + 1}-{Math.min(currentPage * itemsPerPage, totalElements)} of {totalElements} assessments</span>
           <div className="flex gap-2">
             <button
               disabled={currentPage === 1}
               onClick={() => setCurrentPage((p) => Math.max(p - 1, 1))}
-              className="px-3 py-1 rounded border border-slate-200 hover:border-slate-350 disabled:opacity-40 disabled:cursor-not-allowed bg-white cursor-pointer"
+              className="px-3 py-1 rounded border border-slate-200 hover:border-slate-300 disabled:opacity-40 disabled:cursor-not-allowed bg-white cursor-pointer"
             >
               Prev
             </button>

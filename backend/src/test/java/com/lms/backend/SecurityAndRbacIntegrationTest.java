@@ -80,7 +80,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "spring.jpa.properties.hibernate.dialect=org.hibernate.dialect.H2Dialect",
         "spring.jpa.hibernate.ddl-auto=create-drop",
         "app.security.seed-default-users=true",
-        "app.security.seed-default-password=Xebia@2024"
+        "app.security.seed-default-password=Xebia@2024",
+        "app.storage.provider=local"
 })
 @SuppressWarnings("null")
 public class SecurityAndRbacIntegrationTest {

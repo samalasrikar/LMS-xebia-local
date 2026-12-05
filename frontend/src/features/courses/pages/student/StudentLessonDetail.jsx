@@ -4,13 +4,15 @@ import {
   ArrowLeft,
   BookOpen,
   CheckCircle2,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Circle,
   Lock,
-  Menu,
-  X,
+  PanelLeftClose,
+  PanelLeftOpen,
   Trophy,
+  X,
 } from "lucide-react";
 import { toast } from "sonner";
 import studentService from "@/features/student/services/studentService";
@@ -25,7 +27,10 @@ export default function StudentLessonDetail() {
   const [loading, setLoading] = useState(true);
   const [forbidden, setForbidden] = useState(false);
   const [markingComplete, setMarkingComplete] = useState(false);
-  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [sidebarOpen, setSidebarOpen] = useState(() =>
+    typeof window !== "undefined" ? window.innerWidth >= 1024 : true
+  );
+  const [expandedModuleIds, setExpandedModuleIds] = useState(() => new Set());
   const lastRecordedSubIdRef = useRef(null);
 
   const loadWorkspace = useCallback(async () => {
@@ -34,8 +39,10 @@ export default function StudentLessonDetail() {
     try {
       const data = await studentService.getCourseWorkspace(courseId);
       setWorkspace(data);
+      const modules = data?.modules || [];
+      setExpandedModuleIds(new Set(modules.map((m) => m.id)));
       const requestedId = lessonId ? Number(lessonId) : null;
-      const flatLessons = (data?.modules || []).flatMap((m) => m.subModules || []);
+      const flatLessons = modules.flatMap((m) => m.subModules || []);
       const validRequested = requestedId && flatLessons.some((l) => l.id === requestedId);
       const initialSubId = validRequested
         ? requestedId
@@ -72,6 +79,28 @@ export default function StudentLessonDetail() {
     () => flatLessons.find((l) => l.id === activeSubId) || flatLessons[0] || null,
     [flatLessons, activeSubId]
   );
+
+  useEffect(() => {
+    if (!activeLesson?.moduleId) return;
+    setExpandedModuleIds((prev) => {
+      if (prev.has(activeLesson.moduleId)) return prev;
+      const next = new Set(prev);
+      next.add(activeLesson.moduleId);
+      return next;
+    });
+  }, [activeLesson?.moduleId]);
+
+  const toggleModule = (modId) => {
+    setExpandedModuleIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(modId)) {
+        next.delete(modId);
+      } else {
+        next.add(modId);
+      }
+      return next;
+    });
+  };
 
   const activeIndex = useMemo(
     () => (activeLesson ? flatLessons.findIndex((l) => l.id === activeLesson.id) : -1),
@@ -110,6 +139,9 @@ export default function StudentLessonDetail() {
 
   const handleSelectLesson = (sub) => {
     setActiveSubId(sub.id);
+    if (typeof window !== "undefined" && window.innerWidth < 1024) {
+      setSidebarOpen(false);
+    }
     navigate(`/student/courses/${courseId}/modules/${sub.moduleId}/lessons/${sub.id}`, {
       replace: true,
     });
@@ -201,126 +233,202 @@ export default function StudentLessonDetail() {
   }
 
   const course = workspace.course;
+  const progressPercent = Math.min(100, Math.max(0, Math.round(course.progressPercent || 0)));
+  const isCompletedCourse = course.status === "COMPLETED";
 
   return (
-    <div className="flex flex-col h-[calc(100vh-4rem)] -m-4 sm:-m-6 bg-slate-50">
-      {/* Workspace Header */}
-      <header className="bg-white border-b border-slate-200 px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3 shrink-0">
-        <div className="flex items-center gap-3 min-w-0">
+    <div className="flex-1 min-h-0 flex flex-col bg-slate-50/70">
+      {/* Focused Course Workspace Header */}
+      <header className="bg-white border-b border-slate-200 px-4 sm:px-6 py-3.5 flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-3 shrink-0">
+        <div className="flex items-center justify-between gap-2 sm:contents">
           <button
             type="button"
             onClick={() => navigate("/student/courses")}
-            className="p-2 rounded-lg border border-slate-200 hover:border-[#6C1D5F] text-slate-600 hover:text-[#6C1D5F] cursor-pointer shrink-0"
-            title="Back to My Courses"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:border-[#6C1D5F] text-xs font-semibold text-slate-700 hover:text-[#6C1D5F] cursor-pointer shrink-0 transition-colors sm:order-1"
           >
-            <ArrowLeft size={15} />
+            <ArrowLeft size={14} />
+            <span className="whitespace-nowrap">Back to My Courses</span>
           </button>
-          <button
-            type="button"
-            onClick={() => setSidebarOpen((v) => !v)}
-            className="p-2 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 cursor-pointer shrink-0"
-            title="Toggle Curriculum Tree"
-          >
-            {sidebarOpen ? <X size={15} /> : <Menu size={15} />}
-          </button>
-          <div className="min-w-0">
-            <h1 className="text-sm sm:text-base font-extrabold text-slate-900 truncate">
-              {course.title}
-            </h1>
-            <p className="text-[11px] text-slate-500">
-              {course.completedLessons} of {course.totalLessons} lessons completed
-            </p>
+
+          <div className="flex items-center gap-2 shrink-0 sm:order-4">
+            {isCompletedCourse && (
+              <button
+                type="button"
+                onClick={() => navigate(`/student/courses/${courseId}/completed`)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer shrink-0"
+              >
+                <Trophy size={13} /> Summary
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => setSidebarOpen((v) => !v)}
+              aria-expanded={sidebarOpen}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-slate-50/70 hover:bg-slate-100 text-xs font-bold text-slate-700 cursor-pointer shrink-0 transition-colors"
+              title={sidebarOpen ? "Collapse Curriculum" : "Show Curriculum"}
+            >
+              {sidebarOpen ? <PanelLeftClose size={14} /> : <PanelLeftOpen size={14} />}
+              <span>Curriculum</span>
+            </button>
           </div>
         </div>
 
-        <div className="flex items-center gap-3">
-          <div className="w-36 sm:w-48 space-y-1">
-            <div className="flex justify-between text-[10.5px] font-bold">
-              <span className="text-slate-500">Course Progress</span>
-              <span className="text-[#6C1D5F]">{course.progressPercent}%</span>
-            </div>
-            <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
-              <div
-                className={`h-full rounded-full transition-all ${
-                  course.progressPercent >= 100 ? "bg-emerald-600" : "bg-[#6C1D5F]"
-                }`}
-                style={{ width: `${course.progressPercent}%` }}
-              />
-            </div>
-          </div>
-
-          {course.status === "COMPLETED" && (
-            <button
-              type="button"
-              onClick={() => navigate(`/student/courses/${courseId}/completed`)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer"
+        <div className="min-w-0 sm:flex-1 sm:order-2">
+          <div className="flex flex-wrap items-center gap-2 min-w-0">
+            <h1 className="text-sm sm:text-base font-extrabold text-slate-900 break-words leading-snug">
+              {course.title}
+            </h1>
+            <span
+              className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider shrink-0 border ${
+                isCompletedCourse
+                  ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                  : progressPercent > 0
+                  ? "bg-[#6C1D5F]/10 text-[#6C1D5F] border-[#6C1D5F]/20"
+                  : "bg-slate-100 text-slate-600 border-slate-200"
+              }`}
             >
-              <Trophy size={13} /> Completed
-            </button>
-          )}
+              {isCompletedCourse ? "Completed" : progressPercent > 0 ? "In Progress" : "Not Started"}
+            </span>
+          </div>
+          <p className="text-[11px] text-slate-500 font-medium mt-0.5">
+            {course.completedLessons} of {course.totalLessons} lessons completed
+          </p>
+        </div>
+
+        <div className="w-full sm:w-48 space-y-1 shrink-0 sm:order-3">
+          <div className="flex justify-between text-[11px] font-bold">
+            <span className="text-slate-500">Course Progress</span>
+            <span className={isCompletedCourse ? "text-emerald-700" : "text-[#6C1D5F]"}>
+              {progressPercent}%
+            </span>
+          </div>
+          <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
+            <div
+              className={`h-full rounded-full transition-all ${
+                progressPercent >= 100 ? "bg-emerald-600" : "bg-[#6C1D5F]"
+              }`}
+              style={{ width: `${progressPercent}%` }}
+            />
+          </div>
         </div>
       </header>
 
       {/* Workspace Split Body */}
-      <div className="flex-1 flex overflow-hidden">
+      <div className="relative flex-1 min-h-0 flex overflow-hidden">
+        {/* Mobile Curriculum Drawer Backdrop */}
+        {sidebarOpen && (
+          <div
+            onClick={() => setSidebarOpen(false)}
+            className="fixed inset-0 top-14 bg-slate-900/35 z-20 lg:hidden"
+            aria-hidden="true"
+          />
+        )}
+
         {/* Curriculum Tree Sidebar */}
         {sidebarOpen && (
-          <aside className="w-72 sm:w-80 bg-white border-r border-slate-200 overflow-y-auto shrink-0">
-            <div className="p-4 border-b border-slate-100">
-              <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                Course Curriculum
-              </h2>
+          <aside className="absolute inset-y-0 left-0 z-30 w-[min(21rem,88vw)] bg-white border-r border-slate-200 shadow-xl flex flex-col min-h-0 lg:static lg:z-auto lg:w-80 xl:w-[340px] lg:shadow-none shrink-0">
+            <div className="px-4 py-3.5 border-b border-slate-100 flex items-center justify-between gap-2 shrink-0">
+              <div className="min-w-0">
+                <h2 className="text-xs font-bold uppercase tracking-wider text-slate-600">
+                  Course Curriculum
+                </h2>
+                <p className="text-[11px] text-slate-400 font-medium mt-0.5">
+                  {workspace.modules.length} {workspace.modules.length === 1 ? "module" : "modules"}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSidebarOpen(false)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 lg:hidden cursor-pointer"
+                aria-label="Close curriculum panel"
+              >
+                <X size={15} />
+              </button>
             </div>
 
-            {workspace.modules.length === 0 ? (
-              <div className="p-6 text-xs text-slate-400">No modules added yet.</div>
-            ) : (
-              <div className="divide-y divide-slate-100">
-                {workspace.modules.map((mod, modIdx) => (
-                  <div key={mod.id} className="py-2">
-                    <div className="px-4 py-2 text-xs font-bold text-slate-800 flex items-center gap-2">
-                      <span className="w-5 h-5 rounded bg-[#6C1D5F]/10 text-[#6C1D5F] flex items-center justify-center text-[10px] shrink-0">
-                        {modIdx + 1}
-                      </span>
-                      <span className="truncate">{mod.title}</span>
-                    </div>
-                    <div className="space-y-0.5 px-2">
-                      {(mod.subModules || []).map((sub) => {
-                        const isActive = activeLesson?.id === sub.id;
-                        return (
-                          <button
-                            key={sub.id}
-                            type="button"
-                            onClick={() => handleSelectLesson({ ...sub, moduleId: mod.id })}
-                            className={`w-full text-left px-3 py-2 rounded-lg text-xs flex items-center gap-2.5 transition-colors cursor-pointer ${
-                              isActive
-                                ? "bg-[#6C1D5F]/10 text-[#6C1D5F] font-bold"
-                                : "text-slate-600 hover:bg-slate-50"
-                            }`}
-                          >
-                            {sub.completed ? (
-                              <CheckCircle2 size={14} className="text-emerald-600 shrink-0" />
-                            ) : (
-                              <Circle
-                                size={14}
-                                className={isActive ? "text-[#6C1D5F] shrink-0" : "text-slate-300 shrink-0"}
-                              />
-                            )}
-                            <span className="truncate">{sub.title}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
+            <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar">
+              {workspace.modules.length === 0 ? (
+                <div className="p-6 text-xs text-slate-400">No modules added yet.</div>
+              ) : (
+                <div className="divide-y divide-slate-100">
+                  {workspace.modules.map((mod, modIdx) => {
+                    const subModules = mod.subModules || [];
+                    const completedInModule = subModules.filter((s) => s.completed).length;
+                    const isExpanded = expandedModuleIds.has(mod.id);
+                    return (
+                      <div key={mod.id} className="py-1.5">
+                        <button
+                          type="button"
+                          onClick={() => toggleModule(mod.id)}
+                          aria-expanded={isExpanded}
+                          className="w-full px-4 py-2.5 text-left flex items-start gap-2.5 hover:bg-slate-50/80 transition-colors cursor-pointer"
+                        >
+                          <span className="w-5 h-5 rounded bg-[#6C1D5F]/10 text-[#6C1D5F] flex items-center justify-center text-[10px] font-bold shrink-0 mt-0.5">
+                            {modIdx + 1}
+                          </span>
+                          <div className="flex-1 min-w-0">
+                            <p className="text-xs font-bold text-slate-800 leading-snug [overflow-wrap:anywhere]">
+                              {mod.title}
+                            </p>
+                            <p className="text-[10.5px] text-slate-400 font-medium mt-0.5">
+                              {completedInModule}/{subModules.length} completed
+                            </p>
+                          </div>
+                          {isExpanded ? (
+                            <ChevronDown size={14} className="text-slate-400 shrink-0 mt-0.5" />
+                          ) : (
+                            <ChevronRight size={14} className="text-slate-400 shrink-0 mt-0.5" />
+                          )}
+                        </button>
+
+                        {isExpanded && (
+                          <div className="space-y-0.5 px-2.5 pb-1.5">
+                            {subModules.map((sub) => {
+                              const isActive = activeLesson?.id === sub.id;
+                              return (
+                                <button
+                                  key={sub.id}
+                                  type="button"
+                                  onClick={() => handleSelectLesson({ ...sub, moduleId: mod.id })}
+                                  className={`w-full text-left px-3 py-2 rounded-lg text-xs flex items-start gap-2.5 transition-colors cursor-pointer ${
+                                    isActive
+                                      ? "bg-[#6C1D5F]/10 text-[#6C1D5F] font-bold border border-[#6C1D5F]/15"
+                                      : "text-slate-600 hover:bg-slate-50"
+                                  }`}
+                                >
+                                  {sub.completed ? (
+                                    <CheckCircle2 size={14} className="text-emerald-600 shrink-0 mt-0.5" />
+                                  ) : (
+                                    <Circle
+                                      size={14}
+                                      className={
+                                        isActive
+                                          ? "text-[#6C1D5F] shrink-0 mt-0.5"
+                                          : "text-slate-300 shrink-0 mt-0.5"
+                                      }
+                                    />
+                                  )}
+                                  <span className="flex-1 min-w-0 leading-snug [overflow-wrap:anywhere]">
+                                    {sub.title}
+                                  </span>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
           </aside>
         )}
 
         {/* Main Lesson Canvas */}
-        <main className="flex-1 overflow-y-auto p-4 sm:p-8">
-          <div className="max-w-3xl mx-auto space-y-6 pb-12">
+        <section className="flex-1 min-w-0 overflow-y-auto p-4 sm:p-6 lg:p-8 custom-scrollbar">
+          <div className="max-w-3xl mx-auto space-y-6 pb-8">
             {!activeLesson ? (
               <div className="bg-white border border-slate-200 rounded-2xl p-10 text-center space-y-2">
                 <BookOpen size={28} className="mx-auto text-slate-400" />
@@ -331,18 +439,18 @@ export default function StudentLessonDetail() {
               </div>
             ) : (
               <>
-                <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-xs space-y-2">
+                <div className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 shadow-xs space-y-2.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-[11px] font-bold uppercase tracking-wider text-[#6C1D5F]">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-[#6C1D5F] [overflow-wrap:anywhere]">
                       {activeLesson.moduleTitle}
                     </span>
                     {activeLesson.completed && (
-                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0">
                         <CheckCircle2 size={12} /> Completed
                       </span>
                     )}
                   </div>
-                  <h2 className="text-xl sm:text-2xl font-extrabold text-slate-900">
+                  <h2 className="text-xl sm:text-2xl font-extrabold text-slate-900 break-words leading-snug">
                     {activeLesson.title}
                   </h2>
                   {activeLesson.description && (
@@ -352,24 +460,36 @@ export default function StudentLessonDetail() {
                   )}
                 </div>
 
-                <ContentBlockRenderer blocks={activeLesson.contents} />
+                <ContentBlockRenderer
+                  blocks={activeLesson.contents}
+                  isCompleted={Boolean(activeLesson.completed)}
+                />
 
                 {/* Lesson Footer Navigation & Completion Action */}
-                <div className="bg-white border border-slate-200 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3 shadow-xs">
+                <div className="bg-white border border-slate-200 rounded-2xl p-4 grid grid-cols-2 sm:flex sm:items-center sm:justify-between gap-2.5 sm:gap-3 shadow-xs">
                   <button
                     type="button"
                     disabled={!prevLesson}
                     onClick={() => prevLesson && handleSelectLesson(prevLesson)}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-700 hover:border-[#6C1D5F] hover:text-[#6C1D5F] disabled:opacity-40 cursor-pointer"
+                    className="inline-flex items-center justify-center sm:justify-start gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-700 hover:border-[#6C1D5F] hover:text-[#6C1D5F] disabled:opacity-40 cursor-pointer sm:order-1"
                   >
                     <ChevronLeft size={14} /> Previous Lesson
                   </button>
 
                   <button
                     type="button"
+                    disabled={!nextLesson}
+                    onClick={() => nextLesson && handleSelectLesson(nextLesson)}
+                    className="inline-flex items-center justify-center sm:justify-end gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-700 hover:border-[#6C1D5F] hover:text-[#6C1D5F] disabled:opacity-40 cursor-pointer sm:order-3"
+                  >
+                    Next Lesson <ChevronRight size={14} />
+                  </button>
+
+                  <button
+                    type="button"
                     disabled={markingComplete || activeLesson.completed}
                     onClick={handleMarkComplete}
-                    className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
+                    className={`col-span-2 sm:col-span-1 inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer sm:order-2 ${
                       activeLesson.completed
                         ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
                         : "bg-[#6C1D5F] hover:bg-[#4A1E47] text-white"
@@ -382,20 +502,11 @@ export default function StudentLessonDetail() {
                       ? "Saving..."
                       : "Mark as Complete"}
                   </button>
-
-                  <button
-                    type="button"
-                    disabled={!nextLesson}
-                    onClick={() => nextLesson && handleSelectLesson(nextLesson)}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-700 hover:border-[#6C1D5F] hover:text-[#6C1D5F] disabled:opacity-40 cursor-pointer"
-                  >
-                    Next Lesson <ChevronRight size={14} />
-                  </button>
                 </div>
               </>
             )}
           </div>
-        </main>
+        </section>
       </div>
     </div>
   );

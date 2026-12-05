@@ -64,7 +64,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "spring.jpa.hibernate.ddl-auto=create-drop",
         "app.security.seed-default-users=true",
         "app.security.seed-default-password=Xebia@2024",
-        "app.security.login-rate-limit.max-attempts=4"
+        "app.security.login-rate-limit.max-attempts=4",
+        "app.storage.provider=local"
 })
 @SuppressWarnings("null")
 public class LearnerOnboardingAndEnrolmentIntegrationTest {

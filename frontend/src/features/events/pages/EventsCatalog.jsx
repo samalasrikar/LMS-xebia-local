@@ -96,7 +96,7 @@ export default function EventsCatalog() {
   });
 
   const content = (
-    <div className="max-w-[1100px] w-full mx-auto px-6 md:px-8 py-8 space-y-8 animate-fadeIn">
+    <div className="max-w-[1100px] w-full mx-auto space-y-8 animate-fadeIn">
       {/* Catalog Title Section */}
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-end gap-4 border-b border-slate-100 pb-4">
         <div>
@@ -128,7 +128,7 @@ export default function EventsCatalog() {
           <input
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full h-10 pl-9 pr-4 rounded-xl border border-slate-200 bg-white hover:border-slate-350 focus:border-[#6C1D5F] focus:ring-1 focus:ring-[#6C1D5F] outline-none text-xs text-slate-750"
+            className="w-full h-10 pl-9 pr-4 rounded-xl border border-slate-200 bg-white hover:border-slate-300 focus:border-[#6C1D5F] focus:ring-1 focus:ring-[#6C1D5F] outline-none text-xs text-slate-700"
             placeholder="Search events, topics..."
             type="text"
           />
@@ -175,15 +175,15 @@ export default function EventsCatalog() {
                     </div>
                   </div>
                   <div className="p-5 space-y-3">
-                    <h3 className="font-bold text-slate-750 text-sm leading-tight line-clamp-1">{event.title}</h3>
+                    <h3 className="font-bold text-slate-800 text-sm leading-tight line-clamp-1">{event.title}</h3>
                     <p className="text-slate-500 text-xs leading-relaxed line-clamp-2">{event.description}</p>
                     
                     <div className="space-y-2 pt-2 border-t border-slate-100">
-                      <div className="flex items-center gap-2 text-slate-450 text-[11px] font-medium">
+                      <div className="flex items-center gap-2 text-slate-500 text-[11px] font-medium">
                         <Calendar size={14} className="shrink-0 text-[#6C1D5F]" />
                         <span>{formatTimeline(event.timelineStart, event.timelineEnd)}</span>
                       </div>
-                      <div className="flex items-center gap-2 text-slate-450 text-[11px] font-medium">
+                      <div className="flex items-center gap-2 text-slate-500 text-[11px] font-medium">
                         <MapPin size={14} className="shrink-0 text-[#6C1D5F]" />
                         <span className="truncate">{event.location}</span>
                       </div>

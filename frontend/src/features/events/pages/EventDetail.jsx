@@ -105,7 +105,7 @@ export default function EventDetail() {
   };
 
   const content = (
-    <div className="max-w-[1100px] w-full mx-auto px-6 md:px-8 py-8 space-y-6 animate-fadeIn">
+    <div className="max-w-[1100px] w-full mx-auto space-y-6 animate-fadeIn">
       {/* Back button */}
       <button
         onClick={() => navigate(isTrainer ? "/trainer/events" : "/student/events")}
@@ -187,7 +187,7 @@ export default function EventDetail() {
                           dayClass = "text-[10px] font-bold text-purple-400";
                           badgeClass = "bg-[#6C1D5F] text-white px-2 py-0.5 rounded";
                         } else if (isAltStyle) {
-                          cardClass = "p-4 bg-slate-50/50 border border-slate-150 rounded-xl space-y-1";
+                          cardClass = "p-4 bg-slate-50/50 border border-slate-200 rounded-xl space-y-1";
                         }
 
                         return (
@@ -197,7 +197,7 @@ export default function EventDetail() {
                               <span className={badgeClass}>{entry.time}</span>
                             </div>
                             <h4 className="text-xs font-bold text-slate-700">{entry.title}</h4>
-                            <p className="text-[11px] text-slate-450 leading-relaxed whitespace-pre-line">
+                            <p className="text-[11px] text-slate-500 leading-relaxed whitespace-pre-line">
                               {entry.description}
                             </p>
                           </div>

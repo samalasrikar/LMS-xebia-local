@@ -18,7 +18,8 @@ export function toProtectedMediaApiPath(url) {
   return url;
 }
 
-export function useProtectedMediaUrl(rawUrl) {
+export function useProtectedMediaUrl(rawUrl, options = {}) {
+  const preferDirectUrl = Boolean(options?.preferDirectUrl);
   const isInternal = isProtectedInternalUrl(rawUrl);
   const [state, setState] = useState({
     url: rawUrl || "",
@@ -38,17 +39,44 @@ export function useProtectedMediaUrl(rawUrl) {
     }
 
     const mediaPath = toProtectedMediaApiPath(rawUrl);
-    api
-      .get(mediaPath, { responseType: "blob" })
-      .then((res) => {
-        if (!active) return;
-        objectUrl = URL.createObjectURL(res.data);
-        setState({ url: rawUrl, src: objectUrl, loading: false, error: false });
-      })
-      .catch(() => {
-        if (!active) return;
-        setState({ url: rawUrl, src: "", loading: false, error: true });
-      });
+    const loadViaBlob = () => {
+      api
+        .get(mediaPath, { responseType: "blob" })
+        .then((res) => {
+          if (!active) return;
+          objectUrl = URL.createObjectURL(res.data);
+          setState({ url: rawUrl, src: objectUrl, loading: false, error: false });
+        })
+        .catch(() => {
+          if (!active) return;
+          setState({ url: rawUrl, src: "", loading: false, error: true });
+        });
+    };
+
+    if (preferDirectUrl) {
+      api
+        .get(`${mediaPath}/access-url`)
+        .then((res) => {
+          if (!active) return;
+          const access = res.data?.data;
+          if (access?.presigned && access?.url) {
+            setState({ url: rawUrl, src: access.url, loading: false, error: false });
+            return;
+          }
+          loadViaBlob();
+        })
+        .catch((err) => {
+          if (!active) return;
+          const status = err?.response?.status;
+          if (status === 401 || status === 403 || status === 404) {
+            setState({ url: rawUrl, src: "", loading: false, error: true });
+            return;
+          }
+          loadViaBlob();
+        });
+    } else {
+      loadViaBlob();
+    }
 
     return () => {
       active = false;
@@ -56,7 +84,7 @@ export function useProtectedMediaUrl(rawUrl) {
         URL.revokeObjectURL(objectUrl);
       }
     };
-  }, [rawUrl, isInternal]);
+  }, [rawUrl, isInternal, preferDirectUrl]);
 
   if (!rawUrl) {
     return { src: "", loading: false, error: false };

@@ -62,7 +62,7 @@ export default function StudentCourseOverview() {
 
   if (loading) {
     return (
-      <div className="max-w-[1100px] w-full mx-auto px-6 md:px-8 py-16 flex items-center justify-center">
+      <div className="max-w-[1100px] w-full mx-auto py-16 flex items-center justify-center">
         <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-[#6C1D5F]" />
       </div>
     );
@@ -70,7 +70,7 @@ export default function StudentCourseOverview() {
 
   if (accessDenied) {
     return (
-      <div className="max-w-[700px] w-full mx-auto px-6 py-16 text-center space-y-4">
+      <div className="max-w-[700px] w-full mx-auto py-16 text-center space-y-4">
         <div className="w-12 h-12 rounded-2xl bg-red-50 text-red-600 flex items-center justify-center mx-auto">
           <Lock size={22} />
         </div>
@@ -90,7 +90,7 @@ export default function StudentCourseOverview() {
 
   if (!workspace?.course) {
     return (
-      <div className="max-w-[1100px] w-full mx-auto px-6 md:px-8 py-16 text-center text-slate-500">
+      <div className="max-w-[1100px] w-full mx-auto py-16 text-center text-slate-500">
         Course not found.
       </div>
     );
@@ -103,7 +103,7 @@ export default function StudentCourseOverview() {
   const progressPct = Math.round(course.progressPercent ?? 0);
 
   return (
-    <div className="max-w-[1100px] w-full mx-auto px-4 sm:px-6 md:px-8 py-6 sm:py-8 space-y-8 animate-fadeIn">
+    <div className="max-w-[1100px] w-full mx-auto space-y-8 animate-fadeIn">
       <div className="relative rounded-2xl overflow-hidden min-h-[200px] sm:h-[240px] bg-gradient-to-r from-[#4A1E47] via-[#6C1D5F] to-[#84117C]">
         <div className="relative z-10 h-full flex flex-col justify-between p-5 sm:p-8 text-white gap-4">
           <div className="flex flex-wrap gap-2">

@@ -14,6 +14,7 @@ import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+import org.springframework.lang.Nullable;
 
 import java.time.LocalDateTime;
 
@@ -68,6 +69,7 @@ public class TrainerAssignment {
     @Column(name = "active", nullable = false, columnDefinition = "boolean default true not null")
     private boolean active = true;
 
+    @Nullable
     @Column(name = "assigned_by", length = 150)
     private String assignedBy;
 

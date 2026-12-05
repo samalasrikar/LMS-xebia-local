@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 import com.lms.backend.common.response.ApiResponse;
 import com.lms.backend.common.response.ResponseBuilder;
+import com.lms.backend.storage.MediaStorageException;
 
 
 @RestControllerAdvice
@@ -134,12 +135,22 @@ public class GlobalExceptionHandler {
             .body(ResponseBuilder.error(message, 400));
     }
 
+    @ExceptionHandler(MediaStorageException.class)
+    public ResponseEntity<ApiResponse<Object>> handleMediaStorageException(
+            MediaStorageException ex) {
+        return ResponseEntity.status(HttpStatus.BAD_GATEWAY)
+                .body(ResponseBuilder.error(
+                        "Media storage operation failed. Please verify storage configuration and try again.",
+                        HttpStatus.BAD_GATEWAY.value()
+                ));
+    }
+
     @ExceptionHandler(org.springframework.web.multipart.MaxUploadSizeExceededException.class)
     public ResponseEntity<ApiResponse<Object>> handleMaxUploadSizeExceeded(
             org.springframework.web.multipart.MaxUploadSizeExceededException ex) {
         return ResponseEntity.status(HttpStatus.BAD_REQUEST)
                 .body(ResponseBuilder.error(
-                        "File size exceeds the maximum limit of 10MB.",
+                        "File size exceeds the maximum allowed upload limit.",
                         HttpStatus.BAD_REQUEST.value()
                 ));
     }

@@ -12,7 +12,9 @@ export default function SafeMediaEmbed({ url, title = "Video preview" }) {
   const internalUrl = embedInfo?.type === "direct" && isProtectedInternalUrl(embedInfo.url)
     ? embedInfo.url
     : "";
-  const { src: protectedVideoSrc, loading, error } = useProtectedMediaUrl(internalUrl);
+  const { src: protectedVideoSrc, loading, error } = useProtectedMediaUrl(internalUrl, {
+    preferDirectUrl: true,
+  });
 
   if (!embedInfo) {
     return (

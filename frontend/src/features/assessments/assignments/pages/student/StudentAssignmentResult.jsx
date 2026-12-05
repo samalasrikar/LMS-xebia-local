@@ -65,7 +65,7 @@ export default function StudentAssignmentResult() {
 
   if (!submission) {
     return (
-      <div className="max-w-[1050px] w-full mx-auto px-6 md:px-8 py-8 space-y-6 animate-fadeIn pb-12">
+      <div className="max-w-[1050px] w-full mx-auto space-y-6 animate-fadeIn pb-8">
         {/* Breadcrumbs & Header */}
         <div className="space-y-3">
           <Breadcrumbs items={breadcrumbItems} />
@@ -92,7 +92,7 @@ export default function StudentAssignmentResult() {
   }
 
   return (
-    <div className="max-w-[1050px] w-full mx-auto px-6 md:px-8 py-8 space-y-6 animate-fadeIn pb-12">
+    <div className="max-w-[1050px] w-full mx-auto space-y-6 animate-fadeIn pb-8">
       {/* Breadcrumbs & Header */}
       <div className="space-y-3">
         <Breadcrumbs items={breadcrumbItems} />

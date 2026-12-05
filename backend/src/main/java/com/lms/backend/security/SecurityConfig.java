@@ -170,7 +170,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/submissions", "/api/submissions/stats").hasAnyRole("ADMIN", "TRAINER")
                         .requestMatchers("/api/submissions/*/grade", "/api/submissions/*/reject").hasAnyRole("ADMIN", "TRAINER")
                         .requestMatchers("/api/submissions/**").authenticated()
-                        .requestMatchers(HttpMethod.POST, "/api/files/upload").hasAnyRole("ADMIN", "TRAINER")
+                        .requestMatchers(HttpMethod.POST, "/api/files/upload", "/api/files/presign-upload").hasAnyRole("ADMIN", "TRAINER")
                         .requestMatchers(HttpMethod.GET, "/api/files/**", "/uploads/**").authenticated()
                         .requestMatchers(HttpMethod.HEAD, "/api/files/**", "/uploads/**").authenticated()
                         .requestMatchers("/api/files/**", "/uploads/**").authenticated()

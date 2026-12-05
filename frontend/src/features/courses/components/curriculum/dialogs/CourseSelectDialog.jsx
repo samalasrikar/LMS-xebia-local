@@ -32,9 +32,9 @@ export default function CourseSelectDialog({
 
     return (
         <Dialog open={courseDialogOpen} onOpenChange={setCourseDialogOpen}>
-            <DialogContent className="w-[95vw] sm:max-w-5xl max-h-[85vh] rounded-2xl shadow-2xl bg-white border border-slate-200 p-0 overflow-hidden flex flex-col">
+            <DialogContent className="w-[95vw] sm:max-w-5xl max-h-[85vh] rounded-2xl shadow-2xl bg-white border border-slate-200 p-0 gap-0 overflow-hidden flex flex-col">
                 {/* Header */}
-                <div className="px-6 pt-5 pb-4 border-b border-slate-100 shrink-0 text-left">
+                <div className="px-6 pt-5 pb-4 pr-14 border-b border-slate-100 shrink-0 text-left">
                     <div className="flex items-center gap-3 mb-1">
                         <div className="w-9 h-9 rounded-xl bg-[#6C1D5F]/8 flex items-center justify-center">
                             <GraduationCap size={18} className="text-[#6C1D5F]" />
@@ -86,7 +86,7 @@ export default function CourseSelectDialog({
                                 className="flex-1 bg-transparent text-[12.5px] outline-none text-slate-700 placeholder:text-slate-400"
                             />
                             {courseSearch && (
-                                <button onClick={() => setCourseSearch("")} className="text-slate-450 hover:text-slate-650 cursor-pointer bg-transparent border-none">
+                                <button onClick={() => setCourseSearch("")} className="text-slate-400 hover:text-slate-600 cursor-pointer bg-transparent border-none">
                                     <X size={12} />
                                 </button>
                             )}
@@ -96,7 +96,7 @@ export default function CourseSelectDialog({
                         <ScrollArea className="flex-1 min-h-0">
                             <div className="space-y-1.5 pr-1 text-left">
                                 {loadingAllCourses ? (
-                                    <div className="py-12 text-center text-slate-450">
+                                    <div className="py-12 text-center text-slate-400">
                                         <div className="w-6 h-6 border-2 border-[#6C1D5F] border-t-transparent rounded-full animate-spin mx-auto mb-2" />
                                         <p className="text-[12px] font-semibold">Loading courses...</p>
                                     </div>
@@ -141,7 +141,7 @@ export default function CourseSelectDialog({
                                                                 </span>
                                                             )}
                                                         </div>
-                                                        <h4 className={`text-[12.5px] font-bold truncate ${isSelected ? "text-[#6C1D5F]" : "text-slate-750"}`}>
+                                                        <h4 className={`text-[12.5px] font-bold truncate ${isSelected ? "text-[#6C1D5F]" : "text-slate-700"}`}>
                                                             {course.title}
                                                         </h4>
                                                         <p className="text-[10.5px] text-slate-400 mt-0.5 line-clamp-1">

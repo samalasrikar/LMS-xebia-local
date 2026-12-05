@@ -70,6 +70,11 @@ function DialogContent({
     onInteractOutside?.(event);
   };
 
+  // Prevent caller utility overrides (e.g. accidental "relative" or unpadded inner scroll wrappers)
+  // from breaking viewport-centered fixed positioning.
+  const sanitizedClassName =
+    typeof className === "string" ? className.replace(/\brelative\b/g, "").trim() : className;
+
   return (
     <DialogPortal>
       <DialogOverlay />
@@ -79,7 +84,7 @@ function DialogContent({
         className={cn(
           "fixed top-1/2 left-1/2 z-50 flex flex-col w-[calc(100vw-1.5rem)] max-h-[calc(100dvh-1.5rem)] sm:max-h-[90dvh] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-2xl bg-popover p-5 sm:p-6 text-sm text-popover-foreground shadow-2xl ring-1 ring-slate-200/80 duration-150 [animation-duration:120ms] outline-none overflow-y-auto overflow-x-hidden custom-scrollbar min-w-0 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
           DIALOG_SIZE_CLASSES[size] || DIALOG_SIZE_CLASSES.md,
-          className
+          sanitizedClassName
         )}
         {...props}>
         {children}
@@ -88,6 +93,7 @@ function DialogContent({
             <Button
               type="button"
               variant="ghost"
+              aria-label="Close modal"
               className="absolute top-3.5 right-3.5 z-20 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg cursor-pointer"
               size="icon-sm">
               <XIcon />
@@ -107,7 +113,7 @@ function DialogHeader({
   return (
     <div
       data-slot="dialog-header"
-      className={cn("flex shrink-0 flex-col gap-1.5 text-left min-w-0 pr-8", className)}
+      className={cn("flex shrink-0 flex-col gap-1.5 text-left min-w-0 pr-12", className)}
       {...props} />
   );
 }

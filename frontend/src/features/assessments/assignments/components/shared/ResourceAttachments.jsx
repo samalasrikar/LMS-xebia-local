@@ -57,11 +57,11 @@ const ResourceAttachments = React.memo(function ResourceAttachments({
 
       {/* Alternate Links */}
       <div className="flex flex-wrap gap-3">
-        <button type="button" className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 hover:border-slate-350 bg-white text-slate-750 text-[13px] font-medium transition-colors">
+        <button type="button" className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 hover:border-slate-300 bg-white text-slate-700 text-[13px] font-medium transition-colors">
           <LinkIcon size={14} className="text-slate-400" />
           Add External Link
         </button>
-        <button type="button" className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 hover:border-slate-350 bg-white text-slate-750 text-[13px] font-medium transition-colors">
+        <button type="button" className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 hover:border-slate-300 bg-white text-slate-700 text-[13px] font-medium transition-colors">
           <Video size={14} className="text-rose-500" />
           Add Video URL
         </button>

@@ -57,19 +57,23 @@ public class PasswordChangeEnforcementFilter extends OncePerRequestFilter {
         filterChain.doFilter(request, response);
     }
 
-    private static boolean isAllowedDuringPasswordChange(HttpServletRequest request) {
-        if (HttpMethod.OPTIONS.matches(request.getMethod())) {
+    private static boolean isAllowedDuringPasswordChange(@NonNull HttpServletRequest request) {
+        String method = request.getMethod();
+        if (method == null) {
+            return false;
+        }
+        if (HttpMethod.OPTIONS.matches(method)) {
             return true;
         }
         String uri = request.getRequestURI();
         if (uri == null) {
             return false;
         }
-        if (HttpMethod.GET.matches(request.getMethod())
+        if (HttpMethod.GET.matches(method)
                 && ("/api/auth/me".equals(uri) || "/health".equals(uri) || "/".equals(uri))) {
             return true;
         }
-        return HttpMethod.POST.matches(request.getMethod())
+        return HttpMethod.POST.matches(method)
                 && ("/api/auth/change-password".equals(uri) || "/api/auth/logout".equals(uri));
     }
 }

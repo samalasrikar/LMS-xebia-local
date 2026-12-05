@@ -1,6 +1,7 @@
 package com.lms.backend.quiz;
 
 import com.lms.backend.common.ApiResponse;
+import com.lms.backend.quiz.dto.QuizAttemptSummaryDto;
 import com.lms.backend.quiz.dto.QuizQuestionDto;
 import com.lms.backend.quiz.dto.QuizSubmitRequest;
 import com.lms.backend.quiz.dto.QuizStatsDto;
@@ -8,9 +9,11 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.lang.NonNull;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.HashSet;
 import java.util.stream.Collectors;
@@ -60,7 +63,10 @@ public class QuizController {
         long averageScore = 0;
         if (!completedQuizzes.isEmpty()) {
             double sum = completedQuizzes.stream()
-                    .mapToDouble(q -> q.getPercentage() != null ? q.getPercentage() : 0.0)
+                    .mapToDouble(q -> {
+                        Integer percentage = q.getPercentage();
+                        return percentage != null ? percentage.doubleValue() : 0.0;
+                    })
                     .sum();
             averageScore = Math.round(sum / completedQuizzes.size());
         }
@@ -134,10 +140,18 @@ public class QuizController {
     }
 
     @GetMapping("/{id}/result")
-    public ResponseEntity<ApiResponse<QuizAttempt>> getStudentResult(@PathVariable String id, @RequestParam String studentId) {
+    public ResponseEntity<ApiResponse<QuizAttempt>> getStudentResult(
+            @PathVariable @NonNull String id,
+            @RequestParam String studentId) {
         return quizService.getStudentResultForQuiz(id, studentId)
                 .map(attempt -> ResponseEntity.ok(new ApiResponse<>(attempt)))
                 .orElse(ResponseEntity.notFound().build());
+    }
+
+    @GetMapping("/results")
+    @PreAuthorize("hasAnyRole('ADMIN', 'TRAINER')")
+    public ApiResponse<List<QuizAttemptSummaryDto>> getAllQuizResults() {
+        return new ApiResponse<>(quizService.getAllScopedQuizAttempts());
     }
 
     @GetMapping("/{id}/results")
@@ -156,13 +170,19 @@ public class QuizController {
                             .filter(q -> q.getOptionB() != null && !q.getOptionB().trim().isEmpty())
                             .filter(q -> q.getOptionC() != null && !q.getOptionC().trim().isEmpty())
                             .filter(q -> q.getOptionD() != null && !q.getOptionD().trim().isEmpty())
-                            .filter(q -> List.of("A", "B", "C", "D").contains(q.getCorrectAnswer().toUpperCase()))
+                            .filter(q -> {
+                                String answer = q.getCorrectAnswer();
+                                return answer != null && List.of("A", "B", "C", "D").contains(answer.toUpperCase(Locale.ROOT));
+                            })
                             .collect(Collectors.toList());
 
                     // Deduplicate by question text
                     Set<String> seen = new HashSet<>();
                     List<QuizQuestion> uniqueQuestions = validQuestions.stream()
-                            .filter(q -> seen.add(q.getQuestion().trim().toLowerCase()))
+                            .filter(q -> {
+                                String text = q.getQuestion();
+                                return text != null && seen.add(text.trim().toLowerCase(Locale.ROOT));
+                            })
                             .collect(Collectors.toList());
 
                     quiz.setQuestions(uniqueQuestions);

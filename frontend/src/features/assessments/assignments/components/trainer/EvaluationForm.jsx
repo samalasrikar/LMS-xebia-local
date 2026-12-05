@@ -26,7 +26,7 @@ const EvaluationForm = React.memo(function EvaluationForm({
         <label className="block text-[12px] font-semibold text-slate-500 mb-1.5">Marks / Score</label>
         <div className="flex items-center gap-2">
           <input
-            className="w-24 h-10 px-3 rounded-lg border border-slate-200 bg-white font-semibold text-slate-750 focus:border-[#6C1D5F] outline-none transition-colors"
+            className="w-24 h-10 px-3 rounded-lg border border-slate-200 bg-white font-semibold text-slate-700 focus:border-[#6C1D5F] outline-none transition-colors"
             placeholder="e.g. 85"
             type="number"
             min="0"
@@ -42,7 +42,7 @@ const EvaluationForm = React.memo(function EvaluationForm({
       <div>
         <label className="block text-[12px] font-semibold text-slate-500 mb-1.5">Feedback (Visible to Student)</label>
         <textarea
-          className="w-full h-28 p-3 rounded-lg border border-slate-200 bg-white text-[13px] text-slate-750 focus:border-[#6C1D5F] outline-none transition-colors resize-y"
+          className="w-full h-28 p-3 rounded-lg border border-slate-200 bg-white text-[13px] text-slate-700 focus:border-[#6C1D5F] outline-none transition-colors resize-y"
           placeholder="Provide constructive grading feedback..."
           value={feedback}
           onChange={(e) => onFeedbackChange(e.target.value)}
@@ -56,7 +56,7 @@ const EvaluationForm = React.memo(function EvaluationForm({
           Private Notes (Internal Reviewer Eyes Only)
         </label>
         <textarea
-          className="w-full h-20 p-3 rounded-lg border border-slate-200 bg-slate-50/50 text-[13px] text-slate-750 focus:border-[#6C1D5F] outline-none transition-colors resize-y"
+          className="w-full h-20 p-3 rounded-lg border border-slate-200 bg-slate-50/50 text-[13px] text-slate-700 focus:border-[#6C1D5F] outline-none transition-colors resize-y"
           placeholder="Review logs for other faculty admins..."
           value={privateNotes}
           onChange={(e) => onPrivateNotesChange(e.target.value)}
@@ -79,7 +79,7 @@ const EvaluationForm = React.memo(function EvaluationForm({
         </button>
         <button
           onClick={onRequestRevision}
-          className="px-4 py-1.5 rounded-md text-[12.5px] font-bold text-slate-650 border border-slate-200 hover:bg-slate-50/70 transition-colors"
+          className="px-4 py-1.5 rounded-md text-[12.5px] font-bold text-slate-600 border border-slate-200 hover:bg-slate-50/70 transition-colors"
         >
           Request Revision
         </button>

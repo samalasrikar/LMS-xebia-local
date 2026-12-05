@@ -9,18 +9,19 @@ import {
 
 export function ProtectedImage({ src, alt = "", className = "" }) {
   const { src: resolvedSrc, loading, error } = useProtectedMediaUrl(src);
+  const hasExplicitHeight = /\bh-\S+/.test(className);
 
   if (loading) {
     return (
-      <div className={`flex items-center justify-center bg-slate-100 text-slate-400 min-h-[160px] ${className}`}>
-        <Loader2 size={20} className="animate-spin" />
+      <div className={`flex items-center justify-center bg-slate-100 text-slate-400 ${hasExplicitHeight ? "" : "min-h-[160px]"} ${className}`}>
+        <Loader2 size={18} className="animate-spin" />
       </div>
     );
   }
   if (error || !resolvedSrc) {
     return (
-      <div className={`flex items-center justify-center gap-2 bg-slate-100 text-slate-500 text-xs min-h-[120px] p-4 ${className}`}>
-        <Lock size={14} /> Unable to load image resource
+      <div className={`flex items-center justify-center gap-1.5 bg-slate-100 text-slate-500 text-xs ${hasExplicitHeight ? "" : "min-h-[120px] p-4"} ${className}`}>
+        <Lock size={13} /> {hasExplicitHeight ? null : "Unable to load image resource"}
       </div>
     );
   }
@@ -28,7 +29,7 @@ export function ProtectedImage({ src, alt = "", className = "" }) {
 }
 
 export function ProtectedAudio({ src, className = "w-full rounded-lg" }) {
-  const { src: resolvedSrc, loading, error } = useProtectedMediaUrl(src);
+  const { src: resolvedSrc, loading, error } = useProtectedMediaUrl(src, { preferDirectUrl: true });
 
   if (loading) {
     return (

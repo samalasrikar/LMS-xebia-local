@@ -255,7 +255,7 @@ export default function CreateAssignment() {
               variant="outline"
               size="icon-xs"
               onClick={() => navigate("/trainer/assignments")}
-              className="p-1.5 rounded-lg border border-slate-205 text-slate-500 hover:bg-slate-100 transition-colors cursor-pointer h-8 w-8"
+              className="p-1.5 rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-100 transition-colors cursor-pointer h-8 w-8"
             >
               <ChevronLeft size={16} />
             </Button>
@@ -263,7 +263,7 @@ export default function CreateAssignment() {
               <h1 className="text-[21px] font-bold text-slate-900 tracking-tight leading-snug">
                 {isEdit ? "Edit Assignment" : "Create Assignment"}
               </h1>
-              <p className="text-[13px] text-slate-404 text-slate-400 mt-0.5">
+              <p className="text-[13px] text-slate-400 mt-0.5">
                 Configure coursework and grading rubrics for this cohort.
               </p>
             </div>

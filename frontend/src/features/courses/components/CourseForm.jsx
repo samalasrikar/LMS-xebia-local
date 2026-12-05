@@ -17,6 +17,8 @@ import {
   Sparkles,
   Power,
   Star,
+  Loader2,
+  Video,
 } from "lucide-react";
 import { Label } from "@/shared/components/ui/label";
 import { Input } from "@/shared/components/ui/input";
@@ -24,6 +26,7 @@ import { Button } from "@/shared/components/ui/button";
 import { FormTabs, FormTabPanel, FieldError } from "@/shared/components/form/FormTabs";
 import FormActionBar from "@/shared/components/form/FormActionBar";
 import { ProtectedImage } from "@/features/courses/components/curriculum/ProtectedMedia";
+import SafeMediaEmbed from "@/features/courses/components/curriculum/SafeMediaEmbed";
 import { cn } from "@/lib/utils";
 
 const TAB_CONFIG = [
@@ -84,8 +87,12 @@ export default function CourseForm({
   setPrerequisites,
   categories,
   submitting,
+  uploadingThumbnail = false,
+  uploadingTeaserVideo = false,
+  teaserVideoUploadProgress = 0,
   handleTitleChange,
   handleThumbnailFileChange,
+  handleTeaserVideoFileChange,
   handleSaveCourse,
   handleSaveDraft,
   handlePublishNow,
@@ -415,7 +422,12 @@ export default function CourseForm({
                   htmlFor="courseThumbUpload"
                   className="relative w-full h-36 rounded-xl overflow-hidden border border-dashed border-slate-200 flex flex-col items-center justify-center bg-slate-50 hover:bg-slate-100/60 hover:border-[#6C1D5F]/50 transition-all cursor-pointer"
                 >
-                  {thumbnail ? (
+                  {uploadingThumbnail ? (
+                    <div className="flex flex-col items-center text-center p-3 text-[#6C1D5F]">
+                      <Loader2 size={22} className="animate-spin mb-1.5" />
+                      <span className="text-[12px] font-bold">Uploading thumbnail...</span>
+                    </div>
+                  ) : thumbnail ? (
                     <>
                       <ProtectedImage src={thumbnail} className="absolute inset-0 w-full h-full object-cover" alt="Course thumbnail" />
                       <button
@@ -435,16 +447,17 @@ export default function CourseForm({
                     <div className="flex flex-col items-center text-center p-3">
                       <CloudUpload size={22} className="text-[#6C1D5F] mb-1.5" />
                       <span className="text-[12px] font-bold text-slate-600">Click to upload thumbnail</span>
-                      <span className="text-[10px] text-slate-400 mt-0.5 uppercase tracking-wider">16:9 PNG, JPG, WebP</span>
+                      <span className="text-[10px] text-slate-400 mt-0.5 uppercase tracking-wider">16:9 PNG, JPG, GIF, WebP</span>
                     </div>
                   )}
                 </label>
                 <input
                   type="file"
                   id="courseThumbUpload"
-                  accept="image/*"
+                  accept="image/jpeg,image/png,image/gif,image/webp"
                   className="hidden"
                   onChange={handleThumbnailFileChange}
+                  disabled={uploadingThumbnail}
                 />
                 <Input
                   type="text"
@@ -462,9 +475,9 @@ export default function CourseForm({
               </div>
 
               {/* Teaser Video */}
-              <div className="space-y-1.5">
+              <div className="space-y-2">
                 <Label htmlFor="teaserVideoUrl" className="text-[12px] font-semibold text-slate-600">
-                  Preview Video URL
+                  Preview Video (URL or Upload)
                 </Label>
                 <div className="relative">
                   <span className="absolute inset-y-0 left-3 flex items-center text-slate-400 pointer-events-none">
@@ -473,10 +486,10 @@ export default function CourseForm({
                   <Input
                     id="teaserVideoUrl"
                     data-field="teaserVideoUrl"
-                    type="url"
+                    type="text"
                     value={teaserVideoUrl}
                     onChange={(e) => setTeaserVideoUrl(e.target.value)}
-                    placeholder="https://youtube.com/watch?v=... or Vimeo URL"
+                    placeholder="https://youtube.com/watch?v=... or upload video"
                     aria-invalid={Boolean(fieldErrors.teaserVideoUrl)}
                     className={cn(
                       "text-[13px] pl-9 pr-3.5 h-10",
@@ -484,8 +497,46 @@ export default function CourseForm({
                     )}
                   />
                 </div>
+                {handleTeaserVideoFileChange && (
+                  <div>
+                    <input
+                      type="file"
+                      id="courseTeaserVideoUpload"
+                      accept="video/mp4,video/webm,video/quicktime,video/x-m4v,video/ogg,video/x-matroska,video/*"
+                      className="hidden"
+                      onChange={handleTeaserVideoFileChange}
+                      disabled={uploadingTeaserVideo}
+                    />
+                    <label
+                      htmlFor="courseTeaserVideoUpload"
+                      className={cn(
+                        "inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-[11.5px] font-semibold text-slate-700 cursor-pointer transition-colors",
+                        uploadingTeaserVideo && "opacity-70 pointer-events-none"
+                      )}
+                    >
+                      {uploadingTeaserVideo ? (
+                        <>
+                          <Loader2 size={13} className="animate-spin text-[#6C1D5F]" />
+                          <span>
+                            Uploading video{teaserVideoUploadProgress > 0 ? ` (${teaserVideoUploadProgress}%)` : "..."}
+                          </span>
+                        </>
+                      ) : (
+                        <>
+                          <Video size={13} className="text-[#6C1D5F]" />
+                          <span>Upload Preview Video (Max 200MB)</span>
+                        </>
+                      )}
+                    </label>
+                  </div>
+                )}
+                {teaserVideoUrl && !fieldErrors.teaserVideoUrl && (
+                  <div className="relative aspect-video rounded-xl overflow-hidden border border-slate-200 bg-slate-900">
+                    <SafeMediaEmbed url={teaserVideoUrl} title="Course preview video" />
+                  </div>
+                )}
                 <FieldError message={fieldErrors.teaserVideoUrl} />
-                <p className="text-[11px] text-slate-400 leading-relaxed pt-1">
+                <p className="text-[11px] text-slate-400 leading-relaxed pt-0.5">
                   Optional teaser video shown to prospective learners on the course overview page.
                 </p>
               </div>
