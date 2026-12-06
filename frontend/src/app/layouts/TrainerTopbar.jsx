@@ -25,6 +25,9 @@ import { Avatar, AvatarFallback } from "@/shared/components/ui/avatar";
 import { Badge } from "@/shared/components/ui/badge";
 import api from "@/shared/services/api";
 import { useAuth } from "@/features/auth/context/AuthContext";
+import { publishDataSync } from "@/shared/utils/dataSync";
+import { resolveNotificationRoute } from "@/shared/utils/notificationRouting";
+import { useNotificationsFeed } from "@/shared/hooks/usePortalQueries";
 import HelpSupportDialog from "./HelpSupportDialog";
 
 const getDropdownIconDetails = (category) => {
@@ -102,32 +105,22 @@ export default function TrainerTopbar({ onOpenMobileMenu }) {
     typeof navigator !== "undefined" &&
     /Mac|iPhone|iPad/.test(navigator.userAgent);
 
-  const [notifications, setNotifications] = useState([]);
-  const [unreadCount, setUnreadCount] = useState(0);
+  const { listQuery, unreadQuery } = useNotificationsFeed({ size: 5, refetchInterval: 30_000 });
+  const notifications = listQuery.data || [];
+  const unreadCount = unreadQuery.data ?? 0;
 
-  const fetchNotificationsData = useCallback(async () => {
+  const handleDropdownNotificationClick = useCallback(async (n) => {
     try {
-      const [countRes, listRes] = await Promise.all([
-        api.get("/notifications/unread-count", { params: { role: user?.role || "trainer", userId: activeTrainerId } }),
-        api.get("/notifications", { params: { role: user?.role || "trainer", userId: activeTrainerId, page: 0, size: 5 } }),
-      ]);
-      setUnreadCount(countRes.data?.data || 0);
-      if (listRes.data && listRes.data.data) {
-        const content = Array.isArray(listRes.data.data)
-          ? listRes.data.data
-          : listRes.data.data.content || [];
-        setNotifications(content);
+      if (!n.read) {
+        await api.put(`/notifications/${n.id}/read`);
+        publishDataSync(["notifications"]);
       }
     } catch {
-      /* backend offline */
+      // ignore error and still navigate
     }
-  }, [activeTrainerId, user?.role]);
-
-  useEffect(() => {
-    fetchNotificationsData();
-    const interval = setInterval(fetchNotificationsData, 15000);
-    return () => clearInterval(interval);
-  }, [fetchNotificationsData]);
+    const route = resolveNotificationRoute(n, user?.role || "trainer");
+    navigate(route || "/trainer/notifications");
+  }, [navigate, user?.role]);
 
   const handleKeyDown = useCallback((e) => {
     if ((e.ctrlKey || e.metaKey) && e.key === "k") {
@@ -203,11 +196,23 @@ export default function TrainerTopbar({ onOpenMobileMenu }) {
                   const title = item.name || item.title || item.assignmentTitle || item.studentName || "Unnamed";
                   const description = item.description || item.code || item.subject || (item.score !== undefined ? `Score: ${item.score}` : "");
                   let path = "/trainer";
-                  if (type === "assignment") path = "/trainer/assignments";
-                  else if (type === "quiz") path = "/trainer/quizzes";
-                  else if (type === "batch") path = "/trainer/batches";
-                  else if (type === "event") path = "/trainer/events";
-                  else if (type === "submission") path = "/trainer/gradebook";
+                  if (type === "assignment") {
+                    path = item.id
+                      ? `/trainer/gradebook?assignmentId=${encodeURIComponent(item.id)}&type=Assignments&view=completed`
+                      : "/trainer/assignments";
+                  } else if (type === "quiz") {
+                    path = item.id
+                      ? `/trainer/quizzes?quizId=${encodeURIComponent(item.id)}`
+                      : "/trainer/quizzes";
+                  } else if (type === "batch") {
+                    path = `/trainer/batches?q=${encodeURIComponent(item.name || item.id || title)}`;
+                  } else if (type === "event") {
+                    path = item.id ? `/trainer/events/${item.id}` : "/trainer/events";
+                  } else if (type === "submission") {
+                    path = item.id
+                      ? `/trainer/assignments/review/${item.id}${item.assignmentId ? `?assignmentId=${encodeURIComponent(item.assignmentId)}` : ""}`
+                      : "/trainer/gradebook";
+                  }
                   return { title, description, path };
                 }),
               });
@@ -451,7 +456,7 @@ export default function TrainerTopbar({ onOpenMobileMenu }) {
                           className={`w-full flex items-start gap-3 px-4 py-2.5 text-left hover:bg-slate-50 transition-colors cursor-pointer ${
                             !n.read ? "bg-[#6C1D5F]/[0.02]" : ""
                           }`}
-                          onClick={() => navigate("/trainer/notifications")}
+                          onClick={() => handleDropdownNotificationClick(n)}
                         >
                           <div className={`shrink-0 w-8 h-8 rounded-lg ${bg} flex items-center justify-center mt-0.5`}>
                             <Icon size={14} className={color} />

@@ -80,9 +80,9 @@ function ClearCacheModal({ onClose, onConfirm }) {
             <AlertTriangle size={18} className="text-rose-500" />
           </div>
           <div className="min-w-0">
-            <DialogTitle className="font-black text-[15px] text-slate-800">Clear Offline Cache?</DialogTitle>
+            <DialogTitle className="font-black text-[15px] text-slate-800">Clear Browser Preferences?</DialogTitle>
             <DialogDescription className="text-[12px] text-slate-500 mt-1 leading-relaxed">
-              This will delete all locally stored course files (452 MB). You'll need to re-download content to access it offline.
+              This will clear locally cached view preferences in this browser session. Your persisted LMS records remain safe on the server.
             </DialogDescription>
           </div>
         </DialogHeader>
@@ -152,7 +152,7 @@ export default function StudentSettings() {
   function handleClearCache() {
     setShowClearModal(false);
     setCacheCleared(true);
-    toast.success("Offline cache cleared — 452 MB freed");
+    toast.success("Browser cache preferences cleared");
   }
 
   const TABS = [
@@ -299,16 +299,13 @@ export default function StudentSettings() {
 
                   <div className="py-5 space-y-3.5">
                     <div className="flex justify-between items-center text-[12.5px] font-bold text-slate-700">
-                      <span>Cache Storage Usage</span>
-                      <span className="text-[#6C1D5F]">{cacheCleared ? "0 MB / 2 GB limit" : "452 MB / 2 GB limit"}</span>
-                    </div>
-                    <div className="h-2 w-full bg-slate-100 rounded-full overflow-hidden">
-                      <div
-                        className="h-full bg-[#6C1D5F] rounded-full transition-all duration-700"
-                        style={{ width: cacheCleared ? "0%" : "22%" }}
-                      />
+                      <span>Browser Cache Status</span>
+                      <span className="text-[#6C1D5F]">
+                        {cacheCleared ? "Cleared for this session" : "Managed by browser"}
+                      </span>
                     </div>
                     <button
+                      type="button"
                       onClick={() => !cacheCleared && setShowClearModal(true)}
                       disabled={cacheCleared}
                       className={`px-4 py-2 border rounded-xl text-[11.5px] font-bold transition-all cursor-pointer outline-none ${
@@ -317,7 +314,7 @@ export default function StudentSettings() {
                           : "border-slate-200 hover:border-rose-500 hover:bg-rose-50 text-slate-600 hover:text-rose-600 bg-white"
                       }`}
                     >
-                      {cacheCleared ? "Cache Cleared ✓" : "Clear Offline Cache"}
+                      {cacheCleared ? "Cache Cleared ✓" : "Clear Browser Cache"}
                     </button>
                   </div>
                 </div>

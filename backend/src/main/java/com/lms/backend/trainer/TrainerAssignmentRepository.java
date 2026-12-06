@@ -46,10 +46,18 @@ public interface TrainerAssignmentRepository extends JpaRepository<TrainerAssign
             @NonNull Collection<Long> courseIds);
 
     @NonNull
+    List<TrainerAssignment> findByBatchIdInAndCourseIdInAndActiveTrue(
+            @NonNull Collection<String> batchIds,
+            @NonNull Collection<Long> courseIds);
+
+    @NonNull
     List<TrainerAssignment> findByActiveTrue();
 
     @NonNull
     List<TrainerAssignment> findByCourseIdAndActiveTrue(@NonNull Long courseId);
+
+    @NonNull
+    List<TrainerAssignment> findByCourseIdInAndActiveTrue(@NonNull Collection<Long> courseIds);
 
     boolean existsByTrainerIdAndBatchIdAndCourseIdAndActiveTrue(
             @NonNull String trainerId,

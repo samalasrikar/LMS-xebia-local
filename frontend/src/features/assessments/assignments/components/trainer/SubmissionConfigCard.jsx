@@ -47,6 +47,28 @@ const SubmissionConfigCard = React.memo(function SubmissionConfigCard({ formData
             </div>
           </div>
 
+          {/* Attempts Allowed */}
+          <div>
+            <label className="block text-[12px] font-semibold text-slate-500 mb-1.5" htmlFor="attempts-allowed">
+              Attempts Allowed
+            </label>
+            <Select
+              value={formData.attemptsAllowed || "Unlimited"}
+              onValueChange={(val) => onChange("attemptsAllowed", val)}
+            >
+              <SelectTrigger id="attempts-allowed" className="w-full bg-slate-50/50 border border-slate-200 rounded-lg px-3 py-2 text-[13px] text-slate-700 focus:border-[#6C1D5F] outline-none transition-colors h-9 font-semibold">
+                <SelectValue placeholder="Unlimited attempts" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="Unlimited">Unlimited Attempts</SelectItem>
+                <SelectItem value="1">1 Attempt (No Resubmission)</SelectItem>
+                <SelectItem value="2">2 Attempts</SelectItem>
+                <SelectItem value="3">3 Attempts</SelectItem>
+                <SelectItem value="5">5 Attempts</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+
           {/* Max Upload Size */}
           <div>
             <label className="block text-[12px] font-semibold text-slate-500 mb-1.5" htmlFor="max-size">

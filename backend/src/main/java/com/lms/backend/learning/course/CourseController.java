@@ -6,6 +6,7 @@ import java.util.Map;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.lang.NonNull;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.CrossOrigin;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -63,6 +64,7 @@ public class CourseController {
 
     @Operation(summary = "Create course")
     @PostMapping
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ApiResponse<CourseResponse>> createCourse(
             @Valid @RequestBody CourseRequest request) {
 
@@ -75,6 +77,7 @@ public class CourseController {
 
     @Operation(summary = "Update course")
     @PutMapping("/{id}")
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ApiResponse<CourseResponse>> updateCourse(
             @PathVariable @NonNull Long id,
             @Valid @RequestBody CourseRequest request) {
@@ -88,6 +91,7 @@ public class CourseController {
 
     @Operation(summary = "Update course active/featured flags")
     @PatchMapping("/{id}/flags")
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ApiResponse<CourseResponse>> updateCourseFlags(
             @PathVariable @NonNull Long id,
             @RequestBody Map<String, Boolean> flags) {
@@ -103,6 +107,7 @@ public class CourseController {
 
     @Operation(summary = "Duplicate course and its curriculum")
     @PostMapping("/{id}/duplicate")
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ApiResponse<CourseResponse>> duplicateCourse(
             @PathVariable @NonNull Long id) {
 
@@ -115,6 +120,7 @@ public class CourseController {
 
     @Operation(summary = "Delete course")
     @DeleteMapping("/{id}")
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ApiResponse<Void>> deleteCourse(
             @PathVariable @NonNull Long id) {
 

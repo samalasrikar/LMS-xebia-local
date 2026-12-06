@@ -1,5 +1,6 @@
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
 import {
   Calendar,
   Clock,
@@ -17,9 +18,6 @@ import {
   Search,
   Star
 } from "lucide-react";
-
-import assignmentService from "@/features/assessments/assignments/services/assignmentService";
-import quizService from "@/features/assessments/quizzes/services/quizService";
 
 import { Button } from "@/shared/components/ui/button";
 import { Badge } from "@/shared/components/ui/badge";
@@ -42,15 +40,20 @@ import {
 
 import api from "@/shared/services/api";
 import { useAuth } from "@/features/auth/context/AuthContext";
+import { useAuthScope } from "@/shared/hooks/usePortalQueries";
+import {
+  StatsRowSkeleton,
+  TableSkeleton,
+  QueryErrorState,
+  RefreshingPill,
+} from "@/shared/components/ui/data-states";
 
 export default function StudentAssessments() {
   const navigate = useNavigate();
   const { user } = useAuth();
+  const scope = useAuthScope();
   const studentId = user?.userId || user?.id || "";
 
-  const [loading, setLoading] = useState(true);
-  const [assignments, setAssignments] = useState([]);
-  const [quizzes, setQuizzes] = useState([]);
   const [searchQuery, setSearchQuery] = useState("");
   const [filterType, setFilterType] = useState("All");
   const [filterStatus, setFilterStatus] = useState("All");
@@ -59,74 +62,91 @@ export default function StudentAssessments() {
   // Pagination state
   const [currentPage, setCurrentPage] = useState(1);
   const itemsPerPage = 6;
-  const [totalPages, setTotalPages] = useState(1);
-  const [totalElements, setTotalElements] = useState(0);
 
-  useEffect(() => {
-    if (!studentId) {
-      setLoading(false);
-      return;
-    }
-    setLoading(true);
-    if (filterType === "Assignment") {
-      api.get("/assignments/paginated", {
-        params: {
-          studentId,
-          q: searchQuery,
-          status: filterStatus,
-          page: currentPage - 1,
-          size: itemsPerPage
-        }
-      }).then(res => {
-        if (res.data && res.data.data) {
-          const pageData = res.data.data;
-          setAssignments(pageData.content || []);
-          setQuizzes([]);
-          setTotalPages(pageData.totalPages || 1);
-          setTotalElements(pageData.totalElements || 0);
-        }
-      }).catch(() => {})
-        .finally(() => setLoading(false));
-    } else if (filterType === "Quiz") {
-      api.get("/quizzes/paginated", {
-        params: {
-          studentId,
-          q: searchQuery,
-          status: filterStatus,
-          page: currentPage - 1,
-          size: itemsPerPage
-        }
-      }).then(res => {
-        if (res.data && res.data.data) {
-          const pageData = res.data.data;
-          setQuizzes(pageData.content || []);
-          setAssignments([]);
-          setTotalPages(pageData.totalPages || 1);
-          setTotalElements(pageData.totalElements || 0);
-        }
-      }).catch(() => {})
-        .finally(() => setLoading(false));
-    } else {
-      // All - fetch both, merge and simulate pagination
-      Promise.all([
+  const assessmentsQuery = useQuery({
+    queryKey: [
+      "lms",
+      scope,
+      "student-assessments",
+      { studentId, searchQuery, filterType, filterStatus, currentPage },
+    ],
+    queryFn: async ({ signal }) => {
+      if (filterType === "Assignment") {
+        const res = await api.get("/assignments/paginated", {
+          signal,
+          params: {
+            studentId,
+            q: searchQuery,
+            status: filterStatus,
+            page: currentPage - 1,
+            size: itemsPerPage,
+          },
+        });
+        const pageData = res.data?.data || {};
+        return {
+          assignments: pageData.content || [],
+          quizzes: [],
+          totalPages: pageData.totalPages || 1,
+          totalElements: pageData.totalElements || 0,
+        };
+      }
+      if (filterType === "Quiz") {
+        const res = await api.get("/quizzes/paginated", {
+          signal,
+          params: {
+            studentId,
+            q: searchQuery,
+            status: filterStatus,
+            page: currentPage - 1,
+            size: itemsPerPage,
+          },
+        });
+        const pageData = res.data?.data || {};
+        return {
+          assignments: [],
+          quizzes: pageData.content || [],
+          totalPages: pageData.totalPages || 1,
+          totalElements: pageData.totalElements || 0,
+        };
+      }
+      const [assRes, quizRes] = await Promise.all([
         api.get("/assignments/paginated", {
-          params: { studentId, q: searchQuery, status: filterStatus, page: 0, size: 100 }
+          signal,
+          params: { studentId, q: searchQuery, status: filterStatus, page: 0, size: 100 },
         }),
         api.get("/quizzes/paginated", {
-          params: { studentId, q: searchQuery, status: filterStatus, page: 0, size: 100 }
-        })
-      ]).then(([assRes, quizRes]) => {
-        const assList = assRes.data?.data?.content || [];
-        const quizList = quizRes.data?.data?.content || [];
-        setAssignments(assList);
-        setQuizzes(quizList);
-        const mergedLen = assList.length + quizList.length;
-        setTotalPages(Math.ceil(mergedLen / itemsPerPage) || 1);
-        setTotalElements(mergedLen);
-      }).catch(() => {})
-        .finally(() => setLoading(false));
-    }
-  }, [studentId, searchQuery, filterType, filterStatus, currentPage]);
+          signal,
+          params: { studentId, q: searchQuery, status: filterStatus, page: 0, size: 100 },
+        }),
+      ]);
+      const assList = assRes.data?.data?.content || [];
+      const quizList = quizRes.data?.data?.content || [];
+      const mergedLen = assList.length + quizList.length;
+      return {
+        assignments: assList,
+        quizzes: quizList,
+        totalPages: Math.ceil(mergedLen / itemsPerPage) || 1,
+        totalElements: mergedLen,
+      };
+    },
+    enabled: Boolean(studentId),
+    placeholderData: (prev) => prev,
+  });
+
+  const assignments = useMemo(
+    () => assessmentsQuery.data?.assignments || [],
+    [assessmentsQuery.data]
+  );
+  const quizzes = useMemo(
+    () => assessmentsQuery.data?.quizzes || [],
+    [assessmentsQuery.data]
+  );
+  const totalPages = assessmentsQuery.data?.totalPages ?? 1;
+  const totalElements = assessmentsQuery.data?.totalElements ?? 0;
+
+  const loading = !studentId || (assessmentsQuery.isPending && assessmentsQuery.data === undefined);
+  const isError = Boolean(studentId) && assessmentsQuery.isError && assessmentsQuery.data === undefined;
+  const isRefreshing = assessmentsQuery.isFetching && !loading;
 
   // Compute consolidated list of assessments
   const consolidatedList = useMemo(() => {
@@ -172,7 +192,7 @@ export default function StudentAssessments() {
     
     const pending = consolidatedList.filter((item) => {
       if (item.type === "Assignment") {
-        return item.status === "Pending" || item.status === "Needs Revision";
+        return item.status === "Pending" || item.status === "Needs Revision" || item.status === "Rejected";
       } else {
         return item.status === "Pending";
       }
@@ -183,7 +203,9 @@ export default function StudentAssessments() {
     ).length;
 
     const submittedAssignments = consolidatedList.filter(
-      (item) => item.type === "Assignment" && ["Submitted", "Late Submitted", "Reviewed"].includes(item.status)
+      (item) =>
+        item.type === "Assignment" &&
+        ["Submitted", "Resubmitted", "Under Review", "Late Submitted", "Reviewed"].includes(item.status)
     ).length;
 
     // Average Score
@@ -235,10 +257,10 @@ export default function StudentAssessments() {
         navigate(`/student/quizzes/${item.id}/play`);
       }
     } else {
-      if (item.status === "Pending") {
+      if (item.status === "Pending" || item.status === "Rejected") {
         navigate(`/student/assignments/${item.id}`);
       } else if (item.status === "Needs Revision") {
-        navigate(`/student/assignments/${item.id}/submissions`);
+        navigate(`/student/assignments/${item.id}`);
       } else if (item.status === "Reviewed") {
         navigate(`/student/assignments/${item.id}/result`);
       } else {
@@ -251,9 +273,12 @@ export default function StudentAssessments() {
     <div className="max-w-[1100px] w-full mx-auto space-y-6 animate-fadeIn">
       {/* ── Header ── */}
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-        <div>
-          <h1 className="text-2xl font-black text-slate-800 tracking-tight">Assessments Dashboard</h1>
-          <p className="text-[13px] text-slate-400 mt-1">Unified view of your assignments and quiz tests.</p>
+        <div className="flex items-center gap-3 flex-wrap">
+          <div>
+            <h1 className="text-2xl font-black text-slate-800 tracking-tight">Assessments Dashboard</h1>
+            <p className="text-[13px] text-slate-400 mt-1">Unified view of your assignments and quiz tests.</p>
+          </div>
+          <RefreshingPill refreshing={isRefreshing} />
         </div>
 
         {/* Filters Controls */}
@@ -288,6 +313,7 @@ export default function StudentAssessments() {
             <SelectContent>
               <SelectItem value="All">All Statuses</SelectItem>
               <SelectItem value="Pending">Pending Action</SelectItem>
+              <SelectItem value="Rejected">Rejected</SelectItem>
               <SelectItem value="Completed">Submitted / Done</SelectItem>
               <SelectItem value="Reviewed">Reviewed / Graded</SelectItem>
               <SelectItem value="Overdue">Overdue</SelectItem>
@@ -308,70 +334,88 @@ export default function StudentAssessments() {
       </div>
 
       {/* ── Stats Section ── */}
-      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4">
-        {/* Total */}
-        <Card className="bg-white rounded-xl border-l-4 border-l-slate-400 border-y-slate-200 border-r-slate-200 shadow-sm flex flex-col justify-between h-[90px] hover:shadow-md transition-shadow">
-          <CardContent className="p-4 flex flex-col justify-between h-full w-full">
-            <div className="flex justify-between items-start w-full">
-              <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Total</span>
-              <FileText size={15} className="text-slate-400" />
-            </div>
-            <div className="text-[24px] font-black text-slate-855 text-slate-800 leading-none">
-              {loading ? "..." : stats.total}
-            </div>
-          </CardContent>
-        </Card>
-        {/* Pending */}
-        <Card className="bg-white rounded-xl border-l-4 border-l-[#FF6200] border-y-slate-200 border-r-slate-200 shadow-sm flex flex-col justify-between h-[90px] hover:shadow-md transition-shadow">
-          <CardContent className="p-4 flex flex-col justify-between h-full w-full">
-            <div className="flex justify-between items-start w-full">
-              <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Pending Action</span>
-              <Clock size={15} className="text-[#FF6200]" />
-            </div>
-            <div className="text-[24px] font-black text-slate-800 leading-none">
-              {loading ? "..." : stats.pending}
-            </div>
-          </CardContent>
-        </Card>
-        {/* Completed Quizzes */}
-        <Card className="bg-white rounded-xl border-l-4 border-l-emerald-500 border-y-slate-200 border-r-slate-200 shadow-sm flex flex-col justify-between h-[90px] hover:shadow-md transition-shadow">
-          <CardContent className="p-4 flex flex-col justify-between h-full w-full">
-            <div className="flex justify-between items-start w-full">
-              <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Completed Quizzes</span>
-              <CheckCircle size={15} className="text-emerald-500" />
-            </div>
-            <div className="text-[24px] font-black text-slate-800 leading-none">
-              {loading ? "..." : stats.completedQuizzes}
-            </div>
-          </CardContent>
-        </Card>
-        {/* Submitted Assignments */}
-        <Card className="bg-white rounded-xl border-l-4 border-l-[#6C1D5F] border-y-slate-200 border-r-slate-200 shadow-sm flex flex-col justify-between h-[90px] hover:shadow-md transition-shadow">
-          <CardContent className="p-4 flex flex-col justify-between h-full w-full">
-            <div className="flex justify-between items-start w-full">
-              <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Submitted Work</span>
-              <Send size={15} className="text-[#6C1D5F]" />
-            </div>
-            <div className="text-[24px] font-black text-slate-800 leading-none">
-              {loading ? "..." : stats.submittedAssignments}
-            </div>
-          </CardContent>
-        </Card>
-        {/* Average Score */}
-        <Card className="bg-white rounded-xl border-l-4 border-l-amber-500 border-y-slate-200 border-r-slate-200 shadow-sm flex flex-col justify-between h-[90px] hover:shadow-md transition-shadow">
-          <CardContent className="p-4 flex flex-col justify-between h-full w-full">
-            <div className="flex justify-between items-start w-full">
-              <span className="text-[10px] font-bold text-[#6C1D5F] uppercase tracking-wider">Avg Quiz Score</span>
-              <Star size={15} className="text-amber-500 fill-amber-400" />
-            </div>
-            <div className="text-[24px] font-black text-[#6C1D5F] leading-none">
-              {loading ? "..." : `${stats.avgQuizScore}%`}
-            </div>
-          </CardContent>
-        </Card>
-      </div>
+      {loading ? (
+        <StatsRowSkeleton
+          count={5}
+          className="grid-cols-2 md:grid-cols-3 lg:grid-cols-5"
+          cardClassName="h-[90px]"
+        />
+      ) : !isError ? (
+        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4">
+          {/* Total */}
+          <Card className="bg-white rounded-xl border-l-4 border-l-slate-400 border-y-slate-200 border-r-slate-200 shadow-sm flex flex-col justify-between h-[90px] hover:shadow-md transition-shadow">
+            <CardContent className="p-4 flex flex-col justify-between h-full w-full">
+              <div className="flex justify-between items-start w-full">
+                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Total</span>
+                <FileText size={15} className="text-slate-400" />
+              </div>
+              <div className="text-[24px] font-black text-slate-855 text-slate-800 leading-none">
+                {stats.total}
+              </div>
+            </CardContent>
+          </Card>
+          {/* Pending */}
+          <Card className="bg-white rounded-xl border-l-4 border-l-[#FF6200] border-y-slate-200 border-r-slate-200 shadow-sm flex flex-col justify-between h-[90px] hover:shadow-md transition-shadow">
+            <CardContent className="p-4 flex flex-col justify-between h-full w-full">
+              <div className="flex justify-between items-start w-full">
+                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Pending Action</span>
+                <Clock size={15} className="text-[#FF6200]" />
+              </div>
+              <div className="text-[24px] font-black text-slate-800 leading-none">
+                {stats.pending}
+              </div>
+            </CardContent>
+          </Card>
+          {/* Completed Quizzes */}
+          <Card className="bg-white rounded-xl border-l-4 border-l-emerald-500 border-y-slate-200 border-r-slate-200 shadow-sm flex flex-col justify-between h-[90px] hover:shadow-md transition-shadow">
+            <CardContent className="p-4 flex flex-col justify-between h-full w-full">
+              <div className="flex justify-between items-start w-full">
+                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Completed Quizzes</span>
+                <CheckCircle size={15} className="text-emerald-500" />
+              </div>
+              <div className="text-[24px] font-black text-slate-800 leading-none">
+                {stats.completedQuizzes}
+              </div>
+            </CardContent>
+          </Card>
+          {/* Submitted Assignments */}
+          <Card className="bg-white rounded-xl border-l-4 border-l-[#6C1D5F] border-y-slate-200 border-r-slate-200 shadow-sm flex flex-col justify-between h-[90px] hover:shadow-md transition-shadow">
+            <CardContent className="p-4 flex flex-col justify-between h-full w-full">
+              <div className="flex justify-between items-start w-full">
+                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Submitted Work</span>
+                <Send size={15} className="text-[#6C1D5F]" />
+              </div>
+              <div className="text-[24px] font-black text-slate-800 leading-none">
+                {stats.submittedAssignments}
+              </div>
+            </CardContent>
+          </Card>
+          {/* Average Score */}
+          <Card className="bg-white rounded-xl border-l-4 border-l-amber-500 border-y-slate-200 border-r-slate-200 shadow-sm flex flex-col justify-between h-[90px] hover:shadow-md transition-shadow">
+            <CardContent className="p-4 flex flex-col justify-between h-full w-full">
+              <div className="flex justify-between items-start w-full">
+                <span className="text-[10px] font-bold text-[#6C1D5F] uppercase tracking-wider">Avg Quiz Score</span>
+                <Star size={15} className="text-amber-500 fill-amber-400" />
+              </div>
+              <div className="text-[24px] font-black text-[#6C1D5F] leading-none">
+                {`${stats.avgQuizScore}%`}
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+      ) : null}
 
       {/* ── Table Container ── */}
+      {loading ? (
+        <TableSkeleton rows={6} columns={7} />
+      ) : isError ? (
+        <QueryErrorState
+          title="Unable to load assessments"
+          message="We couldn't retrieve your assignments and quizzes right now. Please try again."
+          onRetry={() => assessmentsQuery.refetch()}
+        />
+      ) : (
+      <>
       <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-sm">
         <Table>
           <TableHeader>
@@ -386,13 +430,7 @@ export default function StudentAssessments() {
             </TableRow>
           </TableHeader>
           <TableBody>
-            {loading ? (
-              <TableRow>
-                <TableCell colSpan={7} className="text-center py-10 text-slate-400 text-xs">
-                  Loading assessments...
-                </TableCell>
-              </TableRow>
-            ) : filteredList.length === 0 ? (
+            {filteredList.length === 0 ? (
               <TableRow>
                 <TableCell colSpan={7} className="text-center py-12 text-slate-400">
                   <div className="max-w-[320px] mx-auto space-y-2">
@@ -412,10 +450,16 @@ export default function StudentAssessments() {
                 
                 if (item.status === "Pending") {
                   badgeStyle = "bg-orange-50 text-orange-700 border-orange-100";
+                } else if (item.status === "Rejected") {
+                  badgeStyle = "bg-rose-100 text-rose-800 border-rose-200";
                 } else if (item.status === "Needs Revision") {
                   badgeStyle = "bg-rose-50 text-rose-700 border-rose-100";
                 } else if (item.status === "Overdue") {
                   badgeStyle = "bg-rose-100 text-rose-800 border-rose-200";
+                } else if (item.status === "Resubmitted") {
+                  badgeStyle = "bg-indigo-50 text-indigo-700 border-indigo-200";
+                } else if (item.status === "Under Review") {
+                  badgeStyle = "bg-sky-50 text-sky-700 border-sky-200";
                 } else if (item.status === "Submitted") {
                   badgeStyle = "bg-indigo-50 text-indigo-700 border-indigo-100";
                 } else if (item.status === "Late Submitted") {
@@ -499,6 +543,13 @@ export default function StudentAssessments() {
                           >
                             Start Draft
                           </Button>
+                        ) : item.status === "Rejected" ? (
+                          <Button
+                            onClick={() => handleAction(item)}
+                            className="h-8 px-3 bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold rounded-lg transition-colors flex items-center gap-1 ml-auto cursor-pointer"
+                          >
+                            {item.rawItem?.canResubmit === false ? "View Feedback" : "Resubmit"}
+                          </Button>
                         ) : item.status === "Needs Revision" ? (
                           <Button
                             onClick={() => handleAction(item)}
@@ -552,6 +603,8 @@ export default function StudentAssessments() {
             </button>
           </div>
         </div>
+      )}
+      </>
       )}
     </div>
   );

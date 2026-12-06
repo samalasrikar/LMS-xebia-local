@@ -464,10 +464,11 @@ public class AnalyticsService {
         long categoryCount = categoryRepository.count();
         long courseCount = courseRepository.count();
 
-        List<Map<String, Object>> categoriesData = categoryRepository.findAll().stream()
-            .map(c -> {
-                long count = c.getCourses() != null ? c.getCourses().size() : 0;
-                return mapOf("name", c.getName(), "value", (Object) count);
+        List<Map<String, Object>> categoriesData = categoryRepository.findCategoryNamesAndCourseCounts().stream()
+            .map(row -> {
+                String name = row[0] != null ? row[0].toString() : "Category";
+                long count = row[1] instanceof Number n ? n.longValue() : 0L;
+                return mapOf("name", name, "value", (Object) count);
             })
             .collect(Collectors.toList());
 
@@ -540,10 +541,11 @@ public class AnalyticsService {
     }
 
     public DashboardResponse getProjectLearningInvestmentDashboard(Map<String, String> filters) {
-        List<Map<String, Object>> budgetData = categoryRepository.findAll().stream()
-            .map(c -> {
-                long count = c.getCourses() != null ? c.getCourses().size() : 0;
-                return mapOf("name", c.getName(), "value", (Object) (count * 25000 + 5000));
+        List<Map<String, Object>> budgetData = categoryRepository.findCategoryNamesAndCourseCounts().stream()
+            .map(row -> {
+                String name = row[0] != null ? row[0].toString() : "Category";
+                long count = row[1] instanceof Number n ? n.longValue() : 0L;
+                return mapOf("name", name, "value", (Object) (count * 25000 + 5000));
             })
             .collect(Collectors.toList());
 

@@ -7,6 +7,7 @@ import { getApiErrorMessage } from "@/shared/utils/apiError";
  * with upload progress tracking and automatic input reset.
  */
 export default function useCurriculumMediaUpload({
+  courseId,
   handleVideoUrlChange,
   setDownloadUrl,
   setDownloadDisplayName,
@@ -28,6 +29,7 @@ export default function useCurriculumMediaUpload({
       try {
         const result = await contentService.uploadFile(file, {
           category,
+          courseId,
           onProgress: setUploadProgress,
         });
         onSuccess(result, file);
@@ -42,7 +44,7 @@ export default function useCurriculumMediaUpload({
         }
       }
     },
-    [showToast]
+    [courseId, showToast]
   );
 
   const handleVideoUpload = useCallback(

@@ -18,12 +18,16 @@ import CoursesGridView from "@/features/courses/components/CoursesGridView";
 
 import useCourses from "@/features/courses/hooks/useCourses";
 import { formatRating } from "@/shared/utils/courseFormatters";
+import { StatsRowSkeleton, QueryErrorState, RefreshingPill } from "@/shared/components/ui/data-states";
 
 export default function Courses() {
   const {
     courses,
     categories,
     loading,
+    isError,
+    isRefreshing,
+    loadData,
     searchQuery,
     setSearch,
     activeTab,
@@ -86,9 +90,16 @@ export default function Courses() {
     <AppLayout>
       <div className="max-w-[1400px] mx-auto space-y-5">
 
-        <CoursesPageHeader />
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <CoursesPageHeader />
+          <RefreshingPill refreshing={isRefreshing} />
+        </div>
 
-        <CoursesStatsBar courses={courses} counts={counts} />
+        {loading ? (
+          <StatsRowSkeleton count={4} className="grid-cols-2 lg:grid-cols-4" />
+        ) : !isError ? (
+          <CoursesStatsBar courses={courses} counts={counts} />
+        ) : null}
 
         <CoursesTabs activeTab={activeTab} setActiveTab={setActiveTab} />
 
@@ -107,7 +118,13 @@ export default function Courses() {
           setSortBy={setSortBy}
         />
 
-        {viewMode === "grid" ? (
+        {isError ? (
+          <QueryErrorState
+            title="Unable to load courses"
+            message="We couldn't fetch courses right now. Please try again."
+            onRetry={loadData}
+          />
+        ) : viewMode === "grid" ? (
           <CoursesGridView
             loading={loading}
             paginated={paginated}

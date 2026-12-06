@@ -4,6 +4,7 @@ import CategoryToolbar from "@/features/categories/components/CategoryToolbar";
 import CategoryGrid from "@/features/categories/components/CategoryGrid";
 import CategoryStats from "@/features/categories/components/CategoryStats";
 import DeleteDialog from "@/shared/components/DeleteDialog";
+import { QueryErrorState, RefreshingPill } from "@/shared/components/ui/data-states";
 
 import useCategories from "@/features/categories/hooks/useCategories";
 
@@ -11,6 +12,9 @@ export default function Categories() {
   const {
     categories,
     loading,
+    isError,
+    isRefreshing,
+    fetchCategories,
     filterText,
     setFilterText,
     statusFilter,
@@ -58,7 +62,10 @@ export default function Categories() {
   return (
     <AppLayout>
       <div className="space-y-8 animate-[fadeIn_0.5s_ease-out]">
-        <CategoryHeader />
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <CategoryHeader />
+          <RefreshingPill refreshing={isRefreshing} />
+        </div>
 
         <CategoryToolbar
           filterText={filterText}
@@ -67,15 +74,25 @@ export default function Categories() {
           onStatusChange={setStatusFilter}
         />
 
-        <CategoryGrid
-          categories={filteredCategories}
-          loading={loading}
-          onView={openView}
-          onEdit={openEdit}
-          onDelete={requestDelete}
-        />
+        {isError ? (
+          <QueryErrorState
+            title="Unable to load categories"
+            message="We couldn't retrieve course categories right now. Please try again."
+            onRetry={fetchCategories}
+          />
+        ) : (
+          <>
+            <CategoryGrid
+              categories={filteredCategories}
+              loading={loading}
+              onView={openView}
+              onEdit={openEdit}
+              onDelete={requestDelete}
+            />
 
-        <CategoryStats categories={categories} />
+            {!loading && <CategoryStats categories={categories} />}
+          </>
+        )}
 
 
 

@@ -6,6 +6,7 @@ import { ChevronLeft } from "lucide-react";
 
 import { Button } from "@/shared/components/ui/button";
 import { getApiErrorMessage } from "@/shared/utils/apiError";
+import { publishDataSync } from "@/shared/utils/dataSync";
 
 import Toast from "../../components/shared/Toast";
 import PageHeader from "../../components/shared/PageHeader";
@@ -16,7 +17,6 @@ import ScopeSelector from "../../components/trainer/ScopeSelector";
 import SubmissionConfigCard from "../../components/trainer/SubmissionConfigCard";
 import SelectBatchesModal from "../../components/trainer/SelectBatchesModal";
 import SelectStudentsModal from "../../components/trainer/SelectStudentsModal";
-import SelectCourseModal from "../../components/trainer/SelectCourseModal";
 
 export default function CreateAssignment() {
   const { id } = useParams();
@@ -28,7 +28,6 @@ export default function CreateAssignment() {
   const [batches, setBatches] = useState([]);
   const [isBatchesModalOpen, setIsBatchesModalOpen] = useState(false);
   const [isStudentsModalOpen, setIsStudentsModalOpen] = useState(false);
-  const [isCourseModalOpen, setIsCourseModalOpen] = useState(false);
 
   const [formData, setFormData] = useState({
     title: "",
@@ -43,6 +42,7 @@ export default function CreateAssignment() {
     allowLate: true,
     scope: "Entire Course",
     allowedFormats: ["File Upload (PDF, DOCX)"],
+    attemptsAllowed: "Unlimited",
     maxUploadSize: "50",
     attachments: [],
     selectedBatches: [],
@@ -89,8 +89,8 @@ export default function CreateAssignment() {
               if (!isNaN(d.getTime())) {
                 dateStr = d.toISOString().split("T")[0];
               }
-            } catch (e) {
-              dateStr = "2026-10-24";
+            } catch {
+              dateStr = "";
             }
           }
           
@@ -116,9 +116,10 @@ export default function CreateAssignment() {
             instructions: data.instructions || "",
             dueDate: dateStr,
             dueTime: "23:59",
-            allowLate: true,
+            allowLate: data.allowLate !== false,
             scope,
             allowedFormats: ["File Upload (PDF, DOCX)"],
+            attemptsAllowed: data.attemptsAllowed || "Unlimited",
             maxUploadSize: "50",
             attachments: data.attachments || [],
             selectedBatches,
@@ -203,6 +204,8 @@ export default function CreateAssignment() {
         : "Nov 15, 2024",
       status,
       maxMarks: Number(formData.maxMarks),
+      attemptsAllowed: formData.attemptsAllowed || "Unlimited",
+      allowLate: Boolean(formData.allowLate),
       description: formData.description,
       instructions: formData.instructions,
       attachments: formData.attachments
@@ -216,6 +219,7 @@ export default function CreateAssignment() {
         await assignmentService.createAssignment(payload);
         setToast("Assignment created successfully!");
       }
+      publishDataSync(["assignments", "submissions", "notifications", "dashboard"]);
 
       setTimeout(() => navigate("/trainer/assignments"), 1000);
     } catch (err) {
@@ -312,10 +316,9 @@ export default function CreateAssignment() {
               onChange={handleInputChange}
               selectedBatches={formData.selectedBatches}
               selectedStudents={formData.selectedStudents}
-              autoAssign={formData.autoAssign}
+              batches={batches}
               onOpenBatchesModal={() => setIsBatchesModalOpen(true)}
               onOpenStudentsModal={() => setIsStudentsModalOpen(true)}
-              onOpenCourseModal={() => setIsCourseModalOpen(true)}
             />
             <SubmissionConfigCard
               formData={formData}
@@ -345,14 +348,6 @@ export default function CreateAssignment() {
           courseId={formData.courseId}
           courseTitle={courses.find((c) => String(c.id) === String(formData.courseId))?.title || formData.course}
           onApply={(students) => handleInputChange("selectedStudents", students)}
-        />
-      )}
-      {isCourseModalOpen && (
-        <SelectCourseModal
-          isOpen={isCourseModalOpen}
-          onClose={() => setIsCourseModalOpen(false)}
-          autoAssign={formData.autoAssign}
-          onApply={(val) => handleInputChange("autoAssign", val)}
         />
       )}
     </AppLayout>

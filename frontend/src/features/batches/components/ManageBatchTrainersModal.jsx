@@ -163,9 +163,10 @@ export default function ManageBatchTrainersModal({
     setSelectionMap((prev) => {
       const current = prev[courseId] || [];
       const exists = current.includes(trainerId);
+      // Enforce single trainer per (batchId, courseId): selecting a trainer replaces any prior or conflicting selection.
       return {
         ...prev,
-        [courseId]: exists ? current.filter((id) => id !== trainerId) : [...current, trainerId],
+        [courseId]: exists && current.length === 1 ? [] : [trainerId],
       };
     });
   };
@@ -324,9 +325,13 @@ export default function ManageBatchTrainersModal({
                               <span className="shrink-0 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200 inline-flex items-center gap-1">
                                 <AlertTriangle size={10} /> Unassigned
                               </span>
+                            ) : assignedCount > 1 ? (
+                              <span className="shrink-0 px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200 inline-flex items-center gap-1">
+                                <AlertTriangle size={10} /> {assignedCount} trainers (Conflict)
+                              </span>
                             ) : (
                               <span className="shrink-0 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                                {assignedCount} {assignedCount === 1 ? "trainer" : "trainers"}
+                                1 trainer
                               </span>
                             )}
                           </div>
@@ -340,15 +345,37 @@ export default function ManageBatchTrainersModal({
                 <div className="lg:col-span-7 border border-slate-200 rounded-xl p-3.5 bg-white flex flex-col gap-3 min-w-0">
                   {activeCourse ? (
                     <>
-                      <div className="border-b border-slate-100 pb-2.5">
-                        <h4 className="text-xs font-bold text-slate-900 flex items-center gap-1.5 [overflow-wrap:anywhere]">
-                          <Users size={14} className="text-[#6C1D5F] shrink-0" />
-                          Trainers for {activeCourse.courseTitle}
-                        </h4>
-                        <p className="text-[11px] text-slate-400 mt-0.5">
-                          Select one or multiple co-trainers for this specific batch-course combination.
-                        </p>
+                      <div className="border-b border-slate-100 pb-2.5 flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <h4 className="text-xs font-bold text-slate-900 flex items-center gap-1.5 [overflow-wrap:anywhere]">
+                            <Users size={14} className="text-[#6C1D5F] shrink-0" />
+                            Trainer for {activeCourse.courseTitle}
+                          </h4>
+                          <p className="text-[11px] text-slate-400 mt-0.5">
+                            Select one trainer for this batch-course combination. A student can have only one trainer per course.
+                          </p>
+                        </div>
+                        {(selectionMap[activeCourse.courseId] || []).length > 0 && (
+                          <Button
+                            type="button"
+                            size="xs"
+                            variant="outline"
+                            onClick={() => setSelectionMap((prev) => ({ ...prev, [activeCourse.courseId]: [] }))}
+                            className="h-7 px-2 text-[11px] text-slate-600 cursor-pointer shrink-0"
+                          >
+                            Unassign
+                          </Button>
+                        )}
                       </div>
+
+                      {(selectionMap[activeCourse.courseId] || []).length > 1 && (
+                        <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-[11px] text-rose-800 flex items-start gap-2">
+                          <AlertTriangle size={14} className="shrink-0 mt-0.5 text-rose-600" />
+                          <span>
+                            Legacy conflict detected: {(selectionMap[activeCourse.courseId] || []).length} trainers are currently active on this course. Click a single trainer below and save to resolve.
+                          </span>
+                        </div>
+                      )}
 
                       <div className="relative">
                         <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />

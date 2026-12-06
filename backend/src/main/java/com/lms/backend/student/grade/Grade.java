@@ -4,10 +4,16 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.Index;
 import jakarta.persistence.Table;
 
 @Entity
-@Table(name = "student_grades")
+@Table(
+        name = "student_grades",
+        indexes = {
+                @Index(name = "idx_grades_student_id", columnList = "student_id")
+        }
+)
 public class Grade {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -18,20 +24,18 @@ public class Grade {
     private String instructor;
     private String grade;
     private Integer percentage;
-    private Integer credits;
     private String semester;
     private String academicYear;
     private String status;
 
     public Grade() {}
 
-    public Grade(String studentId, String course, String instructor, String grade, Integer percentage, Integer credits, String semester, String academicYear, String status) {
+    public Grade(String studentId, String course, String instructor, String grade, Integer percentage, String semester, String academicYear, String status) {
         this.studentId = studentId;
         this.course = course;
         this.instructor = instructor;
         this.grade = grade;
         this.percentage = percentage;
-        this.credits = credits;
         this.semester = semester;
         this.academicYear = academicYear;
         this.status = status;
@@ -54,9 +58,6 @@ public class Grade {
 
     public Integer getPercentage() { return percentage; }
     public void setPercentage(Integer percentage) { this.percentage = percentage; }
-
-    public Integer getCredits() { return credits; }
-    public void setCredits(Integer credits) { this.credits = credits; }
 
     public String getSemester() { return semester; }
     public void setSemester(String semester) { this.semester = semester; }

@@ -11,6 +11,7 @@ import com.lms.backend.security.LmsUserDetails;
 import com.lms.backend.student.Student;
 import com.lms.backend.student.StudentRepository;
 import com.lms.backend.trainer.TrainerRepository;
+import org.hibernate.Hibernate;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
@@ -108,7 +109,13 @@ public class EventService {
 
     @Transactional(readOnly = true)
     public Page<Event> getEventsPaginated(@NonNull Pageable pageable) {
-        return eventRepository.findAll(pageable);
+        Page<Event> page = eventRepository.findAll(pageable);
+        for (Event event : page.getContent()) {
+            if (event != null && event.getTimelineEntries() != null) {
+                Hibernate.initialize(event.getTimelineEntries());
+            }
+        }
+        return page;
     }
 
     @Transactional(readOnly = true)
@@ -116,7 +123,13 @@ public class EventService {
         if (id == null || id.isBlank()) {
             return Optional.empty();
         }
-        return eventRepository.findById(id);
+        Optional<Event> found = eventRepository.findById(id);
+        found.ifPresent(event -> {
+            if (event.getTimelineEntries() != null) {
+                Hibernate.initialize(event.getTimelineEntries());
+            }
+        });
+        return found;
     }
 
     @Transactional
@@ -226,6 +239,18 @@ public class EventService {
         } catch (DataIntegrityViolationException ex) {
             throw new ResourceAlreadyExistsException("Student is already registered for this event", ex);
         }
+    }
+
+    @Transactional(readOnly = true)
+    public boolean isCurrentStudentRegistered(@NonNull String eventId) {
+        if (eventId.isBlank()) {
+            throw new BadRequestException("Event ID is required");
+        }
+        String effectiveStudentId = resolveAndAuthorizeStudentId(null);
+        if (effectiveStudentId == null || effectiveStudentId.isBlank()) {
+            return false;
+        }
+        return eventRegistrationRepository.existsByEventIdAndStudentId(eventId, effectiveStudentId);
     }
 
     @Transactional(readOnly = true)

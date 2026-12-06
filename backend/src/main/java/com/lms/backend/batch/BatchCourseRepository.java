@@ -23,6 +23,9 @@ public interface BatchCourseRepository extends JpaRepository<BatchCourse, Long> 
     List<BatchCourse> findByCourseId(@NonNull Long courseId);
 
     @NonNull
+    List<BatchCourse> findByCourseIdIn(@NonNull Collection<Long> courseIds);
+
+    @NonNull
     @Query("SELECT DISTINCT bc.courseId FROM BatchCourse bc WHERE bc.batchId IN :batchIds")
     List<Long> findDistinctCourseIdsByBatchIdIn(@Param("batchIds") @NonNull Collection<String> batchIds);
 

@@ -186,6 +186,8 @@ function App() {
             <Route path="/trainer/quizzes/import" element={<ImportQuiz />} />
             <Route path="/trainer/batches" element={<BatchDashboard />} />
             <Route path="/trainer/courses" element={<TrainerCourses />} />
+            <Route path="/trainer/courses/:id" element={<CourseDetail />} />
+            <Route path="/trainer/courses/:id/curriculum" element={<CurriculumBuilder />} />
             <Route path="/trainer/learners" element={<TrainerLearners />} />
             <Route path="/trainer/profile" element={<StudentProfile />} />
             <Route path="/trainer/events" element={<EventsCatalog />} />

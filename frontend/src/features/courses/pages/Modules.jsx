@@ -1,7 +1,6 @@
 import React, { useState } from "react";
 import { BookOpen } from "lucide-react";
 import { useNavigate } from "react-router-dom";
-import { Spinner } from "@/shared/components/ui/spinner";
 import AppLayout from "@/app/layouts/AppLayout";
 import useModules from "@/features/courses/hooks/useModules";
 import ModulesHeader from "@/features/courses/components/modules/ModulesHeader";
@@ -10,6 +9,7 @@ import SubModulesPane from "@/features/courses/components/modules/SubModulesPane
 import ModulesDialogs from "@/features/courses/components/modules/ModulesDialogs";
 import EmptyState from "@/shared/components/EmptyState";
 import DeleteDialog from "@/shared/components/DeleteDialog";
+import { ListItemsSkeleton } from "@/shared/components/ui/data-states";
 import {
   Dialog,
   DialogContent,
@@ -78,9 +78,8 @@ export default function Modules() {
         />
 
         {loading ? (
-          <div className="bg-white border border-slate-200 rounded-xl p-20 flex flex-col items-center justify-center text-slate-400">
-            <Spinner className="h-8 w-8 text-[#6C1D5F] mb-3" />
-            <p className="text-[13px] font-medium">Loading curriculum data...</p>
+          <div className="bg-white border border-slate-200 rounded-xl p-6">
+            <ListItemsSkeleton count={5} />
           </div>
         ) : !selectedCourseId ? (
           <EmptyState

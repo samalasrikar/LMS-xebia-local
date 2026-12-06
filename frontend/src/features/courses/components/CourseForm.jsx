@@ -97,6 +97,10 @@ export default function CourseForm({
   handleSaveDraft,
   handlePublishNow,
   handleCancel,
+  isFirstStep = false,
+  isLastStep = true,
+  goPrevious,
+  goNext,
 }) {
   const curriculumRef = useRef(null);
 
@@ -871,6 +875,9 @@ export default function CourseForm({
               : "New course"
         }
         onCancel={handleCancel}
+        onPrevious={isFirstStep ? undefined : goPrevious}
+        onNext={isLastStep ? undefined : goNext}
+        showSubmit={isLastStep}
         onSaveDraft={handleSaveDraft}
         draftLabel="Save Draft"
         submitLabel={isEditMode ? "Save Changes" : "Create Course"}

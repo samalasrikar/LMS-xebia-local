@@ -1,7 +1,8 @@
-import React, { useState, useEffect } from "react";
+import React from "react";
+import { useNavigate } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
 import {
   TrendingUp,
-  Award,
   Flame,
   Brain,
 } from "lucide-react";
@@ -25,54 +26,44 @@ import {
   Radar,
 } from "recharts";
 import studentService from "@/features/student/services/studentService";
+import { useAuth } from "@/features/auth/context/AuthContext";
+import { useAuthScope } from "@/shared/hooks/usePortalQueries";
+import { StatsRowSkeleton, ChartSkeleton, QueryErrorState } from "@/shared/components/ui/data-states";
 
 export default function StudentAnalytics() {
-  const [data, setData] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
+  const navigate = useNavigate();
+  const { user } = useAuth();
+  const scope = useAuthScope();
 
-  const fetchAnalytics = async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const response = await studentService.getAnalytics();
-      setData(response);
-    } catch (err) {
-      console.error(err);
-      setError("Failed to retrieve student analytics metrics.");
-    } finally {
-      setLoading(false);
-    }
-  };
+  const analyticsQuery = useQuery({
+    queryKey: ["lms", scope, "student-analytics"],
+    queryFn: ({ signal }) => studentService.getAnalytics({ signal }),
+  });
 
-  useEffect(() => {
-    fetchAnalytics();
-  }, []);
+  const data = analyticsQuery.data ?? null;
+  const loading = analyticsQuery.isPending && data === null;
+  const isError = analyticsQuery.isError && data === null;
 
   if (loading) {
     return (
-      <div className="max-w-[1000px] w-full mx-auto px-6 md:px-8 py-8 space-y-8 animate-pulse">
-        <div className="h-8 w-48 bg-slate-200 rounded" />
-        <div className="h-4 w-64 bg-slate-100 rounded mt-2" />
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mt-6">
-          <div className="h-32 bg-white rounded-2xl border border-slate-200" />
-          <div className="h-32 bg-white rounded-2xl border border-slate-200" />
-          <div className="h-32 bg-white rounded-2xl border border-slate-200" />
+      <div className="max-w-[1000px] w-full mx-auto px-6 md:px-8 py-8 space-y-6">
+        <StatsRowSkeleton count={4} className="grid-cols-2 lg:grid-cols-4" />
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <ChartSkeleton />
+          <ChartSkeleton />
         </div>
       </div>
     );
   }
 
-  if (error || !data) {
+  if (isError || !data) {
     return (
-      <div className="max-w-[1000px] w-full mx-auto px-6 md:px-8 py-12 text-center space-y-4">
-        <p className="text-red-650 font-semibold">{error || "Something went wrong"}</p>
-        <button
-          onClick={fetchAnalytics}
-          className="px-4 py-2 bg-[#6C1D5F] text-white rounded-xl text-xs font-bold cursor-pointer border-none"
-        >
-          Retry
-        </button>
+      <div className="max-w-[1000px] w-full mx-auto px-6 md:px-8 py-12">
+        <QueryErrorState
+          title="Unable to load learning analytics"
+          message="Failed to retrieve student analytics metrics. Please try again."
+          onRetry={() => analyticsQuery.refetch()}
+        />
       </div>
     );
   }
@@ -90,7 +81,7 @@ export default function StudentAnalytics() {
       </div>
 
       {/* ── Top Stats Row ── */}
-      <section className="grid grid-cols-1 md:grid-cols-3 gap-6">
+      <section className="grid grid-cols-1 md:grid-cols-2 gap-6">
         {/* GPA */}
         <div className="bg-white rounded-2xl p-6 border border-slate-200/70 shadow-sm flex flex-col justify-between h-[130px] relative overflow-hidden group">
           <div className="absolute -right-4 -top-4 w-24 h-24 bg-purple-50 rounded-full blur-xl group-hover:bg-purple-100/50 transition-colors" />
@@ -101,19 +92,6 @@ export default function StudentAnalytics() {
           </div>
           <div className="flex items-center gap-0.5 text-emerald-600 mt-1.5 font-bold text-[10.5px]">
             <TrendingUp size={12} /> {kpis.gpaDiff} from last term
-          </div>
-        </div>
-
-        {/* Credits */}
-        <div className="bg-white rounded-2xl p-6 border border-slate-200/70 shadow-sm flex flex-col justify-between h-[130px] relative overflow-hidden group">
-          <div className="absolute -right-4 -top-4 w-24 h-24 bg-teal-50 rounded-full blur-xl group-hover:bg-teal-100/50 transition-colors" />
-          <span className="text-[10px] font-bold text-slate-450 uppercase tracking-wider">Credits Earned</span>
-          <div className="flex items-baseline gap-1 mt-1">
-            <span className="text-3xl font-extrabold text-slate-800 tracking-tight">{kpis.credits}</span>
-            <span className="text-[13px] text-slate-400 font-bold">/ {kpis.creditsTotal}</span>
-          </div>
-          <div className="w-full h-1.5 bg-slate-100 rounded-full mt-3 overflow-hidden">
-            <div className="h-full bg-[#01AC9F] rounded-full" style={{ width: kpis.creditsPercent }} />
           </div>
         </div>
 
@@ -233,7 +211,7 @@ export default function StudentAnalytics() {
                 <PolarGrid stroke="#F1F5F9" />
                 <PolarAngleAxis dataKey="subject" tick={{ fill: "#64748B", fontSize: 11 }} />
                 <PolarRadiusAxis angle={30} domain={[0, 150]} tick={{ fill: "#94A3B8", fontSize: 9 }} />
-                <Radar name="Srikar" dataKey="A" stroke="#84117C" fill="#84117C" fillOpacity={0.2} />
+                <Radar name={user?.name || "Performance"} dataKey="A" stroke="#84117C" fill="#84117C" fillOpacity={0.2} />
               </RadarChart>
             </ResponsiveContainer>
           </div>
@@ -254,8 +232,12 @@ export default function StudentAnalytics() {
               </p>
             </div>
           </div>
-          <button className="bg-[#6c1d5f] hover:bg-[#521347] text-white font-bold px-4.5 py-2 rounded-xl text-[12px] shadow-sm shadow-[#6C1D5F]/15 shrink-0 transition-colors cursor-pointer border-none outline-none">
-            View Recommendations
+          <button
+            type="button"
+            onClick={() => navigate("/student/courses")}
+            className="bg-[#6c1d5f] hover:bg-[#521347] text-white font-bold px-4.5 py-2 rounded-xl text-[12px] shadow-sm shadow-[#6C1D5F]/15 shrink-0 transition-colors cursor-pointer border-none outline-none"
+          >
+            Browse Courses
           </button>
         </div>
       </section>

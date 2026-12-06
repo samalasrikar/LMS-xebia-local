@@ -18,7 +18,7 @@ import {
 import ScopeSelector from "@/features/assessments/assignments/components/trainer/ScopeSelector";
 import SelectBatchesModal from "@/features/assessments/assignments/components/trainer/SelectBatchesModal";
 import SelectStudentsModal from "@/features/assessments/assignments/components/trainer/SelectStudentsModal";
-import SelectCourseModal from "@/features/assessments/assignments/components/trainer/SelectCourseModal";
+import { getApiErrorMessage } from "@/shared/utils/apiError";
 
 export default function ImportQuiz() {
   const navigate = useNavigate();
@@ -42,12 +42,10 @@ export default function ImportQuiz() {
   const [scope, setScope] = useState("Entire Course");
   const [selectedBatches, setSelectedBatches] = useState([]);
   const [selectedStudents, setSelectedStudents] = useState([]);
-  const [autoAssign, setAutoAssign] = useState(false);
 
   // Modals state
   const [isBatchesModalOpen, setIsBatchesModalOpen] = useState(false);
   const [isStudentsModalOpen, setIsStudentsModalOpen] = useState(false);
-  const [isCourseModalOpen, setIsCourseModalOpen] = useState(false);
 
   const [passingMarksPercent, setPassingMarksPercent] = useState(70);
   const [duration, setDuration] = useState(30);
@@ -322,6 +320,14 @@ export default function ImportQuiz() {
       setValidationError("Please select a target course from your teaching assignments.");
       return;
     }
+    if (scope === "Specific Batches" && selectedBatches.length === 0) {
+      setValidationError("Please select at least one batch when using Specific Batches scope.");
+      return;
+    }
+    if (scope === "Individual Students" && selectedStudents.length === 0) {
+      setValidationError("Please select at least one learner when using Individual Students scope.");
+      return;
+    }
 
     const courseObj = courses.find(c => String(c.id) === String(selectedCourse));
     const courseTitle = courseObj ? courseObj.title : "";
@@ -352,7 +358,7 @@ export default function ImportQuiz() {
       await quizService.createQuiz(quizData);
       setStep(5); // Success state
     } catch (e) {
-      const msg = e.response?.data?.data || "Failed to publish imported quiz. Try again.";
+      const msg = getApiErrorMessage(e, "Failed to publish imported quiz. Try again.");
       setValidationError(msg);
     }
   };
@@ -467,14 +473,23 @@ export default function ImportQuiz() {
                     <ScopeSelector
                       scope={scope}
                       onChange={(field, value) => {
-                        if (field === "scope") setScope(value);
+                        if (field === "scope") {
+                          setScope(value);
+                          if (value === "Entire Course") {
+                            setSelectedBatches([]);
+                            setSelectedStudents([]);
+                          } else if (value === "Specific Batches") {
+                            setSelectedStudents([]);
+                          } else if (value === "Individual Students") {
+                            setSelectedBatches([]);
+                          }
+                        }
                       }}
                       selectedBatches={selectedBatches}
                       selectedStudents={selectedStudents}
-                      autoAssign={autoAssign}
+                      batches={batches}
                       onOpenBatchesModal={() => setIsBatchesModalOpen(true)}
                       onOpenStudentsModal={() => setIsStudentsModalOpen(true)}
-                      onOpenCourseModal={() => setIsCourseModalOpen(true)}
                     />
                   </div>
 
@@ -1070,14 +1085,6 @@ export default function ImportQuiz() {
           courseId={selectedCourse}
           courseTitle={courses.find((c) => String(c.id) === String(selectedCourse))?.title}
           onApply={(students) => setSelectedStudents(students)}
-        />
-      )}
-      {isCourseModalOpen && (
-        <SelectCourseModal
-          isOpen={isCourseModalOpen}
-          onClose={() => setIsCourseModalOpen(false)}
-          autoAssign={autoAssign}
-          onApply={(val) => setAutoAssign(val)}
         />
       )}
     </AppLayout>

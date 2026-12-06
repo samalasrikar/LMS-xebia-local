@@ -27,6 +27,7 @@ import com.lms.backend.enrolment.CourseEnrolmentRepository;
 import com.lms.backend.enrolment.EnrolmentService;
 import com.lms.backend.exception.ResourceAlreadyExistsException;
 import com.lms.backend.exception.ResourceNotFoundException;
+import com.lms.backend.learning.CurriculumAccessGuard;
 import com.lms.backend.learning.CurriculumVisibilityUtils;
 import com.lms.backend.learning.category.Category;
 import com.lms.backend.learning.category.CategoryRepository;
@@ -60,6 +61,12 @@ public class CourseService {
     private ObjectProvider<CourseEnrolmentRepository> courseEnrolmentRepositoryProvider;
     private ObjectProvider<EnrolmentService> enrolmentServiceProvider;
     private ObjectProvider<com.lms.backend.trainer.TrainerAssignmentService> trainerAssignmentServiceProvider;
+    private ObjectProvider<CurriculumAccessGuard> curriculumAccessGuardProvider;
+
+    @Autowired(required = false)
+    public void setCurriculumAccessGuardProvider(ObjectProvider<CurriculumAccessGuard> curriculumAccessGuardProvider) {
+        this.curriculumAccessGuardProvider = curriculumAccessGuardProvider;
+    }
 
     @Autowired(required = false)
     public void setTrainerAssignmentServiceProvider(
@@ -181,6 +188,13 @@ public class CourseService {
                 .orElseThrow(() ->
                         new ResourceNotFoundException("Course not found"));
 
+        CurriculumAccessGuard guard = curriculumAccessGuardProvider != null
+                ? curriculumAccessGuardProvider.getIfAvailable()
+                : null;
+        if (guard != null) {
+            guard.validateExpectedVersion(existing.getVersion(), request.getVersion(), "course");
+        }
+
         Category category = categoryRepository.findById(Objects.requireNonNull(request.getCategoryId()))
                 .orElseThrow(() ->
                         new ResourceNotFoundException("Category not found"));
@@ -272,12 +286,16 @@ public class CourseService {
 
         Set<Long> courseIds = new LinkedHashSet<>();
         Set<String> normalizedTitles = new LinkedHashSet<>();
+        Map<Long, String> courseTitleById = new HashMap<>();
         for (Course course : courses) {
             if (course == null) {
                 continue;
             }
             if (course.getId() != null) {
                 courseIds.add(course.getId());
+                if (course.getTitle() != null) {
+                    courseTitleById.put(course.getId(), course.getTitle());
+                }
             }
             String normalizedTitle = normalizeCourseTitle(course.getTitle());
             if (!normalizedTitle.isEmpty()) {
@@ -288,20 +306,35 @@ public class CourseService {
         Map<Long, Integer> moduleCountByCourseId = fetchModuleCountsByCourseId(courseIds);
         Map<String, Integer> learnerCountByNormalizedTitle =
                 fetchLearnerCountsByNormalizedTitle(normalizedTitles);
+        CurriculumAccessGuard guard = curriculumAccessGuardProvider != null
+                ? curriculumAccessGuardProvider.getIfAvailable()
+                : null;
+        Map<Long, CurriculumAccessGuard.CourseSharingStats> sharingStatsByCourseId = guard != null
+                ? guard.resolveCourseSharingStats(courseIds, courseTitleById)
+                : Collections.emptyMap();
 
         return courses.stream()
                 .map(course -> {
                     if (course == null) {
                         return null;
                     }
-                    int modulesCount = course.getId() != null
-                            ? moduleCountByCourseId.getOrDefault(course.getId(), 0)
+                    Long cid = course.getId();
+                    int modulesCount = cid != null
+                            ? moduleCountByCourseId.getOrDefault(cid, 0)
                             : 0;
                     String titleKey = normalizeCourseTitle(course.getTitle());
                     int learners = !titleKey.isEmpty()
                             ? learnerCountByNormalizedTitle.getOrDefault(titleKey, 0)
                             : 0;
-                    return mapper.toResponse(course, learners, modulesCount);
+                    CourseResponse response = mapper.toResponse(course, learners, modulesCount);
+                    if (response != null && cid != null) {
+                        CurriculumAccessGuard.CourseSharingStats stats =
+                                sharingStatsByCourseId.getOrDefault(cid, CurriculumAccessGuard.CourseSharingStats.EMPTY);
+                        response.setSharedBatchNames(stats.batchNames());
+                        response.setSharedBatchCount(stats.batchNames().size());
+                        response.setSharedTrainerCount(stats.sharedTrainerCount());
+                    }
+                    return response;
                 })
                 .collect(Collectors.toList());
     }
@@ -458,7 +491,7 @@ public class CourseService {
 
         Map<Long, List<Content>> contentsBySubModuleId = new HashMap<>();
         if (contentRepository != null && !sourceSubModuleIds.isEmpty()) {
-            for (Content content : contentRepository.findBySubModule_IdInOrderByIdAsc(sourceSubModuleIds)) {
+            for (Content content : contentRepository.findBySubModule_IdInOrderBySortOrderAscIdAsc(sourceSubModuleIds)) {
                 Long parentSubId = content.getSubModule() != null ? content.getSubModule().getId() : null;
                 if (parentSubId != null) {
                     contentsBySubModuleId.computeIfAbsent(parentSubId, k -> new ArrayList<>()).add(content);

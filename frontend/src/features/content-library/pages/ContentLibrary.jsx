@@ -1,10 +1,10 @@
 import AppLayout from "@/app/layouts/AppLayout";
-import { Spinner } from "@/shared/components/ui/spinner";
 import useContentLibrary from "@/features/content-library/hooks/useContentLibrary";
 import ContentLibraryHeader from "@/features/content-library/components/ContentLibraryHeader";
 import ContentLibraryGrid from "@/features/content-library/components/ContentLibraryGrid";
 import ContentLibraryModal from "@/features/content-library/components/ContentLibraryModal";
 import DeleteDialog from "@/shared/components/DeleteDialog";
+import { CardGridSkeleton, QueryErrorState, RefreshingPill } from "@/shared/components/ui/data-states";
 
 export default function ContentLibrary() {
   const {
@@ -13,6 +13,9 @@ export default function ContentLibrary() {
     modules,
     courses,
     loading,
+    isError,
+    isRefreshing,
+    loadData,
     toast,
     searchQuery,
     setSearchQuery,
@@ -59,27 +62,33 @@ export default function ContentLibrary() {
     <AppLayout>
       <div className="max-w-[1400px] mx-auto space-y-5">
         
-        <ContentLibraryHeader
-          searchQuery={searchQuery}
-          setSearchQuery={setSearchQuery}
-          selectedType={selectedType}
-          setSelectedType={setSelectedType}
-          selectedModuleId={selectedModuleId}
-          setSelectedModuleId={setSelectedModuleId}
-          selectedCourseId={selectedCourseId}
-          setSelectedCourseId={setSelectedCourseId}
-          courses={courses}
-          modules={modules}
-          handleOpenModal={handleOpenModal}
-          handleBulkDelete={handleBulkDelete}
-          selectedCount={selectedList.length}
-        />
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <ContentLibraryHeader
+            searchQuery={searchQuery}
+            setSearchQuery={setSearchQuery}
+            selectedType={selectedType}
+            setSelectedType={setSelectedType}
+            selectedModuleId={selectedModuleId}
+            setSelectedModuleId={setSelectedModuleId}
+            selectedCourseId={selectedCourseId}
+            setSelectedCourseId={setSelectedCourseId}
+            courses={courses}
+            modules={modules}
+            handleOpenModal={handleOpenModal}
+            handleBulkDelete={handleBulkDelete}
+            selectedCount={selectedList.length}
+          />
+          <RefreshingPill refreshing={isRefreshing} />
+        </div>
 
         {loading ? (
-          <div className="flex flex-col items-center justify-center p-20 bg-white border border-slate-200 rounded-xl shadow-sm text-slate-400">
-            <Spinner className="h-7 w-7 text-[#6C1D5F] mb-3" />
-            <p className="text-[13px] font-semibold">Loading content items...</p>
-          </div>
+          <CardGridSkeleton count={6} className="grid-cols-1 md:grid-cols-2 lg:grid-cols-3" />
+        ) : isError ? (
+          <QueryErrorState
+            title="Unable to load content library"
+            message="We couldn't fetch lesson content right now. Please try again."
+            onRetry={loadData}
+          />
         ) : (
           <ContentLibraryGrid
             contents={contents}

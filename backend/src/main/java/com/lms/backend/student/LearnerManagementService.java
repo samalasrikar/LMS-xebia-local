@@ -1,18 +1,34 @@
 package com.lms.backend.student;
 
+import com.lms.backend.batch.Batch;
 import com.lms.backend.batch.BatchRepository;
 import com.lms.backend.enrolment.CourseEnrolment;
 import com.lms.backend.enrolment.CourseEnrolmentRepository;
 import com.lms.backend.enrolment.EnrolmentService;
+import com.lms.backend.event.EventRegistration;
+import com.lms.backend.event.EventRegistrationRepository;
+import com.lms.backend.exception.BadRequestException;
 import com.lms.backend.exception.ResourceAlreadyExistsException;
 import com.lms.backend.exception.ResourceNotFoundException;
 import com.lms.backend.learning.course.Course;
 import com.lms.backend.learning.course.CourseRepository;
+import com.lms.backend.notification.NotificationRepository;
+import com.lms.backend.progress.LessonProgress;
+import com.lms.backend.progress.LessonProgressRepository;
+import com.lms.backend.quiz.QuizAttempt;
+import com.lms.backend.quiz.QuizAttemptRepository;
 import com.lms.backend.security.AccountProvisioningService;
 import com.lms.backend.security.AppUser;
 import com.lms.backend.security.AuthContextUtils;
 import com.lms.backend.security.LmsUserDetails;
 import com.lms.backend.security.PasswordResetAudit;
+import com.lms.backend.security.PasswordResetAuditRepository;
+import com.lms.backend.student.certificate.Certificate;
+import com.lms.backend.student.certificate.CertificateRepository;
+import com.lms.backend.student.grade.Grade;
+import com.lms.backend.student.grade.GradeRepository;
+import com.lms.backend.submission.Submission;
+import com.lms.backend.submission.SubmissionRepository;
 import com.lms.backend.trainer.TrainerAssignment;
 import com.lms.backend.student.dto.LearnerRequest;
 import com.lms.backend.student.dto.LearnerResponse;
@@ -64,6 +80,14 @@ public class LearnerManagementService {
     private final EnrolmentService enrolmentService;
     private final StudentAccessResolver studentAccessResolver;
     private final AccountProvisioningService accountProvisioningService;
+    private final LessonProgressRepository lessonProgressRepository;
+    private final EventRegistrationRepository eventRegistrationRepository;
+    private final SubmissionRepository submissionRepository;
+    private final QuizAttemptRepository quizAttemptRepository;
+    private final CertificateRepository certificateRepository;
+    private final GradeRepository gradeRepository;
+    private final PasswordResetAuditRepository passwordResetAuditRepository;
+    private final NotificationRepository notificationRepository;
 
     public LearnerManagementService(
             StudentRepository studentRepository,
@@ -72,7 +96,15 @@ public class LearnerManagementService {
             CourseEnrolmentRepository courseEnrolmentRepository,
             EnrolmentService enrolmentService,
             StudentAccessResolver studentAccessResolver,
-            AccountProvisioningService accountProvisioningService) {
+            AccountProvisioningService accountProvisioningService,
+            LessonProgressRepository lessonProgressRepository,
+            EventRegistrationRepository eventRegistrationRepository,
+            SubmissionRepository submissionRepository,
+            QuizAttemptRepository quizAttemptRepository,
+            CertificateRepository certificateRepository,
+            GradeRepository gradeRepository,
+            PasswordResetAuditRepository passwordResetAuditRepository,
+            NotificationRepository notificationRepository) {
         this.studentRepository = studentRepository;
         this.batchRepository = batchRepository;
         this.courseRepository = courseRepository;
@@ -80,6 +112,14 @@ public class LearnerManagementService {
         this.enrolmentService = enrolmentService;
         this.studentAccessResolver = studentAccessResolver;
         this.accountProvisioningService = accountProvisioningService;
+        this.lessonProgressRepository = lessonProgressRepository;
+        this.eventRegistrationRepository = eventRegistrationRepository;
+        this.submissionRepository = submissionRepository;
+        this.quizAttemptRepository = quizAttemptRepository;
+        this.certificateRepository = certificateRepository;
+        this.gradeRepository = gradeRepository;
+        this.passwordResetAuditRepository = passwordResetAuditRepository;
+        this.notificationRepository = notificationRepository;
     }
 
     public Page<LearnerResponse> getLearnersPaginated(
@@ -275,6 +315,116 @@ public class LearnerManagementService {
         AppUser appUser = accountProvisioningService
                 .findLinkedAppUser(student.getId(), student.getEmail()).orElse(null);
         return accountProvisioningService.getPasswordResetAudits(appUser, id);
+    }
+
+    /**
+     * Permanently deletes a learner profile, detaches all batch memberships (updating cohort
+     * counts), cleans up associated enrolments/progress/submissions/quiz attempts/grades/certificates
+     * to prevent orphaned records, and deletes their linked STUDENT authentication account.
+     */
+    @Transactional
+    public boolean deleteLearner(@NonNull String id) {
+        AuthContextUtils.requireAnyRoleIfAuthenticated("ADMIN");
+        if (id == null || id.isBlank()) {
+            return false;
+        }
+        Student student = studentRepository.findById(id).orElse(null);
+        if (student == null) {
+            return false;
+        }
+
+        Optional<LmsUserDetails> currentUser = AuthContextUtils.getCurrentUser();
+        if (currentUser.isPresent()) {
+            LmsUserDetails actor = currentUser.get();
+            if (equalsIgnoreCase(actor.getId(), student.getId())
+                    || equalsIgnoreCase(actor.getEmail(), student.getEmail())) {
+                throw new BadRequestException("Administrators cannot delete their own signed-in account");
+            }
+        }
+
+        AppUser linkedAppUser = accountProvisioningService
+                .findLinkedAppUser(student.getId(), student.getEmail())
+                .orElse(null);
+
+        Set<String> allLearnerIds = new LinkedHashSet<>();
+        allLearnerIds.add(id);
+        if (linkedAppUser != null && linkedAppUser.getId() != null && !linkedAppUser.getId().isBlank()) {
+            allLearnerIds.add(linkedAppUser.getId());
+        }
+
+        // 1. Detach from all batches and recalculate enrolled counts
+        List<Batch> memberBatches = batchRepository.findBatchesContainingAnyStudent(allLearnerIds);
+        if (!memberBatches.isEmpty()) {
+            for (Batch batch : memberBatches) {
+                List<String> currentIds = batch.getStudentIds();
+                if (currentIds != null && !currentIds.isEmpty()) {
+                    List<String> nextIds = new ArrayList<>(currentIds.size());
+                    for (String sid : currentIds) {
+                        if (sid != null && !allLearnerIds.contains(sid)) {
+                            nextIds.add(sid);
+                        }
+                    }
+                    batch.setStudentIds(nextIds);
+                    batch.setEnrolled(nextIds.size());
+                }
+            }
+            batchRepository.saveAll(memberBatches);
+            batchRepository.flush();
+        }
+
+        // 2. Remove course enrolments and lesson progress
+        List<CourseEnrolment> enrolments = courseEnrolmentRepository.findByLearnerIdIn(allLearnerIds);
+        if (!enrolments.isEmpty()) {
+            courseEnrolmentRepository.deleteAll(enrolments);
+        }
+
+        List<LessonProgress> progresses = lessonProgressRepository.findByLearnerIdIn(allLearnerIds);
+        if (!progresses.isEmpty()) {
+            lessonProgressRepository.deleteAll(progresses);
+        }
+
+        // 3. Remove event registrations, submissions (+ files), quiz attempts (+ answers), certificates, grades
+        List<EventRegistration> registrations = eventRegistrationRepository.findByStudentIdIn(allLearnerIds);
+        if (!registrations.isEmpty()) {
+            eventRegistrationRepository.deleteAll(registrations);
+        }
+
+        List<Submission> submissions = submissionRepository.findByStudentIdIn(allLearnerIds);
+        if (!submissions.isEmpty()) {
+            submissionRepository.deleteAll(submissions);
+        }
+
+        List<QuizAttempt> attempts = quizAttemptRepository.findByStudentIdIn(allLearnerIds);
+        if (!attempts.isEmpty()) {
+            quizAttemptRepository.deleteAll(attempts);
+        }
+
+        List<Certificate> certificates = certificateRepository.findByStudentIdIn(allLearnerIds);
+        if (!certificates.isEmpty()) {
+            certificateRepository.deleteAll(certificates);
+        }
+
+        List<Grade> grades = gradeRepository.findByStudentIdIn(allLearnerIds);
+        if (!grades.isEmpty()) {
+            gradeRepository.deleteAll(grades);
+        }
+
+        // 4. Clean audit logs, notifications, student profile, and linked STUDENT auth account
+        passwordResetAuditRepository.deleteByTargetUserIdIn(allLearnerIds);
+        notificationRepository.deleteByRecipientRoleIgnoreCaseAndRecipientIdIn("STUDENT", allLearnerIds);
+
+        studentRepository.deleteById(id);
+        studentRepository.flush();
+
+        accountProvisioningService.deleteLinkedAccountIfRoleMatches(
+                student.getId(), student.getEmail(), "STUDENT");
+
+        log.info("Deleted learner profile {} and associated records cleanly", id);
+        return true;
+    }
+
+    private static boolean equalsIgnoreCase(@Nullable String a, @Nullable String b) {
+        return a != null && b != null && a.trim().equalsIgnoreCase(b.trim());
     }
 
     private Specification<Student> buildSpecification(

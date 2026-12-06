@@ -1,8 +1,11 @@
-import React, { useState, useEffect, useMemo, useCallback } from "react";
+import React, { useState, useMemo, useCallback } from "react";
 import { useParams, useNavigate } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
 import assignmentService from "../../services/assignmentService";
 import { useAuth } from "@/features/auth/context/AuthContext";
 import { Calendar } from "lucide-react";
+import { useAuthScope } from "@/shared/hooks/usePortalQueries";
+import { ListItemsSkeleton, QueryErrorState, RefreshingPill } from "@/shared/components/ui/data-states";
 
 import Breadcrumbs from "../../components/shared/Breadcrumbs";
 import SubmissionCard from "../../components/trainer/SubmissionCard";
@@ -13,31 +16,47 @@ export default function StudentMySubmissions() {
   const { id } = useParams();
   const navigate = useNavigate();
   const { user } = useAuth();
-  const [assignment, setAssignment] = useState(null);
-  const [submissions, setSubmissions] = useState([]);
+  const scope = useAuthScope();
   const [filterState, setFilterState] = useState("All");
 
   const studentId = user?.userId || user?.id || "";
 
-  useEffect(() => {
-    if (!studentId) return;
-    Promise.all([
-      assignmentService.getAssignmentById(id),
-      assignmentService.getStudentSubmissions(studentId)
-    ]).then(([asData, subData]) => {
-      setAssignment(asData);
-      const filtered = subData.filter(s => s.assignmentId === id);
-      
-      setSubmissions(filtered);
-    });
-  }, [id, studentId]);
+  const submissionsDetailQuery = useQuery({
+    queryKey: ["lms", scope, "submissions", "student-detail", id, studentId],
+    queryFn: async ({ signal }) => {
+      const [asData, subData] = await Promise.all([
+        assignmentService.getAssignmentById(id, { signal }),
+        assignmentService.getStudentSubmissions(studentId, { signal }),
+      ]);
+      const filtered = (Array.isArray(subData) ? subData : []).filter(
+        (s) => String(s.assignmentId) === String(id)
+      );
+      return { assignment: asData, submissions: filtered };
+    },
+    enabled: Boolean(studentId && id),
+  });
+
+  const assignment = submissionsDetailQuery.data?.assignment ?? null;
+  const submissions = useMemo(
+    () => submissionsDetailQuery.data?.submissions || [],
+    [submissionsDetailQuery.data]
+  );
+  const isInitialLoading =
+    !studentId || (submissionsDetailQuery.isPending && submissionsDetailQuery.data === undefined);
+  const isError =
+    Boolean(studentId) && submissionsDetailQuery.isError && submissionsDetailQuery.data === undefined;
+  const isRefreshing = submissionsDetailQuery.isFetching && !isInitialLoading;
 
   const filteredSubs = useMemo(() => {
     return submissions.filter(s => {
       if (filterState === "All") return true;
       if (filterState === "Graded") return s.status === "Graded";
-      if (filterState === "Pending Review") return s.status === "Submitted" || s.status === "Pending";
-      if (filterState === "Needs Revision") return s.status === "Revision Needed";
+      if (filterState === "Pending Review") {
+        return ["Submitted", "Pending", "Resubmitted", "Under Review", "Late Submitted"].includes(s.status);
+      }
+      if (filterState === "Resubmitted") return s.status === "Resubmitted";
+      if (filterState === "Rejected") return s.status === "Rejected";
+      if (filterState === "Needs Revision") return s.status === "Revision Needed" || s.status === "Needs Revision";
       return true;
     });
   }, [submissions, filterState]);
@@ -54,10 +73,30 @@ export default function StudentMySubmissions() {
     if (assignment) navigate(`/student/assignments/${assignment.id}/result`);
   }, [assignment, navigate]);
 
+  if (isInitialLoading) {
+    return (
+      <div className="max-w-[1050px] w-full mx-auto space-y-6 pb-8">
+        <ListItemsSkeleton count={4} />
+      </div>
+    );
+  }
+
+  if (isError) {
+    return (
+      <div className="max-w-[1050px] w-full mx-auto py-8">
+        <QueryErrorState
+          title="Unable to load submission history"
+          message="We couldn't retrieve your submission attempts for this assignment."
+          onRetry={() => submissionsDetailQuery.refetch()}
+        />
+      </div>
+    );
+  }
+
   if (!assignment) {
     return (
       <div className="flex items-center justify-center min-h-[50vh] text-slate-400">
-        Loading submission history...
+        Assignment not found.
       </div>
     );
   }
@@ -72,7 +111,10 @@ export default function StudentMySubmissions() {
     <div className="max-w-[1050px] w-full mx-auto space-y-6 animate-fadeIn pb-8">
       {/* Breadcrumbs & Header */}
       <div className="space-y-3">
-        <Breadcrumbs items={breadcrumbItems} />
+        <div className="flex items-center justify-between gap-2">
+          <Breadcrumbs items={breadcrumbItems} />
+          <RefreshingPill refreshing={isRefreshing} />
+        </div>
 
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mt-2">
           <div>
@@ -110,7 +152,7 @@ export default function StudentMySubmissions() {
 
         {/* Right Column: Sidebar Stats */}
         <div className="lg:col-span-4 space-y-6">
-          <PerformanceOverview />
+          <PerformanceOverview submissions={submissions} assignment={assignment} />
           <SubmissionFilters filterState={filterState} onFilterChange={setFilterState} />
         </div>
       </div>

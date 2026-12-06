@@ -8,12 +8,19 @@ import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.Index;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
+import jakarta.persistence.Version;
 
 @Entity
-@Table(name = "contents")
+@Table(
+        name = "contents",
+        indexes = {
+                @Index(name = "idx_contents_submodule_sort", columnList = "sub_module_id, sort_order")
+        }
+)
 public class Content {
 
     @Id
@@ -37,6 +44,13 @@ public class Content {
 
     @Column(columnDefinition = "TEXT")
     private String imageUrl;
+
+    @Column(name = "sort_order", nullable = false, columnDefinition = "integer default 0 not null")
+    private Integer sortOrder = 0;
+
+    @Version
+    @Column(name = "version", nullable = false, columnDefinition = "bigint default 0 not null")
+    private Long version;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "sub_module_id", nullable = false)
@@ -64,6 +78,12 @@ public class Content {
 
     public String getImageUrl() { return imageUrl; }
     public void setImageUrl(String imageUrl) { this.imageUrl = imageUrl; }
+
+    public Integer getSortOrder() { return sortOrder; }
+    public void setSortOrder(Integer sortOrder) { this.sortOrder = sortOrder != null ? sortOrder : 0; }
+
+    public Long getVersion() { return version; }
+    public void setVersion(Long version) { this.version = version; }
 
     public SubModule getSubModule() { return subModule; }
     public void setSubModule(SubModule subModule) { this.subModule = subModule; }

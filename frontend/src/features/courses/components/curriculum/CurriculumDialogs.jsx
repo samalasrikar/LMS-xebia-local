@@ -152,6 +152,18 @@ export default function CurriculumDialogs({
     setAssignmentSubmissionType,
     assignmentMaxScore,
     setAssignmentMaxScore,
+    courseId,
+    isAdmin = true,
+    isTrainerMode = false,
+    tableData,
+    setTableData,
+    sharedConfirm,
+    handleConfirmSharedAction,
+    handleCancelSharedAction,
+    pendingSharedConfirm,
+    setPendingSharedConfirm,
+    isSharedAcrossBatches,
+    sharedImpactText,
 }) {
     const navigate = useNavigate();
     // Upload input refs
@@ -167,7 +179,9 @@ export default function CurriculumDialogs({
         handleImageUpload,
         handleFileUpload,
         handleAudioUpload,
+        handlePdfUpload,
     } = useCurriculumMediaUpload({
+        courseId,
         handleVideoUrlChange,
         setDownloadUrl,
         setDownloadDisplayName,
@@ -295,10 +309,36 @@ export default function CurriculumDialogs({
                                 rows={3}
                             />
                         </div>
+                        {isSharedAcrossBatches && pendingSharedConfirm && (
+                            <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs space-y-1">
+                                <p className="font-bold">Shared Course Warning — Confirm Save</p>
+                                <p className="text-[11.5px] leading-relaxed">{sharedImpactText}</p>
+                            </div>
+                        )}
                         <DialogFooter className="pt-4 border-t border-slate-100 flex items-center justify-end gap-2.5">
-                            <Button type="button" variant="outline" onClick={() => setIsModuleModalOpen(false)} className="text-[12.5px] font-semibold cursor-pointer">Cancel</Button>
+                            <Button
+                                type="button"
+                                variant="outline"
+                                onClick={() => {
+                                    setPendingSharedConfirm?.(false);
+                                    setIsModuleModalOpen(false);
+                                }}
+                                className="text-[12.5px] font-semibold cursor-pointer"
+                            >
+                                Cancel
+                            </Button>
+                            {pendingSharedConfirm && (
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    onClick={() => setPendingSharedConfirm?.(false)}
+                                    className="text-[12.5px] font-semibold cursor-pointer"
+                                >
+                                    Back
+                                </Button>
+                            )}
                             <Button type="submit" disabled={submittingModule} className="bg-[#6C1D5F] hover:bg-[#521347] text-white text-[12.5px] font-semibold px-6 shadow-sm cursor-pointer">
-                                {submittingModule ? "Saving..." : "Save Module"}
+                                {submittingModule ? "Saving..." : pendingSharedConfirm ? "Confirm & Save Module" : "Save Module"}
                             </Button>
                         </DialogFooter>
                     </form>
@@ -349,10 +389,36 @@ export default function CurriculumDialogs({
                                 rows={3}
                             />
                         </div>
+                        {isSharedAcrossBatches && pendingSharedConfirm && (
+                            <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs space-y-1">
+                                <p className="font-bold">Shared Course Warning — Confirm Save</p>
+                                <p className="text-[11.5px] leading-relaxed">{sharedImpactText}</p>
+                            </div>
+                        )}
                         <DialogFooter className="pt-4 border-t border-slate-100 flex items-center justify-end gap-2.5">
-                            <Button type="button" variant="outline" onClick={() => setIsDrawerOpen(false)} className="text-[12.5px] font-semibold cursor-pointer">Cancel</Button>
+                            <Button
+                                type="button"
+                                variant="outline"
+                                onClick={() => {
+                                    setPendingSharedConfirm?.(false);
+                                    setIsDrawerOpen(false);
+                                }}
+                                className="text-[12.5px] font-semibold cursor-pointer"
+                            >
+                                Cancel
+                            </Button>
+                            {pendingSharedConfirm && (
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    onClick={() => setPendingSharedConfirm?.(false)}
+                                    className="text-[12.5px] font-semibold cursor-pointer"
+                                >
+                                    Back
+                                </Button>
+                            )}
                             <Button type="submit" disabled={submittingSubModule} className="bg-[#6C1D5F] hover:bg-[#521347] text-white text-[12.5px] font-semibold px-6 shadow-sm cursor-pointer">
-                                {submittingSubModule ? "Saving..." : "Save Sub-module"}
+                                {submittingSubModule ? "Saving..." : pendingSharedConfirm ? "Confirm & Save Sub-module" : "Save Sub-module"}
                             </Button>
                         </DialogFooter>
                     </form>
@@ -488,7 +554,7 @@ export default function CurriculumDialogs({
                                 </div>
                                 <div className="space-y-1.5">
                                     <Label className="text-[12px] font-bold text-slate-500">Or Upload PDF File</Label>
-                                    <input type="file" ref={pdfInputRef} onChange={handlePdfFileChange} accept="application/pdf" className="hidden" />
+                                    <input type="file" ref={pdfInputRef} onChange={handlePdfUpload} accept="application/pdf" className="hidden" />
                                     {pdfUrl ? (
                                         <div className="border border-emerald-200 rounded-xl p-3 bg-emerald-50/30 flex items-center justify-between gap-3">
                                             <div className="flex items-center gap-2">
@@ -648,6 +714,129 @@ export default function CurriculumDialogs({
                                         className="text-[13px] min-h-[140px] font-mono bg-slate-900 text-slate-100 focus:ring-1 focus:ring-[#6C1D5F]"
                                         rows={6}
                                     />
+                                </div>
+                            </div>
+                        )}
+
+                        {/* 6.5 Table Block Form */}
+                        {blockConfigType === "table" && tableData && (
+                            <div className="space-y-4 text-left">
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <Label className="text-[12px] font-bold text-slate-500">TABLE DATA ({tableData.headers.length} columns × {tableData.rows.length} rows)</Label>
+                                    <div className="flex items-center gap-2">
+                                        <Button
+                                            type="button"
+                                            size="sm"
+                                            variant="outline"
+                                            onClick={() =>
+                                                setTableData((prev) => ({
+                                                    headers: [...prev.headers, `Column ${prev.headers.length + 1}`],
+                                                    rows: prev.rows.map((r) => [...r, ""]),
+                                                }))
+                                            }
+                                            className="text-[11px] font-bold cursor-pointer"
+                                        >
+                                            + Column
+                                        </Button>
+                                        <Button
+                                            type="button"
+                                            size="sm"
+                                            variant="outline"
+                                            onClick={() =>
+                                                setTableData((prev) => ({
+                                                    ...prev,
+                                                    rows: [...prev.rows, prev.headers.map(() => "")],
+                                                }))
+                                            }
+                                            className="text-[11px] font-bold cursor-pointer"
+                                        >
+                                            + Row
+                                        </Button>
+                                    </div>
+                                </div>
+                                <div className="overflow-x-auto border border-slate-200 rounded-xl p-2 bg-slate-50/40">
+                                    <table className="w-full border-collapse text-xs">
+                                        <thead>
+                                            <tr>
+                                                {tableData.headers.map((header, colIdx) => (
+                                                    <th key={colIdx} className="p-1">
+                                                        <div className="flex items-center gap-1">
+                                                            <Input
+                                                                value={header}
+                                                                onChange={(e) => {
+                                                                    const val = e.target.value;
+                                                                    setTableData((prev) => ({
+                                                                        ...prev,
+                                                                        headers: prev.headers.map((h, i) => (i === colIdx ? val : h)),
+                                                                    }));
+                                                                }}
+                                                                placeholder={`Header ${colIdx + 1}`}
+                                                                className="h-8 text-xs font-bold bg-white"
+                                                            />
+                                                            {tableData.headers.length > 1 && (
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() =>
+                                                                        setTableData((prev) => ({
+                                                                            headers: prev.headers.filter((_, i) => i !== colIdx),
+                                                                            rows: prev.rows.map((r) => r.filter((_, i) => i !== colIdx)),
+                                                                        }))
+                                                                    }
+                                                                    className="text-slate-400 hover:text-red-500 p-1 cursor-pointer"
+                                                                    title="Remove column"
+                                                                >
+                                                                    <X size={12} />
+                                                                </button>
+                                                            )}
+                                                        </div>
+                                                    </th>
+                                                ))}
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            {tableData.rows.map((row, rowIdx) => (
+                                                <tr key={rowIdx}>
+                                                    {row.map((cell, colIdx) => (
+                                                        <td key={colIdx} className="p-1">
+                                                            <Input
+                                                                value={cell}
+                                                                onChange={(e) => {
+                                                                    const val = e.target.value;
+                                                                    setTableData((prev) => ({
+                                                                        ...prev,
+                                                                        rows: prev.rows.map((r, rI) =>
+                                                                            rI === rowIdx
+                                                                                ? r.map((c, cI) => (cI === colIdx ? val : c))
+                                                                                : r
+                                                                        ),
+                                                                    }));
+                                                                }}
+                                                                placeholder="Cell..."
+                                                                className="h-8 text-xs bg-white"
+                                                            />
+                                                        </td>
+                                                    ))}
+                                                    <td className="p-1 w-7">
+                                                        {tableData.rows.length > 1 && (
+                                                            <button
+                                                                type="button"
+                                                                onClick={() =>
+                                                                    setTableData((prev) => ({
+                                                                        ...prev,
+                                                                        rows: prev.rows.filter((_, rI) => rI !== rowIdx),
+                                                                    }))
+                                                                }
+                                                                className="text-slate-400 hover:text-red-500 p-1 cursor-pointer"
+                                                                title="Remove row"
+                                                            >
+                                                                <X size={12} />
+                                                            </button>
+                                                        )}
+                                                    </td>
+                                                </tr>
+                                            ))}
+                                        </tbody>
+                                    </table>
                                 </div>
                             </div>
                         )}
@@ -1024,23 +1213,43 @@ export default function CurriculumDialogs({
                         )}
                     </div>
 
+                    {isSharedAcrossBatches && pendingSharedConfirm && (
+                        <div className="mx-6 mb-2 p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs space-y-1 shrink-0">
+                            <p className="font-bold">Shared Course Warning — Confirm Save</p>
+                            <p className="text-[11.5px] leading-relaxed">{sharedImpactText}</p>
+                        </div>
+                    )}
+
                     {/* Footer */}
                     <footer className="px-6 py-4 border-t border-slate-100 flex items-center justify-end gap-2.5 shrink-0 bg-slate-50/50">
                         <Button
                             type="button"
                             variant="outline"
-                            onClick={() => setBlockConfigOpen(false)}
+                            onClick={() => {
+                                setPendingSharedConfirm?.(false);
+                                setBlockConfigOpen(false);
+                            }}
                             className="text-[12.5px] font-semibold cursor-pointer"
                         >
                             Cancel
                         </Button>
+                        {pendingSharedConfirm && (
+                            <Button
+                                type="button"
+                                variant="outline"
+                                onClick={() => setPendingSharedConfirm?.(false)}
+                                className="text-[12.5px] font-semibold cursor-pointer"
+                            >
+                                Back
+                            </Button>
+                        )}
                         <Button
                             type="button"
                             onClick={(e) => handleSaveBlock(e)}
                             disabled={submittingSubModule}
                             className="bg-[#6C1D5F] hover:bg-[#521347] text-white text-[12.5px] font-semibold px-6 shadow-sm cursor-pointer"
                         >
-                            {submittingSubModule ? "Saving..." : "Save Block"}
+                            {submittingSubModule ? "Saving..." : pendingSharedConfirm ? "Confirm & Save Block" : "Save Block"}
                         </Button>
                     </footer>
                 </DialogContent>
@@ -1064,30 +1273,32 @@ export default function CurriculumDialogs({
                         </div>
 
                         {/* Tab bar */}
-                        <div className="flex bg-slate-100 p-0.5 rounded-lg mt-3.5">
-                            {[
-                                { id: "select", label: "Select Existing" },
-                                { id: "create", label: "Create New Course" },
-                            ].map(tab => (
-                                <button
-                                    key={tab.id}
-                                    onClick={() => {
-                                        if (tab.id === "create") {
-                                            setCourseDialogOpen(false);
-                                            navigate("/courses/create");
-                                        } else {
-                                            setCourseDialogTab(tab.id);
-                                        }
-                                    }}
-                                    className={`flex-1 py-1.5 text-[12px] font-bold rounded-md transition-all cursor-pointer ${courseDialogTab === tab.id
-                                        ? "bg-white shadow-sm text-[#6C1D5F]"
-                                        : "text-slate-500 hover:text-slate-700"
-                                        }`}
-                                >
-                                    {tab.label}
-                                </button>
-                            ))}
-                        </div>
+                        {isAdmin && (
+                            <div className="flex bg-slate-100 p-0.5 rounded-lg mt-3.5">
+                                {[
+                                    { id: "select", label: "Select Existing" },
+                                    { id: "create", label: "Create New Course" },
+                                ].map(tab => (
+                                    <button
+                                        key={tab.id}
+                                        onClick={() => {
+                                            if (tab.id === "create") {
+                                                setCourseDialogOpen(false);
+                                                navigate("/courses/create");
+                                            } else {
+                                                setCourseDialogTab(tab.id);
+                                            }
+                                        }}
+                                        className={`flex-1 py-1.5 text-[12px] font-bold rounded-md transition-all cursor-pointer ${courseDialogTab === tab.id
+                                            ? "bg-white shadow-sm text-[#6C1D5F]"
+                                            : "text-slate-500 hover:text-slate-700"
+                                            }`}
+                                    >
+                                        {tab.label}
+                                    </button>
+                                ))}
+                            </div>
+                        )}
                     </div>
 
                     {/* Tab: Select Existing */}
@@ -1135,13 +1346,13 @@ export default function CurriculumDialogs({
                                                 icon={Search}
                                                 title="No courses found"
                                                 description={courseSearch ? `No results for "${courseSearch}"` : "Create your first course"}
-                                                primaryAction={{
+                                                primaryAction={isAdmin ? {
                                                     label: "Create New Course",
                                                     onClick: () => {
                                                         setCourseDialogOpen(false);
                                                         navigate("/courses/create");
                                                     },
-                                                }}
+                                                } : null}
                                             />
                                         );
                                         return filtered.map(c => {
@@ -1195,15 +1406,17 @@ export default function CurriculumDialogs({
                                 <span className="text-[11.5px] text-slate-400">
                                     {allCourses.length} course{allCourses.length !== 1 ? "s" : ""} available
                                 </span>
-                                <button
-                                    onClick={() => {
-                                        setCourseDialogOpen(false);
-                                        navigate("/courses/create");
-                                    }}
-                                    className="flex items-center gap-1.5 text-[12px] font-semibold text-[#6C1D5F] hover:underline cursor-pointer"
-                                >
-                                    <Plus size={12} /> Create New
-                                </button>
+                                {isAdmin && !isTrainerMode && (
+                                    <button
+                                        onClick={() => {
+                                            setCourseDialogOpen(false);
+                                            navigate("/courses/create");
+                                        }}
+                                        className="flex items-center gap-1.5 text-[12px] font-semibold text-[#6C1D5F] hover:underline cursor-pointer"
+                                    >
+                                        <Plus size={12} /> Create New
+                                    </button>
+                                )}
                             </div>
                         </div>
                     )}
@@ -1257,12 +1470,52 @@ export default function CurriculumDialogs({
             </Dialog>
 
             {/* ══════════════════════════════════════════════════════════
+          SHARED COURSE IMPACT CONFIRMATION
+      ══════════════════════════════════════════════════════════ */}
+            <Dialog open={Boolean(sharedConfirm?.open)} onOpenChange={(open) => !open && handleCancelSharedAction?.()}>
+                <DialogContent className="max-w-[460px] rounded-xl shadow-xl bg-white border border-slate-200 p-6">
+                    <DialogHeader className="border-b border-slate-100 pb-3">
+                        <DialogTitle className="text-base font-bold text-slate-900 flex items-center gap-2">
+                            <span className="w-8 h-8 rounded-lg bg-amber-50 text-amber-700 border border-amber-200 flex items-center justify-center shrink-0">
+                                <AlertCircle size={16} />
+                            </span>
+                            <span>{sharedConfirm?.title || "Confirm Shared Course Update"}</span>
+                        </DialogTitle>
+                    </DialogHeader>
+                    <p className="text-xs text-slate-600 leading-relaxed py-3">
+                        {sharedConfirm?.description}
+                    </p>
+                    <DialogFooter className="pt-3 border-t border-slate-100 flex items-center justify-end gap-2">
+                        <Button
+                            type="button"
+                            variant="outline"
+                            onClick={() => handleCancelSharedAction?.()}
+                            disabled={Boolean(sharedConfirm?.confirming)}
+                            className="text-xs font-semibold cursor-pointer"
+                        >
+                            Cancel
+                        </Button>
+                        <Button
+                            type="button"
+                            onClick={() => handleConfirmSharedAction?.()}
+                            disabled={Boolean(sharedConfirm?.confirming)}
+                            className="bg-[#6C1D5F] hover:bg-[#521347] text-white text-xs font-bold cursor-pointer"
+                        >
+                            {sharedConfirm?.confirming ? "Saving..." : "Confirm & Save"}
+                        </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
+
+            {/* ══════════════════════════════════════════════════════════
           DELETE CONFIRM
       ══════════════════════════════════════════════════════════ */}
             <DeleteConfirmDialog
                 deleteTarget={deleteTarget}
                 setDeleteTarget={setDeleteTarget}
                 confirmDelete={confirmDelete}
+                isSharedAcrossBatches={isSharedAcrossBatches}
+                sharedImpactText={sharedImpactText}
             />
 
             {/* ══════════════════════════════════════════════════════════

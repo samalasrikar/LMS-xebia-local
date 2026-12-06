@@ -17,10 +17,29 @@ const StatsCard = React.memo(function StatsCard({
   icon: Icon,
   variant = "default",
   className = "",
+  onClick,
 }) {
+  const interactiveProps = onClick
+    ? {
+        role: "button",
+        tabIndex: 0,
+        onClick,
+        onKeyDown: (e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            onClick(e);
+          }
+        },
+      }
+    : {};
+  const interactiveClass = onClick ? "cursor-pointer hover:-translate-y-0.5 transition-all" : "";
+
   if (variant === "accent") {
     return (
-      <div className={`rounded-xl p-4 border border-transparent shadow-sm flex flex-col justify-between h-[100px] text-white ${className}`}>
+      <div
+        {...interactiveProps}
+        className={`rounded-xl p-4 border border-transparent shadow-sm flex flex-col justify-between h-[100px] text-white ${interactiveClass} ${className}`}
+      >
         <div className="text-white/70 text-[11px] font-semibold uppercase tracking-wider">{label}</div>
         <div className="text-[15px] font-bold truncate leading-none">{value}</div>
         {subtitle && <div className="text-[11px] text-white/95 font-semibold">{subtitle}</div>}
@@ -30,7 +49,10 @@ const StatsCard = React.memo(function StatsCard({
 
   if (variant === "bordered") {
     return (
-      <div className={`bg-white rounded-xl p-5 shadow-sm flex flex-col justify-between h-[100px] hover:shadow-md transition-shadow ${className}`}>
+      <div
+        {...interactiveProps}
+        className={`bg-white rounded-xl p-5 shadow-sm flex flex-col justify-between h-[100px] hover:shadow-md transition-shadow ${interactiveClass} ${className}`}
+      >
         <div className="flex justify-between items-start">
           <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">{label}</span>
           {Icon && <Icon size={16} className={accentColor ? `text-[${accentColor}]` : "text-slate-400"} style={accentColor ? { color: accentColor } : undefined} />}
@@ -42,7 +64,10 @@ const StatsCard = React.memo(function StatsCard({
 
   // default variant
   return (
-    <div className={`bg-white rounded-xl p-4 border border-slate-200/80 shadow-sm flex flex-col justify-between h-[100px] hover:shadow-md transition-shadow relative overflow-hidden ${className}`}>
+    <div
+      {...interactiveProps}
+      className={`bg-white rounded-xl p-4 border border-slate-200/80 shadow-sm flex flex-col justify-between h-[100px] hover:shadow-md transition-shadow relative overflow-hidden ${interactiveClass} ${className}`}
+    >
       {accentColor && (
         <div className="absolute left-0 top-0 bottom-0 w-1" style={{ backgroundColor: accentColor }} />
       )}

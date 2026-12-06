@@ -17,6 +17,12 @@ import com.lms.backend.learning.module.Module;
 import com.lms.backend.learning.module.ModuleRepository;
 import com.lms.backend.learning.submodule.SubModule;
 import com.lms.backend.learning.submodule.SubModuleRepository;
+import com.lms.backend.progress.LessonProgress;
+import com.lms.backend.progress.LessonProgressRepository;
+import com.lms.backend.quiz.QuizAttempt;
+import com.lms.backend.quiz.QuizAttemptRepository;
+import com.lms.backend.submission.Submission;
+import com.lms.backend.submission.SubmissionRepository;
 import com.lms.backend.student.Student;
 import com.lms.backend.student.StudentRepository;
 import com.lms.backend.security.AppUser;
@@ -46,6 +52,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -83,6 +90,9 @@ public class LearnerOnboardingAndEnrolmentIntegrationTest {
     @Autowired private ModuleRepository moduleRepository;
     @Autowired private SubModuleRepository subModuleRepository;
     @Autowired private ContentRepository contentRepository;
+    @Autowired private LessonProgressRepository lessonProgressRepository;
+    @Autowired private SubmissionRepository submissionRepository;
+    @Autowired private QuizAttemptRepository quizAttemptRepository;
     @Value("${app.upload.dir:uploads}") private String uploadDir;
 
     private String adminToken;
@@ -604,5 +614,151 @@ public class LearnerOnboardingAndEnrolmentIntegrationTest {
 
         assertFalse(objectMapper.readTree(loginRes.getResponse().getContentAsString())
                 .path("data").path("token").asText().isBlank());
+    }
+
+    @Test
+    void deleteLearnerRemovesMembershipsProgressSubmissionsAttemptsAndRevokesAuth() throws Exception {
+        Category cat = new Category();
+        cat.setName("Delete Flow Track");
+        cat.setStatus("Active");
+        cat = categoryRepository.save(cat);
+
+        Course course = new Course();
+        course.setTitle("Learner Delete Course");
+        course.setCategory(cat);
+        course.setStatus("Published");
+        course.setActive(true);
+        course = courseRepository.save(course);
+
+        Batch batch = new Batch();
+        batch.setId("BT-DEL-TEST");
+        batch.setName("Delete Verify Batch");
+        batch.setStatus("Active");
+        batch.setCapacity(20);
+        batch.setEnrolled(0);
+        batchRepository.save(batch);
+        enrolmentService.setBatchCoursesAndSync("BT-DEL-TEST", List.of(course.getId()), List.of(), List.of());
+
+        // Onboard dedicated test learner attached to batch
+        MvcResult createRes = mockMvc.perform(post("/api/students")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "name", "Dedicated Delete Learner",
+                                "email", "delete.me.learner@xebia.com",
+                                "phoneNumber", "9899001122",
+                                "department", "Engineering",
+                                "batchIds", List.of("BT-DEL-TEST")
+                        ))))
+                .andExpect(status().isCreated())
+                .andReturn();
+        String learnerId = objectMapper.readTree(createRes.getResponse().getContentAsString())
+                .path("data").path("id").asText();
+
+        // Log in as test learner (first-login password change) to acquire valid active JWT
+        MvcResult tempLoginRes = mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "email", "delete.me.learner@xebia.com",
+                                "password", "9899001122"
+                        ))))
+                .andExpect(status().isOk())
+                .andReturn();
+        String tempJwt = objectMapper.readTree(tempLoginRes.getResponse().getContentAsString())
+                .path("data").path("token").asText();
+
+        MvcResult changeRes = mockMvc.perform(post("/api/auth/change-password")
+                        .header("Authorization", "Bearer " + tempJwt)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "currentPassword", "9899001122",
+                                "newPassword", "DeletePass#2026",
+                                "confirmPassword", "DeletePass#2026"
+                        ))))
+                .andExpect(status().isOk())
+                .andReturn();
+        String learnerJwt = objectMapper.readTree(changeRes.getResponse().getContentAsString())
+                .path("data").path("token").asText();
+
+        // Record learning activity: lesson progress, quiz attempt, submission
+        lessonProgressRepository.save(LessonProgress.builder()
+                .learnerId(learnerId)
+                .courseId(course.getId())
+                .subModuleId(999L)
+                .completed(true)
+                .lastAccessedAt(LocalDateTime.now())
+                .build());
+
+        QuizAttempt attempt = new QuizAttempt();
+        attempt.setId("ATT-DEL-1");
+        attempt.setQuizId("QZ-DEL-1");
+        attempt.setStudentId(learnerId);
+        attempt.setStudentName("Dedicated Delete Learner");
+        attempt.setScore(5);
+        attempt.setPercentage(100);
+        attempt.setStatus("Pass");
+        quizAttemptRepository.save(attempt);
+
+        Submission sub = new Submission();
+        sub.setId("SUB-DEL-1");
+        sub.setStudentId(learnerId);
+        sub.setStudentName("Dedicated Delete Learner");
+        sub.setStatus("Submitted");
+        submissionRepository.save(sub);
+
+        assertEquals(1, batchRepository.findById("BT-DEL-TEST").orElseThrow().getEnrolled());
+
+        // Non-admin (learner themselves & trainer) cannot delete learners -> 403
+        mockMvc.perform(delete("/api/students/" + learnerId)
+                        .header("Authorization", "Bearer " + learnerJwt))
+                .andExpect(status().isForbidden());
+
+        String trainerJwt = objectMapper.readTree(mockMvc.perform(post("/api/auth/login")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(objectMapper.writeValueAsString(Map.of(
+                                        "email", "trainer@xebia.com",
+                                        "password", "Xebia@2024"
+                                ))))
+                        .andExpect(status().isOk())
+                        .andReturn().getResponse().getContentAsString())
+                .path("data").path("token").asText();
+
+        mockMvc.perform(delete("/api/students/" + learnerId)
+                        .header("Authorization", "Bearer " + trainerJwt))
+                .andExpect(status().isForbidden());
+
+        // Admin deletes learner -> 200 OK
+        mockMvc.perform(delete("/api/students/" + learnerId)
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data").value(true));
+
+        // Deleted learner immediately vanishes from listings, batches, enrolments, progress, attempts, submissions & auth
+        assertTrue(studentRepository.findById(learnerId).isEmpty());
+        assertTrue(appUserRepository.findByEmailIgnoreCase("delete.me.learner@xebia.com").isEmpty());
+        assertTrue(courseEnrolmentRepository.findByLearnerIdIn(List.of(learnerId)).isEmpty());
+        assertTrue(lessonProgressRepository.findByLearnerIdIn(List.of(learnerId)).isEmpty());
+        assertTrue(submissionRepository.findByStudentIdIn(List.of(learnerId)).isEmpty());
+        assertTrue(quizAttemptRepository.findByStudentIdIn(List.of(learnerId)).isEmpty());
+
+        Batch updatedBatch = batchRepository.findById("BT-DEL-TEST").orElseThrow();
+        assertEquals(0, updatedBatch.getEnrolled());
+        assertTrue(batchRepository.findBatchSummariesByStudentIdIn(List.of(learnerId)).isEmpty());
+        assertTrue(batchRepository.findBatchStudentPairsByBatchIdIn(List.of("BT-DEL-TEST"))
+                .stream()
+                .noneMatch(row -> row.length >= 2 && learnerId.equals(row[1])));
+
+        // Previously issued JWT & login attempts fail authentication
+        mockMvc.perform(get("/api/auth/me")
+                        .header("Authorization", "Bearer " + learnerJwt))
+                .andExpect(status().isUnauthorized());
+
+        mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "email", "delete.me.learner@xebia.com",
+                                "password", "DeletePass#2026"
+                        ))))
+                .andExpect(status().isUnauthorized());
     }
 }

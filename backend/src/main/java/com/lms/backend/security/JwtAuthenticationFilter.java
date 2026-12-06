@@ -1,5 +1,6 @@
 package com.lms.backend.security;
 
+import io.jsonwebtoken.Claims;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -37,24 +38,25 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         String header = request.getHeader("Authorization");
         if (header != null && header.startsWith("Bearer ")) {
             String token = header.substring(7).trim();
-            if (!token.isEmpty()
-                    && jwtTokenProvider.validateToken(token)
-                    && SecurityContextHolder.getContext().getAuthentication() == null) {
-                try {
-                    String email = jwtTokenProvider.getEmailFromToken(token);
-                    Integer tokenVersion = jwtTokenProvider.getTokenVersionFromToken(token);
-                    UserDetails userDetails = userDetailsService.loadUserByUsername(email);
-                    boolean versionMatches = !(userDetails instanceof LmsUserDetails lmsUser)
-                            || (tokenVersion != null && tokenVersion.intValue() == lmsUser.getTokenVersion());
-                    if (userDetails.isEnabled() && versionMatches) {
-                        UsernamePasswordAuthenticationToken authentication =
-                                new UsernamePasswordAuthenticationToken(
-                                        userDetails, null, userDetails.getAuthorities());
-                        authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
-                        SecurityContextHolder.getContext().setAuthentication(authentication);
+            if (!token.isEmpty() && SecurityContextHolder.getContext().getAuthentication() == null) {
+                Claims claims = jwtTokenProvider.parseVerifiedClaims(token);
+                String email = claims != null ? claims.getSubject() : null;
+                if (claims != null && email != null && !email.isBlank()) {
+                    try {
+                        Integer tokenVersion = claims.get("tv", Integer.class);
+                        UserDetails userDetails = userDetailsService.loadUserByUsername(email);
+                        boolean versionMatches = !(userDetails instanceof LmsUserDetails lmsUser)
+                                || (tokenVersion != null && tokenVersion.intValue() == lmsUser.getTokenVersion());
+                        if (userDetails.isEnabled() && versionMatches) {
+                            UsernamePasswordAuthenticationToken authentication =
+                                    new UsernamePasswordAuthenticationToken(
+                                            userDetails, null, userDetails.getAuthorities());
+                            authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
+                            SecurityContextHolder.getContext().setAuthentication(authentication);
+                        }
+                    } catch (UsernameNotFoundException ignored) {
+                        // Leave SecurityContext unauthenticated; entry point will handle protected routes
                     }
-                } catch (UsernameNotFoundException ignored) {
-                    // Leave SecurityContext unauthenticated; entry point will handle protected routes
                 }
             }
         }

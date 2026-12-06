@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useMemo } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
 import AppLayout from "@/app/layouts/AppLayout";
 import {
   Users,
@@ -19,6 +20,7 @@ import {
   BookOpen,
   Phone,
   Mail,
+  Trash2,
 } from "lucide-react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/components/ui/select";
 import {
@@ -33,12 +35,27 @@ import {
 import { Button } from "@/shared/components/ui/button";
 import { Input } from "@/shared/components/ui/input";
 import { Checkbox } from "@/shared/components/ui/checkbox";
+import ActionMenu from "@/shared/components/ui/action-menu";
+import DeleteDialog from "@/shared/components/DeleteDialog";
 import EmptyState from "@/shared/components/EmptyState";
 import UnsavedChangesDialog from "@/shared/components/form/UnsavedChangesDialog";
 import { toast } from "sonner";
+import { publishDataSync, subscribeDataSync } from "@/shared/utils/dataSync";
+import { getApiErrorMessage } from "@/shared/utils/apiError";
 import studentService from "@/features/student/services/studentService";
-import batchService from "@/features/batches/services/batchService";
-import courseService from "@/features/courses/services/courseService";
+import { queryKeys } from "@/shared/lib/queryClient";
+import {
+  useAuthScope,
+  useBatchesQuery,
+  useCoursesQuery,
+  useLearnerStatsQuery,
+} from "@/shared/hooks/usePortalQueries";
+import {
+  StatsRowSkeleton,
+  TableSkeleton,
+  QueryErrorState,
+  RefreshingPill,
+} from "@/shared/components/ui/data-states";
 
 function normalizeMobileInput(raw) {
   let digits = String(raw || "").replace(/[\s\-().]/g, "");
@@ -186,22 +203,61 @@ function AssignmentPickerSection({
 }
 
 export default function Learners() {
-  const [learners, setLearners] = useState([]);
-  const [allBatches, setAllBatches] = useState([]);
-  const [allCourses, setAllCourses] = useState([]);
-  const [stats, setStats] = useState({ total: 0, active: 0 });
-  const [loading, setLoading] = useState(true);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const scope = useAuthScope();
 
-  const [search, setSearch] = useState("");
-  const [batchFilter, setBatchFilter] = useState("all");
-  const [statusFilter, setStatusFilter] = useState("all");
-  const [page, setPage] = useState(0);
-  const [totalElements, setTotalElements] = useState(0);
-  const [totalPages, setTotalPages] = useState(0);
+  const search = searchParams.get("q") || "";
+  const batchFilter = searchParams.get("batch") || "all";
+  const statusFilter = searchParams.get("status") || "all";
+  const parsedPage = Number.parseInt(searchParams.get("page") || "0", 10);
+  const page = Number.isNaN(parsedPage) || parsedPage < 0 ? 0 : parsedPage;
   const pageSize = 10;
+
+  const [debouncedSearch, setDebouncedSearch] = useState(search);
+  useEffect(() => {
+    if (search === "" || search === debouncedSearch) {
+      setDebouncedSearch(search);
+      return undefined;
+    }
+    const timer = setTimeout(() => setDebouncedSearch(search), 220);
+    return () => clearTimeout(timer);
+  }, [search, debouncedSearch]);
+  const effectiveSearch = search === "" ? "" : debouncedSearch;
+
+  const updateFilters = useCallback(
+    (updates, options = { replace: false }) => {
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          Object.entries(updates).forEach(([key, value]) => {
+            if (
+              value == null ||
+              value === "" ||
+              value === "all" ||
+              (key === "page" && Number(value) <= 0)
+            ) {
+              next.delete(key);
+            } else {
+              next.set(key, String(value));
+            }
+          });
+          return next;
+        },
+        options
+      );
+    },
+    [setSearchParams]
+  );
 
   // Add modal state
   const [addOpen, setAddOpen] = useState(false);
+
+  useEffect(() => {
+    if (searchParams.get("action") === "add") {
+      setAddOpen(true);
+      updateFilters({ action: null }, { replace: true });
+    }
+  }, [searchParams, updateFilters]);
   const [savingAdd, setSavingAdd] = useState(false);
   const [addForm, setAddForm] = useState({
     name: "",
@@ -246,77 +302,103 @@ export default function Learners() {
   const [statusTarget, setStatusTarget] = useState(null);
   const [updatingStatus, setUpdatingStatus] = useState(false);
 
-  const loadMetadata = useCallback(async () => {
-    try {
-      const [batchesData, coursesData] = await Promise.all([
-        batchService.getBatches().catch(() => []),
-        courseService.getAllCourses().catch(() => []),
-      ]);
-      setAllBatches(Array.isArray(batchesData) ? batchesData : []);
-      setAllCourses(Array.isArray(coursesData) ? coursesData : []);
-    } catch {
-      /* ignore metadata errors */
-    }
-  }, []);
+  // Delete learner confirmation state
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deletingLearner, setDeletingLearner] = useState(false);
 
-  const loadLearners = useCallback(async () => {
-    setLoading(true);
-    try {
+  const batchesQuery = useBatchesQuery();
+  const coursesQuery = useCoursesQuery();
+  const learnerStatsQuery = useLearnerStatsQuery();
+
+  const learnersQuery = useQuery({
+    queryKey: queryKeys.learners(scope, {
+      q: effectiveSearch.trim(),
+      batch: batchFilter,
+      status: statusFilter,
+      page,
+      size: pageSize,
+    }),
+    queryFn: ({ signal }) => {
       const params = {
         page,
         size: pageSize,
         sortBy: "createdAt",
         sortDir: "desc",
       };
-      if (search.trim()) params.q = search.trim();
+      if (effectiveSearch.trim()) params.q = effectiveSearch.trim();
       if (batchFilter !== "all") params.batch = batchFilter;
       if (statusFilter !== "all") params.status = statusFilter;
+      return studentService.getStudents(params, { signal });
+    },
+    placeholderData: (prev) => prev,
+  });
 
-      const [res, statsRes] = await Promise.all([
-        studentService.getStudents(params),
-        studentService.getStudents({ all: true }).catch(() => null),
-      ]);
+  const allBatches = useMemo(
+    () => (Array.isArray(batchesQuery.data) ? batchesQuery.data : []),
+    [batchesQuery.data]
+  );
+  const allCourses = useMemo(
+    () => (Array.isArray(coursesQuery.data) ? coursesQuery.data : []),
+    [coursesQuery.data]
+  );
 
-      const pageData = res?.data;
-      if (pageData && Array.isArray(pageData.content)) {
-        setLearners(pageData.content);
-        setTotalElements(pageData.totalElements ?? pageData.content.length);
-        setTotalPages(pageData.totalPages ?? 1);
-      } else if (Array.isArray(pageData)) {
-        setLearners(pageData);
-        setTotalElements(pageData.length);
-        setTotalPages(1);
-      } else {
-        setLearners([]);
-        setTotalElements(0);
-        setTotalPages(0);
-      }
-
-      const allList = Array.isArray(statsRes?.data) ? statsRes.data : [];
-      setStats({
-        total: allList.length,
-        active: allList.filter((l) => l.active).length,
-        pendingSetup: allList.filter((l) => l.passwordSetupStatus === "PENDING_FIRST_LOGIN").length,
-        withBatches: allList.filter((l) => Array.isArray(l.batches) && l.batches.length > 0).length,
-      });
-    } catch (err) {
-      toast.error(err.response?.data?.message || "Unable to fetch learners directory.");
-      setLearners([]);
-    } finally {
-      setLoading(false);
+  const rawPageData = learnersQuery.data?.data;
+  const learners = useMemo(() => {
+    if (rawPageData && Array.isArray(rawPageData.content)) return rawPageData.content;
+    if (Array.isArray(rawPageData)) return rawPageData;
+    return [];
+  }, [rawPageData]);
+  const totalElements = useMemo(() => {
+    if (rawPageData && Array.isArray(rawPageData.content)) {
+      return rawPageData.totalElements ?? rawPageData.content.length;
     }
-  }, [page, pageSize, search, batchFilter, statusFilter]);
+    if (Array.isArray(rawPageData)) return rawPageData.length;
+    return 0;
+  }, [rawPageData]);
+  const totalPages = useMemo(() => {
+    if (rawPageData && Array.isArray(rawPageData.content)) {
+      return rawPageData.totalPages ?? 1;
+    }
+    if (Array.isArray(rawPageData)) return 1;
+    return 0;
+  }, [rawPageData]);
+
+  const stats = useMemo(() => {
+    const s = learnerStatsQuery.data?.data ?? learnerStatsQuery.data;
+    if (!s || typeof s !== "object") return null;
+    return {
+      total: s.totalStudents ?? s.total ?? 0,
+      active: s.activeStudents ?? s.active ?? 0,
+      pendingSetup: s.pendingSetup ?? 0,
+      withBatches: s.withBatches ?? 0,
+    };
+  }, [learnerStatsQuery.data]);
+
+  const loading = learnersQuery.isPending && learnersQuery.data === undefined;
+  const isError = learnersQuery.isError && learnersQuery.data === undefined;
+  const isStatsLoading = learnerStatsQuery.isPending && stats === null;
+  const isStatsError = learnerStatsQuery.isError && stats === null;
+  const isRefreshing =
+    (learnersQuery.isFetching || learnerStatsQuery.isFetching) && !loading;
+
+  const loadMetadata = useCallback(() => {
+    batchesQuery.refetch();
+    coursesQuery.refetch();
+  }, [batchesQuery, coursesQuery]);
+
+  const loadLearners = useCallback(() => {
+    learnersQuery.refetch();
+    learnerStatsQuery.refetch();
+  }, [learnersQuery, learnerStatsQuery]);
 
   useEffect(() => {
-    loadMetadata();
-  }, [loadMetadata]);
-
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      loadLearners();
-    }, 200);
-    return () => clearTimeout(timer);
-  }, [loadLearners]);
+    return subscribeDataSync(["students", "learners", "batches", "courses"], () => {
+      learnersQuery.refetch();
+      learnerStatsQuery.refetch();
+      batchesQuery.refetch();
+      coursesQuery.refetch();
+    });
+  }, [learnersQuery, learnerStatsQuery, batchesQuery, coursesQuery]);
 
   const toggleIdInList = (setter, id) => {
     setter((prev) => (prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]));
@@ -481,11 +563,12 @@ export default function Learners() {
       setAddBatchQuery("");
       setAddCourseQuery("");
       setAddOpen(false);
-      setPage(0);
+      updateFilters({ page: 0 });
       loadLearners();
       loadMetadata();
+      publishDataSync(["students", "learners", "batches", "courses", "dashboard"]);
     } catch (err) {
-      toast.error(err.response?.data?.message || "Failed to onboard learner.");
+      toast.error(getApiErrorMessage(err, "Failed to onboard learner."));
     } finally {
       setSavingAdd(false);
     }
@@ -520,8 +603,9 @@ export default function Learners() {
       setEditLearner(null);
       setEditInitial(null);
       loadLearners();
+      publishDataSync(["students", "learners", "batches", "dashboard"]);
     } catch (err) {
-      toast.error(err.response?.data?.message || "Failed to update learner.");
+      toast.error(getApiErrorMessage(err, "Failed to update learner."));
     } finally {
       setSavingEdit(false);
     }
@@ -538,8 +622,9 @@ export default function Learners() {
       setAssignTarget(null);
       loadLearners();
       loadMetadata();
+      publishDataSync(["students", "learners", "batches", "courses", "dashboard"]);
     } catch (err) {
-      toast.error(err.response?.data?.message || "Failed to update enrolments.");
+      toast.error(getApiErrorMessage(err, "Failed to update enrolments."));
     } finally {
       setSavingAssign(false);
     }
@@ -579,10 +664,37 @@ export default function Learners() {
       );
       setStatusTarget(null);
       loadLearners();
+      publishDataSync(["students", "learners", "dashboard"]);
     } catch (err) {
-      toast.error(err.response?.data?.message || "Failed to update account status.");
+      toast.error(getApiErrorMessage(err, "Failed to update account status."));
     } finally {
       setUpdatingStatus(false);
+    }
+  };
+
+  const handleConfirmDeleteLearner = async () => {
+    if (!deleteTarget) return;
+    setDeletingLearner(true);
+    try {
+      const deletedName = deleteTarget.name;
+      const deletedId = deleteTarget.id;
+      await studentService.deleteStudent(deletedId);
+      toast.success(`Deleted learner "${deletedName}" cleanly.`);
+      setDeleteTarget(null);
+      if (viewLearner?.id === deletedId) {
+        setViewLearner(null);
+      }
+      if (learners.length <= 1 && page > 0) {
+        updateFilters({ page: Math.max(0, page - 1) });
+      } else {
+        loadLearners();
+      }
+      loadMetadata();
+      publishDataSync(["students", "learners", "batches", "courses", "dashboard"]);
+    } catch (err) {
+      toast.error(getApiErrorMessage(err, "Failed to delete learner."));
+    } finally {
+      setDeletingLearner(false);
     }
   };
 
@@ -644,56 +756,63 @@ export default function Learners() {
               Onboard corporate learners, manage batch and direct course enrolments, and control account access.
             </p>
           </div>
-          <Button
-            onClick={() => setAddOpen(true)}
-            className="bg-[#6C1D5F] hover:bg-[#4A1E47] text-white text-xs font-bold h-9 px-4 cursor-pointer shrink-0"
-          >
-            <UserPlus size={14} className="mr-1.5" /> Add Learner
-          </Button>
+          <div className="flex items-center gap-2.5 shrink-0">
+            <RefreshingPill refreshing={isRefreshing} />
+            <Button
+              onClick={() => setAddOpen(true)}
+              className="bg-[#6C1D5F] hover:bg-[#4A1E47] text-white text-xs font-bold h-9 px-4 cursor-pointer shrink-0"
+            >
+              <UserPlus size={14} className="mr-1.5" /> Add Learner
+            </Button>
+          </div>
         </div>
 
         {/* Summary KPIs */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          <div className="bg-white border border-slate-200 rounded-xl p-4 flex items-center justify-between shadow-xs">
-            <div>
-              <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Total Learners</p>
-              <p className="text-2xl font-black text-slate-900 mt-1">{stats.total || 0}</p>
+        {isStatsLoading ? (
+          <StatsRowSkeleton count={4} className="grid-cols-1 sm:grid-cols-2 lg:grid-cols-4" />
+        ) : !isStatsError && stats ? (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="bg-white border border-slate-200 rounded-xl p-4 flex items-center justify-between shadow-xs">
+              <div>
+                <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Total Learners</p>
+                <p className="text-2xl font-black text-slate-900 mt-1">{stats.total || 0}</p>
+              </div>
+              <div className="w-10 h-10 rounded-lg bg-[#6C1D5F]/10 text-[#6C1D5F] flex items-center justify-center">
+                <Users size={18} />
+              </div>
             </div>
-            <div className="w-10 h-10 rounded-lg bg-[#6C1D5F]/10 text-[#6C1D5F] flex items-center justify-center">
-              <Users size={18} />
-            </div>
-          </div>
 
-          <div className="bg-white border border-slate-200 rounded-xl p-4 flex items-center justify-between shadow-xs">
-            <div>
-              <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Active Accounts</p>
-              <p className="text-2xl font-black text-emerald-700 mt-1">{stats.active || 0}</p>
+            <div className="bg-white border border-slate-200 rounded-xl p-4 flex items-center justify-between shadow-xs">
+              <div>
+                <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Active Accounts</p>
+                <p className="text-2xl font-black text-emerald-700 mt-1">{stats.active || 0}</p>
+              </div>
+              <div className="w-10 h-10 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center">
+                <ShieldCheck size={18} />
+              </div>
             </div>
-            <div className="w-10 h-10 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center">
-              <ShieldCheck size={18} />
-            </div>
-          </div>
 
-          <div className="bg-white border border-slate-200 rounded-xl p-4 flex items-center justify-between shadow-xs">
-            <div>
-              <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Pending Password Setup</p>
-              <p className="text-2xl font-black text-amber-700 mt-1">{stats.pendingSetup || 0}</p>
+            <div className="bg-white border border-slate-200 rounded-xl p-4 flex items-center justify-between shadow-xs">
+              <div>
+                <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Pending Password Setup</p>
+                <p className="text-2xl font-black text-amber-700 mt-1">{stats.pendingSetup || 0}</p>
+              </div>
+              <div className="w-10 h-10 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center">
+                <KeyRound size={18} />
+              </div>
             </div>
-            <div className="w-10 h-10 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center">
-              <KeyRound size={18} />
-            </div>
-          </div>
 
-          <div className="bg-white border border-slate-200 rounded-xl p-4 flex items-center justify-between shadow-xs">
-            <div>
-              <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Batch Enrolled</p>
-              <p className="text-2xl font-black text-indigo-700 mt-1">{stats.withBatches || 0}</p>
-            </div>
-            <div className="w-10 h-10 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center">
-              <Layers size={18} />
+            <div className="bg-white border border-slate-200 rounded-xl p-4 flex items-center justify-between shadow-xs">
+              <div>
+                <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Batch Enrolled</p>
+                <p className="text-2xl font-black text-indigo-700 mt-1">{stats.withBatches || 0}</p>
+              </div>
+              <div className="w-10 h-10 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center">
+                <Layers size={18} />
+              </div>
             </div>
           </div>
-        </div>
+        ) : null}
 
         {/* Filter & Search Toolbar */}
         <div className="bg-white border border-slate-200 rounded-xl shadow-xs overflow-hidden">
@@ -703,8 +822,7 @@ export default function Learners() {
               <Input
                 value={search}
                 onChange={(e) => {
-                  setSearch(e.target.value);
-                  setPage(0);
+                  updateFilters({ q: e.target.value, page: 0 }, { replace: true });
                 }}
                 placeholder="Search by name, email, phone, or ID..."
                 className="pl-9 h-9 text-xs bg-slate-50 border-slate-200"
@@ -714,8 +832,7 @@ export default function Learners() {
             <Select
               value={batchFilter}
               onValueChange={(val) => {
-                setBatchFilter(val);
-                setPage(0);
+                updateFilters({ batch: val, page: 0 });
               }}
             >
               <SelectTrigger className="w-full sm:w-48 h-9 text-xs bg-slate-50 border-slate-200 font-semibold">
@@ -734,8 +851,7 @@ export default function Learners() {
             <Select
               value={statusFilter}
               onValueChange={(val) => {
-                setStatusFilter(val);
-                setPage(0);
+                updateFilters({ status: val, page: 0 });
               }}
             >
               <SelectTrigger className="w-full sm:w-40 h-9 text-xs bg-slate-50 border-slate-200 font-semibold">
@@ -747,12 +863,35 @@ export default function Learners() {
                 <SelectItem value="Inactive">Inactive</SelectItem>
               </SelectContent>
             </Select>
+
+            {(search || batchFilter !== "all" || statusFilter !== "all") && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => updateFilters({ q: null, batch: null, status: null, page: 0 })}
+                className="h-9 text-xs font-bold text-[#6C1D5F] border-slate-200 cursor-pointer"
+              >
+                Clear Filters
+              </Button>
+            )}
           </div>
 
           {/* Learners Table */}
           {loading ? (
-            <div className="p-12 text-center text-xs text-slate-400 font-semibold">
-              Loading learners directory...
+            <div className="p-4">
+              <TableSkeleton rows={6} columns={8} />
+            </div>
+          ) : isError ? (
+            <div className="p-6">
+              <QueryErrorState
+                title="Unable to load learners directory"
+                message={getApiErrorMessage(learnersQuery.error, "We couldn't retrieve the learners directory right now.")}
+                onRetry={() => {
+                  learnersQuery.refetch();
+                  learnerStatsQuery.refetch();
+                }}
+              />
             </div>
           ) : learners.length === 0 ? (
             <div className="p-10">
@@ -881,65 +1020,51 @@ export default function Learners() {
                             {formatDate(learner.registrationDate)}
                           </td>
                           <td className="px-4 py-3.5 text-right">
-                            <div className="inline-flex items-center justify-end gap-1">
-                              <button
-                                type="button"
-                                onClick={() => handleOpenView(learner)}
-                                title="View profile & audit"
-                                aria-label={`View ${learner.name}`}
-                                className="p-1.5 rounded-md text-slate-500 hover:text-[#6C1D5F] hover:bg-slate-100 cursor-pointer"
-                              >
-                                <Eye size={14} />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => handleOpenEdit(learner)}
-                                title="Edit learner"
-                                aria-label={`Edit ${learner.name}`}
-                                className="p-1.5 rounded-md text-slate-500 hover:text-[#6C1D5F] hover:bg-slate-100 cursor-pointer"
-                              >
-                                <Edit2 size={14} />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => handleOpenAssign(learner)}
-                                title="Assign batches & courses"
-                                aria-label={`Assign courses to ${learner.name}`}
-                                className="p-1.5 rounded-md text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 cursor-pointer"
-                              >
-                                <BookOpen size={14} />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => setResetConfirmTarget(learner)}
-                                title={
-                                  learner.passwordSetupStatus === "NO_LOGIN"
-                                    ? "Provision login & temporary password"
-                                    : "Reset password"
-                                }
-                                aria-label={
-                                  learner.passwordSetupStatus === "NO_LOGIN"
-                                    ? `Provision login for ${learner.name}`
-                                    : `Reset password for ${learner.name}`
-                                }
-                                className="p-1.5 rounded-md text-slate-500 hover:text-amber-600 hover:bg-amber-50 cursor-pointer"
-                              >
-                                <KeyRound size={14} />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => setStatusTarget(learner)}
-                                title={learner.active ? "Deactivate learner" : "Activate learner"}
-                                aria-label={`${learner.active ? "Deactivate" : "Activate"} ${learner.name}`}
-                                className={`p-1.5 rounded-md cursor-pointer ${
-                                  learner.active
-                                    ? "text-slate-500 hover:text-rose-600 hover:bg-rose-50"
-                                    : "text-emerald-600 hover:bg-emerald-50"
-                                }`}
-                              >
-                                <Power size={14} />
-                              </button>
-                            </div>
+                            <ActionMenu
+                              label={`Actions for ${learner.name}`}
+                              items={[
+                                {
+                                  id: "view",
+                                  label: "View Details",
+                                  icon: Eye,
+                                  onSelect: () => handleOpenView(learner),
+                                },
+                                {
+                                  id: "edit",
+                                  label: "Edit",
+                                  icon: Edit2,
+                                  onSelect: () => handleOpenEdit(learner),
+                                },
+                                {
+                                  id: "enrolments",
+                                  label: "Manage Enrolments",
+                                  icon: BookOpen,
+                                  onSelect: () => handleOpenAssign(learner),
+                                },
+                                {
+                                  id: "reset-password",
+                                  label:
+                                    learner.passwordSetupStatus === "NO_LOGIN"
+                                      ? "Provision Login"
+                                      : "Reset Password",
+                                  icon: KeyRound,
+                                  onSelect: () => setResetConfirmTarget(learner),
+                                },
+                                {
+                                  id: "toggle-status",
+                                  label: learner.active ? "Deactivate" : "Activate",
+                                  icon: Power,
+                                  onSelect: () => setStatusTarget(learner),
+                                },
+                                {
+                                  id: "delete",
+                                  label: "Delete Learner",
+                                  icon: Trash2,
+                                  destructive: true,
+                                  onSelect: () => setDeleteTarget(learner),
+                                },
+                              ]}
+                            />
                           </td>
                         </tr>
                       );
@@ -960,7 +1085,7 @@ export default function Learners() {
                     variant="outline"
                     size="sm"
                     disabled={page === 0}
-                    onClick={() => setPage((p) => Math.max(0, p - 1))}
+                    onClick={() => updateFilters({ page: Math.max(0, page - 1) })}
                     className="h-8 text-xs cursor-pointer"
                   >
                     Previous
@@ -973,7 +1098,7 @@ export default function Learners() {
                     variant="outline"
                     size="sm"
                     disabled={page + 1 >= totalPages}
-                    onClick={() => setPage((p) => p + 1)}
+                    onClick={() => updateFilters({ page: page + 1 })}
                     className="h-8 text-xs cursor-pointer"
                   >
                     Next
@@ -1450,7 +1575,18 @@ export default function Learners() {
               </div>
             </DialogBody>
           )}
-          <DialogFooter className="px-6 py-4 border-t border-slate-100 bg-slate-50/80">
+          <DialogFooter className="px-6 py-4 border-t border-slate-100 bg-slate-50/80 flex-wrap sm:justify-between gap-2">
+            {viewLearner && (
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setDeleteTarget(viewLearner)}
+                className="h-9 px-4 border-rose-200 text-rose-600 hover:bg-rose-50 hover:text-rose-700 font-semibold cursor-pointer"
+              >
+                <Trash2 size={14} className="mr-1.5" />
+                Delete Learner
+              </Button>
+            )}
             <Button type="button" onClick={() => setViewLearner(null)} className="h-9 px-5 bg-[#6C1D5F] hover:bg-[#4A1E47] text-white font-semibold cursor-pointer">
               Close
             </Button>
@@ -1566,6 +1702,26 @@ export default function Learners() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <DeleteDialog
+        show={Boolean(deleteTarget)}
+        title="Delete Learner Account?"
+        message="This permanently removes the learner profile, revokes all login access, detaches batch memberships, and cleans up their course enrolments, progress records, submissions, and quiz attempts. This action cannot be undone. Use Deactivate instead if you need to keep historical records."
+        itemName={
+          deleteTarget
+            ? `${deleteTarget.name} (${deleteTarget.email})${
+                (deleteTarget.batches?.length || deleteTarget.assignedCourses?.length)
+                  ? ` · ${deleteTarget.batches?.length || 0} batch${(deleteTarget.batches?.length || 0) === 1 ? "" : "es"}, ${deleteTarget.assignedCourses?.length || 0} enrolled course${(deleteTarget.assignedCourses?.length || 0) === 1 ? "" : "s"}`
+                  : ""
+              }`
+            : ""
+        }
+        deleting={deletingLearner}
+        onCancel={() => {
+          if (!deletingLearner) setDeleteTarget(null);
+        }}
+        onConfirm={handleConfirmDeleteLearner}
+      />
 
       <UnsavedChangesDialog
         open={Boolean(discardTarget)}

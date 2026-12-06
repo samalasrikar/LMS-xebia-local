@@ -223,6 +223,16 @@ public class StudentController {
         return ResponseEntity.ok(new com.lms.backend.common.ApiResponse<>(learnerManagementService.getPasswordResetAudits(id)));
     }
 
+    @DeleteMapping("/api/students/{id}")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<com.lms.backend.common.ApiResponse<Boolean>> deleteStudent(@PathVariable @NonNull String id) {
+        boolean deleted = learnerManagementService.deleteLearner(id);
+        if (deleted) {
+            return ResponseEntity.ok(new com.lms.backend.common.ApiResponse<>(true));
+        }
+        return ResponseEntity.status(HttpStatus.NOT_FOUND).build();
+    }
+
     public record BatchAssignmentRequest(List<String> batchIds) {}
 
     public record CourseAssignmentRequest(List<Long> courseIds) {}

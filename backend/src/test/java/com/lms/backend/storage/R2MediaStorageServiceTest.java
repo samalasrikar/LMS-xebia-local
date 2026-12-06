@@ -10,6 +10,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.io.ByteArrayInputStream;
+import java.io.FilterInputStream;
 import java.io.InputStream;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
@@ -33,6 +34,7 @@ import com.lms.backend.storage.MediaStorageModels.PresignedUploadResponse;
 import com.lms.backend.storage.MediaStorageModels.StoredMediaResult;
 
 import software.amazon.awssdk.core.ResponseInputStream;
+import software.amazon.awssdk.core.exception.SdkClientException;
 import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.http.AbortableInputStream;
 import software.amazon.awssdk.http.SdkHttpFullRequest;
@@ -107,6 +109,41 @@ class R2MediaStorageServiceTest {
         assertEquals("/uploads/clip.mp4", result.url());
         assertEquals("uploads/clip.mp4", result.objectKey());
         assertEquals("r2", result.storageProvider());
+    }
+
+    @Test
+    void store_allowsMultiPassReadsForNonMarkableServletStreamsExceedingMarkLimit() throws Exception {
+        byte[] payload = new byte[256 * 1024];
+        for (int i = 0; i < payload.length; i++) {
+            payload[i] = (byte) (i & 0xFF);
+        }
+        InputStream nonMarkableStream = new FilterInputStream(new ByteArrayInputStream(payload)) {
+            @Override
+            public boolean markSupported() {
+                return false;
+            }
+        };
+
+        when(s3Client.putObject(any(PutObjectRequest.class), any(RequestBody.class))).thenAnswer(inv -> {
+            RequestBody body = inv.getArgument(1);
+            // Simulate AWS SDK two-pass read: (1) SigV4 SHA-256 / checksum, (2) HTTP PUT body
+            try (InputStream pass1 = body.contentStreamProvider().newStream()) {
+                assertArrayEquals(payload, pass1.readAllBytes());
+            }
+            try (InputStream pass2 = body.contentStreamProvider().newStream()) {
+                assertArrayEquals(payload, pass2.readAllBytes());
+            }
+            return PutObjectResponse.builder().build();
+        });
+
+        StoredMediaResult result = r2Service.store("banner.png", nonMarkableStream, payload.length, "image/png");
+        assertEquals(payload.length, result.size());
+        assertEquals("uploads/banner.png", result.objectKey());
+
+        when(s3Client.putObject(any(PutObjectRequest.class), any(RequestBody.class)))
+                .thenThrow(SdkClientException.create("R2 unreachable"));
+        assertThrows(MediaStorageException.class, () ->
+                r2Service.store("banner.png", new ByteArrayInputStream(payload), payload.length, "image/png"));
     }
 
     @Test

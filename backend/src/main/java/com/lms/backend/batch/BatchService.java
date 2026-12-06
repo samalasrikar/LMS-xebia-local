@@ -18,6 +18,7 @@ import jakarta.persistence.criteria.Join;
 import jakarta.persistence.criteria.Predicate;
 import jakarta.persistence.criteria.Root;
 import jakarta.persistence.criteria.Subquery;
+import org.hibernate.Hibernate;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -208,6 +209,12 @@ public class BatchService {
 
         List<Long> requestedCourseIds = resolveCourseIdsForMutation(batch.getCourseIds(), batch.getCourse());
         List<Long> validCourseIds = enrolmentService.validateAndDistinctCourseIds(requestedCourseIds);
+        trainerAssignmentService.validateProposedBatchStateForBatchMutation(
+                Objects.requireNonNull(batch.getId()),
+                validCourseIds,
+                deduplicatedStudentIds,
+                deduplicatedStudentIds,
+                batch.getCourseTrainers());
         updateCourseDisplaySummary(batch, validCourseIds);
 
         Batch saved = batchRepository.saveAndFlush(batch);
@@ -297,6 +304,20 @@ public class BatchService {
             }
         }
 
+        Set<String> prevStudentSet = new LinkedHashSet<>(previousStudentIds);
+        List<String> newlyAddedStudentIds = new ArrayList<>();
+        for (String sid : nextStudentIds) {
+            if (sid != null && !prevStudentSet.contains(sid)) {
+                newlyAddedStudentIds.add(sid);
+            }
+        }
+        trainerAssignmentService.validateProposedBatchStateForBatchMutation(
+                id,
+                validCourseIds,
+                nextStudentIds,
+                newlyAddedStudentIds,
+                updatedBatch.getCourseTrainers());
+
         Batch saved = batchRepository.saveAndFlush(existing);
         enrolmentService.setBatchCoursesAndSync(id, validCourseIds, previousStudentIds, nextStudentIds);
         if (updatedBatch.getCourseTrainers() != null) {
@@ -328,6 +349,29 @@ public class BatchService {
 
     @Transactional(readOnly = true)
     public Map<String, Object> getBatchStats() {
+        LmsUserDetails currentUser = AuthContextUtils.getCurrentUser().orElse(null);
+        boolean isScopedRole = currentUser != null && (AuthContextUtils.isTrainer() || AuthContextUtils.isStudent());
+        if (!isScopedRole) {
+            long total = 0L;
+            long active = 0L;
+            long completed = 0L;
+            long upcoming = 0L;
+            List<Object[]> rows = batchRepository.findBatchStatusAggregates();
+            if (!rows.isEmpty() && rows.get(0) != null && rows.get(0).length >= 4) {
+                Object[] row = rows.get(0);
+                total = row[0] instanceof Number n ? n.longValue() : 0L;
+                active = row[1] instanceof Number n ? n.longValue() : 0L;
+                completed = row[2] instanceof Number n ? n.longValue() : 0L;
+                upcoming = row[3] instanceof Number n ? n.longValue() : 0L;
+            }
+            Map<String, Object> stats = new LinkedHashMap<>();
+            stats.put("totalBatches", total);
+            stats.put("activeBatches", active);
+            stats.put("upcomingBatches", upcoming);
+            stats.put("completedBatches", completed);
+            return stats;
+        }
+
         Specification<Batch> baseSpec = getSpec(null, null);
         Map<String, Object> stats = new LinkedHashMap<>();
         stats.put("totalBatches", batchRepository.count(baseSpec));
@@ -459,6 +503,9 @@ public class BatchService {
             if (batch == null || batch.getId() == null) {
                 continue;
             }
+            if (batch.getStudentIds() != null) {
+                Hibernate.initialize(batch.getStudentIds());
+            }
             List<Long> rawBatchCourses = courseIdsByBatch.getOrDefault(batch.getId(), List.of());
             Map<Long, List<TrainerAssignment>> byCourse =
                     assignmentsByBatchCourse.getOrDefault(batch.getId(), Map.of());
@@ -490,6 +537,7 @@ public class BatchService {
             Set<String> distinctBatchTrainerIds = new LinkedHashSet<>();
             Set<String> distinctBatchTrainerNames = new LinkedHashSet<>();
             int unassignedCourses = 0;
+            int conflictCourses = 0;
 
             for (Long cid : visibleCourseIds) {
                 String title = titleById.getOrDefault(cid, "Course #" + cid);
@@ -498,12 +546,16 @@ public class BatchService {
 
                 List<TrainerAssignment> courseAssignments = byCourse.getOrDefault(cid, List.of());
                 List<Batch.TrainerSummary> trainersForCourse = new ArrayList<>(courseAssignments.size());
+                Set<String> courseTrainerIds = new LinkedHashSet<>();
                 for (TrainerAssignment ta : courseAssignments) {
                     Trainer tr = trainerById.get(ta.getTrainerId());
                     String trName = tr != null && tr.getName() != null ? tr.getName() : ta.getTrainerId();
                     String trEmail = tr != null ? tr.getEmail() : null;
                     trainersForCourse.add(new Batch.TrainerSummary(ta.getTrainerId(), trName, trEmail));
                     distinctBatchTrainerIds.add(ta.getTrainerId());
+                    if (ta.getTrainerId() != null) {
+                        courseTrainerIds.add(ta.getTrainerId());
+                    }
                     if (trName != null && !trName.isBlank()) {
                         distinctBatchTrainerNames.add(trName);
                     }
@@ -513,6 +565,8 @@ public class BatchService {
                         String.CASE_INSENSITIVE_ORDER));
                 if (trainersForCourse.isEmpty()) {
                     unassignedCourses++;
+                } else if (courseTrainerIds.size() > 1) {
+                    conflictCourses++;
                 }
                 courseTrainerList.add(new Batch.TrainerCourseSummary(cid, title, trainersForCourse));
             }
@@ -528,6 +582,7 @@ public class BatchService {
             batch.setCourseTrainerSummaries(courseTrainerList);
             batch.setAssignedTrainerCount(distinctBatchTrainerIds.size());
             batch.setUnassignedCourseCount(unassignedCourses);
+            batch.setConflictCourseCount(conflictCourses);
             if (trainerView || !titles.isEmpty()) {
                 batch.setCourse(String.join(", ", titles));
             }

@@ -62,7 +62,10 @@ export default function CurriculumSidebar({
   handleDuplicateBlock,
   handleMoveModule,
   handleMoveSubModule,
+  handleMoveBlock,
   loadCurriculumData,
+  canEdit = true,
+  isAdmin = true,
   className = "",
 }) {
   return (
@@ -82,16 +85,18 @@ export default function CurriculumSidebar({
             >
               <RefreshCw className={`size-3.5 ${loadingCurriculum ? 'animate-spin' : ''}`} />
             </Button>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              onClick={() => openCourseDialog()}
-              title="Add Course"
-              aria-label="Add Course"
-              className="text-slate-500 hover:text-[#6C1D5F] hover:bg-slate-100 rounded-md cursor-pointer"
-            >
-              <Plus className="size-3.5" />
-            </Button>
+            {isAdmin && (
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                onClick={() => openCourseDialog()}
+                title="Add Course"
+                aria-label="Add Course"
+                className="text-slate-500 hover:text-[#6C1D5F] hover:bg-slate-100 rounded-md cursor-pointer"
+              >
+                <Plus className="size-3.5" />
+              </Button>
+            )}
           </div>
         </div>
         <div className="relative">
@@ -193,31 +198,37 @@ export default function CurriculumSidebar({
                       {c.status || "Draft"}
                     </span>
 
-                    {/* Course context menu */}
-                    <div className="opacity-0 group-hover/course:opacity-100 transition-opacity shrink-0">
-                      <ShadcnDropdownMenu>
-                        <ShadcnDropdownMenuTrigger asChild>
-                          <button
-                            onClick={(e) => e.stopPropagation()}
-                            className="w-5 h-5 flex items-center justify-center rounded text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors"
-                          >
-                            <MoreHorizontal size={11} />
-                          </button>
-                        </ShadcnDropdownMenuTrigger>
-                        <ShadcnDropdownMenuContent className="text-[12px] min-w-[170px] z-50">
-                          <ShadcnDropdownMenuItem onClick={() => openAddModuleModal(c.id)}>
-                            <Plus size={12} className="mr-2" /> Add Module
-                          </ShadcnDropdownMenuItem>
-                          <ShadcnDropdownMenuItem onClick={() => handleDuplicateCourse(c)}>
-                            <Copy size={11} className="mr-2" /> Duplicate Course
-                          </ShadcnDropdownMenuItem>
-                          <ShadcnDropdownMenuSeparator />
-                          <ShadcnDropdownMenuItem onClick={openCourseDialog}>
-                            <MoveRight size={12} className="mr-2" /> Switch Course
-                          </ShadcnDropdownMenuItem>
-                        </ShadcnDropdownMenuContent>
-                      </ShadcnDropdownMenu>
-                    </div>
+            {/* Course context menu */}
+                    {(isAdmin || !isAdmin) && (
+                      <div className="opacity-0 group-hover/course:opacity-100 transition-opacity shrink-0">
+                        <ShadcnDropdownMenu modal={false}>
+                          <ShadcnDropdownMenuTrigger asChild>
+                            <button
+                              onClick={(e) => e.stopPropagation()}
+                              className="w-5 h-5 flex items-center justify-center rounded text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors"
+                            >
+                              <MoreHorizontal size={11} />
+                            </button>
+                          </ShadcnDropdownMenuTrigger>
+                          <ShadcnDropdownMenuContent className="text-[12px] min-w-[170px] z-50">
+                            {canEdit && (
+                              <ShadcnDropdownMenuItem onClick={() => openAddModuleModal(c.id)}>
+                                <Plus size={12} className="mr-2" /> Add Module
+                              </ShadcnDropdownMenuItem>
+                            )}
+                            {isAdmin && (
+                              <ShadcnDropdownMenuItem onClick={() => handleDuplicateCourse(c)}>
+                                <Copy size={11} className="mr-2" /> Duplicate Course
+                              </ShadcnDropdownMenuItem>
+                            )}
+                            {(canEdit || isAdmin) && <ShadcnDropdownMenuSeparator />}
+                            <ShadcnDropdownMenuItem onClick={openCourseDialog}>
+                              <MoveRight size={12} className="mr-2" /> Switch Course
+                            </ShadcnDropdownMenuItem>
+                          </ShadcnDropdownMenuContent>
+                        </ShadcnDropdownMenu>
+                      </div>
+                    )}
                   </div>
 
                   {/* ── Course children (only when expanded) ── */}
@@ -230,7 +241,7 @@ export default function CurriculumSidebar({
                             <Search size={16} className="mx-auto mb-1.5 text-slate-300" />
                             <p className="text-[11px] text-slate-400">No results for "{treeSearch}"</p>
                           </div>
-                        ) : (
+                        ) : canEdit ? (
                           <div className="pl-3 py-3">
                             <button
                               onClick={() => openAddModuleModal(c.id)}
@@ -239,6 +250,8 @@ export default function CurriculumSidebar({
                               <Plus size={11} /> Add first module
                             </button>
                           </div>
+                        ) : (
+                          <p className="pl-4 py-3 text-[11px] text-slate-400 italic">No modules authored yet.</p>
                         )
                       ) : (
                         filteredModules.map((mod) => {
@@ -291,56 +304,58 @@ export default function CurriculumSidebar({
                                 </span>
 
                                 {/* Hover quick actions — Add Sub-module + context menu */}
-                                <div className="opacity-0 group-hover/mod:opacity-100 flex items-center gap-0.5 transition-opacity shrink-0">
-                                  {/* Quick "+" → Add Sub-module */}
-                                  <button
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      openAddSubModuleDrawer(mod.id);
-                                    }}
-                                    className="w-5 h-5 flex items-center justify-center rounded text-slate-400 hover:text-[#6C1D5F] hover:bg-[#6C1D5F]/8 transition-colors"
-                                    title="Add Sub-module"
-                                  >
-                                    <Plus size={10} />
-                                  </button>
+                                {canEdit && (
+                                  <div className="opacity-0 group-hover/mod:opacity-100 flex items-center gap-0.5 transition-opacity shrink-0">
+                                    {/* Quick "+" → Add Sub-module */}
+                                    <button
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        openAddSubModuleDrawer(mod.id);
+                                      }}
+                                      className="w-5 h-5 flex items-center justify-center rounded text-slate-400 hover:text-[#6C1D5F] hover:bg-[#6C1D5F]/8 transition-colors"
+                                      title="Add Sub-module"
+                                    >
+                                      <Plus size={10} />
+                                    </button>
 
-                                  {/* Module context menu */}
-                                  <ShadcnDropdownMenu>
-                                    <ShadcnDropdownMenuTrigger asChild>
-                                      <button
-                                        onClick={(e) => e.stopPropagation()}
-                                        className="w-5 h-5 flex items-center justify-center rounded text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors"
-                                      >
-                                        <MoreHorizontal size={10} />
-                                      </button>
-                                    </ShadcnDropdownMenuTrigger>
-                                    <ShadcnDropdownMenuContent className="text-[12px] min-w-[175px] z-50">
-                                      <ShadcnDropdownMenuItem onClick={() => openEditModuleModal(mod)}>
-                                        <Edit size={11} className="mr-2" /> Rename Module
-                                      </ShadcnDropdownMenuItem>
-                                      <ShadcnDropdownMenuItem onClick={() => openAddSubModuleDrawer(mod.id)}>
-                                        <Layers size={11} className="mr-2" /> Add Sub-module
-                                      </ShadcnDropdownMenuItem>
-                                      <ShadcnDropdownMenuItem onClick={() => handleDuplicateModule(mod)}>
-                                        <Copy size={11} className="mr-2" /> Duplicate Module
-                                      </ShadcnDropdownMenuItem>
-                                      <ShadcnDropdownMenuSeparator />
-                                      <ShadcnDropdownMenuItem onClick={() => handleMoveModule(mod, "up")}>
-                                        <ArrowUp size={11} className="mr-2" /> Move Up
-                                      </ShadcnDropdownMenuItem>
-                                      <ShadcnDropdownMenuItem onClick={() => handleMoveModule(mod, "down")}>
-                                        <ArrowDown size={11} className="mr-2" /> Move Down
-                                      </ShadcnDropdownMenuItem>
-                                      <ShadcnDropdownMenuSeparator />
-                                      <ShadcnDropdownMenuItem
-                                        onClick={() => requestDelete("module", mod)}
-                                        className="text-red-600 focus:text-red-600"
-                                      >
-                                        <Trash2 size={11} className="mr-2" /> Delete Module
-                                      </ShadcnDropdownMenuItem>
-                                    </ShadcnDropdownMenuContent>
-                                  </ShadcnDropdownMenu>
-                                </div>
+                                    {/* Module context menu */}
+                                    <ShadcnDropdownMenu modal={false}>
+                                      <ShadcnDropdownMenuTrigger asChild>
+                                        <button
+                                          onClick={(e) => e.stopPropagation()}
+                                          className="w-5 h-5 flex items-center justify-center rounded text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors"
+                                        >
+                                          <MoreHorizontal size={10} />
+                                        </button>
+                                      </ShadcnDropdownMenuTrigger>
+                                      <ShadcnDropdownMenuContent className="text-[12px] min-w-[175px] z-50">
+                                        <ShadcnDropdownMenuItem onClick={() => openEditModuleModal(mod)}>
+                                          <Edit size={11} className="mr-2" /> Rename Module
+                                        </ShadcnDropdownMenuItem>
+                                        <ShadcnDropdownMenuItem onClick={() => openAddSubModuleDrawer(mod.id)}>
+                                          <Layers size={11} className="mr-2" /> Add Sub-module
+                                        </ShadcnDropdownMenuItem>
+                                        <ShadcnDropdownMenuItem onClick={() => handleDuplicateModule(mod)}>
+                                          <Copy size={11} className="mr-2" /> Duplicate Module
+                                        </ShadcnDropdownMenuItem>
+                                        <ShadcnDropdownMenuSeparator />
+                                        <ShadcnDropdownMenuItem onClick={() => handleMoveModule(mod, "up")}>
+                                          <ArrowUp size={11} className="mr-2" /> Move Up
+                                        </ShadcnDropdownMenuItem>
+                                        <ShadcnDropdownMenuItem onClick={() => handleMoveModule(mod, "down")}>
+                                          <ArrowDown size={11} className="mr-2" /> Move Down
+                                        </ShadcnDropdownMenuItem>
+                                        <ShadcnDropdownMenuSeparator />
+                                        <ShadcnDropdownMenuItem
+                                          onClick={() => requestDelete("module", mod)}
+                                          className="text-red-600 focus:text-red-600"
+                                        >
+                                          <Trash2 size={11} className="mr-2" /> Delete Module
+                                        </ShadcnDropdownMenuItem>
+                                      </ShadcnDropdownMenuContent>
+                                    </ShadcnDropdownMenu>
+                                  </div>
+                                )}
                               </div>
 
                               {/* ── Module children (animated expand) ── */}
@@ -422,46 +437,48 @@ export default function CurriculumSidebar({
                                           )}
 
                                           {/* Sub-module context menu */}
-                                          <div className={`flex items-center gap-0.5 shrink-0 transition-opacity ${
-                                            isActive ? "opacity-100" : "opacity-0 group-hover/sub:opacity-100"
-                                          }`}>
-                                            <ShadcnDropdownMenu>
-                                              <ShadcnDropdownMenuTrigger asChild>
-                                                <button
-                                                  onClick={e => e.stopPropagation()}
-                                                  className={`w-5 h-5 flex items-center justify-center rounded transition-colors ${
-                                                    isActive
-                                                      ? "text-white/70 hover:text-white hover:bg-white/20"
-                                                      : "text-slate-400 hover:text-slate-600 hover:bg-slate-100"
-                                                  }`}
-                                                >
-                                                  <MoreHorizontal size={10} />
-                                                </button>
-                                              </ShadcnDropdownMenuTrigger>
-                                              <ShadcnDropdownMenuContent className="text-[12px] min-w-[175px] z-50">
-                                                <ShadcnDropdownMenuItem onClick={() => openEditSubModuleDrawer(sub)}>
-                                                  <Edit size={11} className="mr-2" /> Edit Sub-module
-                                                </ShadcnDropdownMenuItem>
-                                                <ShadcnDropdownMenuItem onClick={() => handleDuplicateSubModule(sub)}>
-                                                  <Copy size={11} className="mr-2" /> Duplicate Sub-module
-                                                </ShadcnDropdownMenuItem>
-                                                <ShadcnDropdownMenuSeparator />
-                                                <ShadcnDropdownMenuItem onClick={() => handleMoveSubModule(sub, "up")}>
-                                                  <ArrowUp size={11} className="mr-2" /> Move Up
-                                                </ShadcnDropdownMenuItem>
-                                                <ShadcnDropdownMenuItem onClick={() => handleMoveSubModule(sub, "down")}>
-                                                  <ArrowDown size={11} className="mr-2" /> Move Down
-                                                </ShadcnDropdownMenuItem>
-                                                <ShadcnDropdownMenuSeparator />
-                                                <ShadcnDropdownMenuItem
-                                                  onClick={() => requestDelete("submodule", sub)}
-                                                  className="text-red-600 focus:text-red-600"
-                                                >
-                                                  <Trash2 size={11} className="mr-2" /> Delete Sub-module
-                                                </ShadcnDropdownMenuItem>
-                                              </ShadcnDropdownMenuContent>
-                                            </ShadcnDropdownMenu>
-                                          </div>
+                                          {canEdit && (
+                                            <div className={`flex items-center gap-0.5 shrink-0 transition-opacity ${
+                                              isActive ? "opacity-100" : "opacity-0 group-hover/sub:opacity-100"
+                                            }`}>
+                                              <ShadcnDropdownMenu modal={false}>
+                                                <ShadcnDropdownMenuTrigger asChild>
+                                                  <button
+                                                    onClick={e => e.stopPropagation()}
+                                                    className={`w-5 h-5 flex items-center justify-center rounded transition-colors ${
+                                                      isActive
+                                                        ? "text-white/70 hover:text-white hover:bg-white/20"
+                                                        : "text-slate-400 hover:text-slate-600 hover:bg-slate-100"
+                                                    }`}
+                                                  >
+                                                    <MoreHorizontal size={10} />
+                                                  </button>
+                                                </ShadcnDropdownMenuTrigger>
+                                                <ShadcnDropdownMenuContent className="text-[12px] min-w-[175px] z-50">
+                                                  <ShadcnDropdownMenuItem onClick={() => openEditSubModuleDrawer(sub)}>
+                                                    <Edit size={11} className="mr-2" /> Edit Sub-module
+                                                  </ShadcnDropdownMenuItem>
+                                                  <ShadcnDropdownMenuItem onClick={() => handleDuplicateSubModule(sub)}>
+                                                    <Copy size={11} className="mr-2" /> Duplicate Sub-module
+                                                  </ShadcnDropdownMenuItem>
+                                                  <ShadcnDropdownMenuSeparator />
+                                                  <ShadcnDropdownMenuItem onClick={() => handleMoveSubModule(sub, "up")}>
+                                                    <ArrowUp size={11} className="mr-2" /> Move Up
+                                                  </ShadcnDropdownMenuItem>
+                                                  <ShadcnDropdownMenuItem onClick={() => handleMoveSubModule(sub, "down")}>
+                                                    <ArrowDown size={11} className="mr-2" /> Move Down
+                                                  </ShadcnDropdownMenuItem>
+                                                  <ShadcnDropdownMenuSeparator />
+                                                  <ShadcnDropdownMenuItem
+                                                    onClick={() => requestDelete("submodule", sub)}
+                                                    className="text-red-600 focus:text-red-600"
+                                                  >
+                                                    <Trash2 size={11} className="mr-2" /> Delete Sub-module
+                                                  </ShadcnDropdownMenuItem>
+                                                </ShadcnDropdownMenuContent>
+                                              </ShadcnDropdownMenu>
+                                            </div>
+                                          )}
                                         </div>
 
                                         {/* ── Sub-module children (Blocks) — only when expanded ── */}
@@ -499,48 +516,59 @@ export default function CurriculumSidebar({
                                                       {block.title || (blockT === "video" ? "Video" : blockT === "pdf" ? "PDF Document" : "Article")}
                                                     </span>
                                                     {/* Block context menu */}
-                                                    <div className="opacity-0 group-hover/leaf:opacity-100 flex items-center gap-0.5 transition-opacity shrink-0">
-                                                      <ShadcnDropdownMenu>
-                                                        <ShadcnDropdownMenuTrigger asChild>
-                                                          <button
-                                                            onClick={e => e.stopPropagation()}
-                                                            className="w-5 h-5 flex items-center justify-center rounded text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors"
-                                                          >
-                                                            <MoreHorizontal size={10} />
-                                                          </button>
-                                                        </ShadcnDropdownMenuTrigger>
-                                                        <ShadcnDropdownMenuContent className="text-[12px] min-w-[165px] z-50">
-                                                          <ShadcnDropdownMenuItem onClick={() => openEditBlockDialog(sub, block)}>
-                                                            <Edit size={11} className="mr-2" /> Edit Block
-                                                          </ShadcnDropdownMenuItem>
-                                                          <ShadcnDropdownMenuItem onClick={() => handleDuplicateBlock(block)}>
-                                                            <Copy size={11} className="mr-2" /> Duplicate Block
-                                                          </ShadcnDropdownMenuItem>
-                                                          <ShadcnDropdownMenuSeparator />
-                                                          <ShadcnDropdownMenuItem
-                                                            onClick={() => requestDelete("block", block)}
-                                                            className="text-red-600 focus:text-red-600"
-                                                          >
-                                                            <Trash2 size={11} className="mr-2" /> Delete Block
-                                                          </ShadcnDropdownMenuItem>
-                                                        </ShadcnDropdownMenuContent>
-                                                      </ShadcnDropdownMenu>
-                                                    </div>
+                                                    {canEdit && (
+                                                      <div className="opacity-0 group-hover/leaf:opacity-100 flex items-center gap-0.5 transition-opacity shrink-0">
+                                                        <ShadcnDropdownMenu modal={false}>
+                                                          <ShadcnDropdownMenuTrigger asChild>
+                                                            <button
+                                                              onClick={e => e.stopPropagation()}
+                                                              className="w-5 h-5 flex items-center justify-center rounded text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors"
+                                                            >
+                                                              <MoreHorizontal size={10} />
+                                                            </button>
+                                                          </ShadcnDropdownMenuTrigger>
+                                                          <ShadcnDropdownMenuContent className="text-[12px] min-w-[165px] z-50">
+                                                            <ShadcnDropdownMenuItem onClick={() => openEditBlockDialog(sub, block)}>
+                                                              <Edit size={11} className="mr-2" /> Edit Block
+                                                            </ShadcnDropdownMenuItem>
+                                                            <ShadcnDropdownMenuItem onClick={() => handleDuplicateBlock(block)}>
+                                                              <Copy size={11} className="mr-2" /> Duplicate Block
+                                                            </ShadcnDropdownMenuItem>
+                                                            <ShadcnDropdownMenuSeparator />
+                                                            <ShadcnDropdownMenuItem onClick={() => handleMoveBlock?.(sub, block, "up")}>
+                                                              <ArrowUp size={11} className="mr-2" /> Move Up
+                                                            </ShadcnDropdownMenuItem>
+                                                            <ShadcnDropdownMenuItem onClick={() => handleMoveBlock?.(sub, block, "down")}>
+                                                              <ArrowDown size={11} className="mr-2" /> Move Down
+                                                            </ShadcnDropdownMenuItem>
+                                                            <ShadcnDropdownMenuSeparator />
+                                                            <ShadcnDropdownMenuItem
+                                                              onClick={() => requestDelete("block", block)}
+                                                              className="text-red-600 focus:text-red-600"
+                                                            >
+                                                              <Trash2 size={11} className="mr-2" /> Delete Block
+                                                            </ShadcnDropdownMenuItem>
+                                                          </ShadcnDropdownMenuContent>
+                                                        </ShadcnDropdownMenu>
+                                                      </div>
+                                                    )}
                                                   </div>
                                                 </div>
                                               );
                                             })}
 
                                             {/* ── Add Block — inside Sub-module ── */}
-                                            <div className="relative ml-3 mr-1 my-1">
-                                              <div className="absolute left-[-12px] top-[12px] w-3 h-px bg-slate-200/40" />
-                                              <button
-                                                onClick={() => openEditBlockDialog(sub, null)}
-                                                className="w-full flex items-center gap-1.5 px-2 py-1.5 text-slate-400 hover:text-violet-600 hover:bg-violet-50 border border-dashed border-slate-200 hover:border-violet-300 rounded-lg transition-all text-[11px] font-semibold cursor-pointer"
-                                              >
-                                                <Plus size={10} /> Add Block
-                                              </button>
-                                            </div>
+                                            {canEdit && (
+                                              <div className="relative ml-3 mr-1 my-1">
+                                                <div className="absolute left-[-12px] top-[12px] w-3 h-px bg-slate-200/40" />
+                                                <button
+                                                  onClick={() => openEditBlockDialog(sub, null)}
+                                                  className="w-full flex items-center gap-1.5 px-2 py-1.5 text-slate-400 hover:text-violet-600 hover:bg-violet-50 border border-dashed border-slate-200 hover:border-violet-300 rounded-lg transition-all text-[11px] font-semibold cursor-pointer"
+                                                >
+                                                  <Plus size={10} /> Add Block
+                                                </button>
+                                              </div>
+                                            )}
                                           </div>
                                         </div>
                                       </div>
@@ -548,15 +576,17 @@ export default function CurriculumSidebar({
                                   })}
 
                                   {/* ── Add Sub-module — at the bottom of each Module ── */}
-                                  <div className="relative ml-3 mr-1 my-1">
-                                    <div className="absolute left-[-12px] top-[12px] w-3 h-px bg-slate-200/60" />
-                                    <button
-                                      onClick={() => openAddSubModuleDrawer(mod.id)}
-                                      className="w-full flex items-center gap-1.5 px-2 py-1.5 text-slate-400 hover:text-[#6C1D5F] hover:bg-[#6C1D5F]/5 border border-dashed border-slate-200 hover:border-[#6C1D5F]/30 rounded-lg transition-all text-[11px] font-semibold cursor-pointer"
-                                    >
-                                      <Plus size={10} /> Add Sub-module
-                                    </button>
-                                  </div>
+                                  {canEdit && (
+                                    <div className="relative ml-3 mr-1 my-1">
+                                      <div className="absolute left-[-12px] top-[12px] w-3 h-px bg-slate-200/60" />
+                                      <button
+                                        onClick={() => openAddSubModuleDrawer(mod.id)}
+                                        className="w-full flex items-center gap-1.5 px-2 py-1.5 text-slate-400 hover:text-[#6C1D5F] hover:bg-[#6C1D5F]/5 border border-dashed border-slate-200 hover:border-[#6C1D5F]/30 rounded-lg transition-all text-[11px] font-semibold cursor-pointer"
+                                      >
+                                        <Plus size={10} /> Add Sub-module
+                                      </button>
+                                    </div>
+                                  )}
                                 </div>
                               </div>
                             </div>
@@ -565,7 +595,7 @@ export default function CurriculumSidebar({
                       )}
 
                       {/* ── Add Module — at the bottom of course ── */}
-                      {!loadingCurriculum && filteredModules.length > 0 && (
+                      {canEdit && !loadingCurriculum && filteredModules.length > 0 && (
                         <div className="relative ml-3 mr-1 my-1">
                           <div className="absolute left-[-12px] top-[12px] w-3 h-px bg-slate-200/80" />
                           <button

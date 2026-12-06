@@ -1,25 +1,21 @@
 import api from "@/shared/services/api";
 
 const dashboardService = {
-  async getDashboardStats() {
-    const response = await api.get("/dashboard/stats");
+  async getDashboardStats(config) {
+    const response = await api.get("/dashboard/stats", config);
     return response.data.data;
   },
 
-  async getRecentCourses() {
-    const response = await api.get("/dashboard/recent-courses");
-
+  async getRecentCourses(config) {
+    const response = await api.get("/dashboard/recent-courses", config);
     return response.data.data;
   },
 
-  async getEnrollmentAnalytics(period) {
-    const response = await api.get(
-      `/dashboard/analytics/enrollments`,
-      {
-        params: { period },
-      }
-    );
-
+  async getEnrollmentAnalytics(period, config) {
+    const response = await api.get(`/dashboard/analytics/enrollments`, {
+      ...config,
+      params: { ...(config?.params || {}), period },
+    });
     return response.data.data;
   },
 };

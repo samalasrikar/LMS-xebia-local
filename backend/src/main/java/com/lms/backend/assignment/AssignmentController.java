@@ -68,16 +68,42 @@ public class AssignmentController {
     @GetMapping("/student/{studentId}/stats")
     public ApiResponse<java.util.Map<String, Long>> getStudentAssignmentStats(@PathVariable @NonNull String studentId) {
         List<Assignment> assignments = assignmentService.getAssignmentsForStudent(studentId);
-        long pending = assignments.stream().filter(a -> "Pending".equalsIgnoreCase(a.getDisplayStatus()) || "Needs Revision".equalsIgnoreCase(a.getDisplayStatus())).count();
-        long submitted = assignments.stream().filter(a -> "Submitted".equalsIgnoreCase(a.getDisplayStatus())).count();
-        long reviewed = assignments.stream().filter(a -> "Reviewed".equalsIgnoreCase(a.getDisplayStatus())).count();
-        long overdue = assignments.stream().filter(a -> "Overdue".equalsIgnoreCase(a.getDisplayStatus())).count();
-        long lateSubmitted = assignments.stream().filter(a -> "Late Submitted".equalsIgnoreCase(a.getDisplayStatus())).count();
+        long pending = assignments.stream()
+                .filter(a -> "Pending".equalsIgnoreCase(a.getDisplayStatus())
+                        || "Needs Revision".equalsIgnoreCase(a.getDisplayStatus())
+                        || "Rejected".equalsIgnoreCase(a.getDisplayStatus()))
+                .count();
+        long submitted = assignments.stream()
+                .filter(a -> "Submitted".equalsIgnoreCase(a.getDisplayStatus())
+                        || "Resubmitted".equalsIgnoreCase(a.getDisplayStatus())
+                        || "Under Review".equalsIgnoreCase(a.getDisplayStatus()))
+                .count();
+        long reviewed = assignments.stream()
+                .filter(a -> "Reviewed".equalsIgnoreCase(a.getDisplayStatus()))
+                .count();
+        long rejected = assignments.stream()
+                .filter(a -> "Rejected".equalsIgnoreCase(a.getDisplayStatus()))
+                .count();
+        long resubmitted = assignments.stream()
+                .filter(a -> "Resubmitted".equalsIgnoreCase(a.getDisplayStatus()))
+                .count();
+        long underReview = assignments.stream()
+                .filter(a -> "Under Review".equalsIgnoreCase(a.getDisplayStatus()))
+                .count();
+        long overdue = assignments.stream()
+                .filter(a -> "Overdue".equalsIgnoreCase(a.getDisplayStatus()))
+                .count();
+        long lateSubmitted = assignments.stream()
+                .filter(a -> "Late Submitted".equalsIgnoreCase(a.getDisplayStatus()))
+                .count();
 
         java.util.Map<String, Long> stats = new java.util.HashMap<>();
         stats.put("pending", pending);
         stats.put("submitted", submitted);
         stats.put("reviewed", reviewed);
+        stats.put("rejected", rejected);
+        stats.put("resubmitted", resubmitted);
+        stats.put("underReview", underReview);
         stats.put("overdue", overdue);
         stats.put("lateSubmitted", lateSubmitted);
         return new ApiResponse<>(stats);

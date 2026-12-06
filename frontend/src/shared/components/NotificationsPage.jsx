@@ -12,6 +12,8 @@ import {
 } from "lucide-react";
 import api from "@/shared/services/api";
 import { Spinner } from "@/shared/components/ui/spinner";
+import { publishDataSync, subscribeDataSync } from "@/shared/utils/dataSync";
+import { resolveNotificationRoute } from "@/shared/utils/notificationRouting";
 import {
   Dialog,
   DialogContent,
@@ -77,46 +79,27 @@ const formatRelativeTime = (dateString) => {
   }
 };
 
+import { ListItemsSkeleton, QueryErrorState, RefreshingPill } from "@/shared/components/ui/data-states";
+import { useNotificationsFeed } from "@/shared/hooks/usePortalQueries";
+import { queryClient, queryKeys } from "@/shared/lib/queryClient";
+
 export default function NotificationsPage({ role, userId }) {
   const navigate = useNavigate();
   const [activeFilter, setActiveFilter] = useState("all");
-  const [notifications, setNotifications] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const { listQuery, scope } = useNotificationsFeed({ size: 50, category: activeFilter, refetchInterval: 30_000 });
+  const notifications = listQuery.data || [];
+  const loading = listQuery.isPending && notifications.length === 0;
+  const refreshing = listQuery.isFetching && !loading;
+  const loadError = listQuery.isError;
   const [selectedNotification, setSelectedNotification] = useState(null);
-
-  const fetchNotifications = async () => {
-    try {
-      setLoading(true);
-      const res = await api.get("/notifications", {
-        params: {
-          role,
-          userId,
-          category: activeFilter,
-          page: 0,
-          size: 50
-        }
-      });
-      if (res.data && res.data.data) {
-        const content = Array.isArray(res.data.data)
-          ? res.data.data
-          : (res.data.data.content || []);
-        setNotifications(content);
-      }
-    } catch (err) {
-      console.error("Failed to load notifications:", err);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    fetchNotifications();
-  }, [role, userId, activeFilter]);
 
   const handleMarkAllRead = async () => {
     try {
       await api.put(`/notifications/mark-all-read?role=${role}&userId=${userId}`);
-      setNotifications(prev => prev.map(n => ({ ...n, read: true })));
+      queryClient.setQueryData(queryKeys.notificationsFeed(scope, activeFilter, 50), (prev) =>
+        Array.isArray(prev) ? prev.map((n) => ({ ...n, read: true })) : prev
+      );
+      publishDataSync(["notifications"]);
     } catch (err) {
       console.error("Failed to mark all as read:", err);
     }
@@ -127,42 +110,18 @@ export default function NotificationsPage({ role, userId }) {
     try {
       if (!notification.read) {
         await api.put(`/notifications/${notification.id}/read`);
-        setNotifications(prev =>
-          prev.map(n => (n.id === notification.id ? { ...n, read: true } : n))
+        queryClient.setQueryData(queryKeys.notificationsFeed(scope, activeFilter, 50), (prev) =>
+          Array.isArray(prev) ? prev.map((n) => (n.id === notification.id ? { ...n, read: true } : n)) : prev
         );
+        publishDataSync(["notifications"]);
       }
     } catch (err) {
       console.error("Failed to mark notification as read:", err);
     }
 
-    // Navigate to the target resource if exists
-    const { targetType, targetId } = notification;
-    if (targetType && targetId) {
-      const recipientRole = notification.recipientRole || role;
-      const base =
-        recipientRole === "trainer"
-          ? "/trainer"
-          : recipientRole === "admin"
-          ? "/admin"
-          : "/student";
-
-      switch (targetType.toLowerCase()) {
-        case "assignment":
-          navigate(`${base}/assignments/${targetId}`);
-          break;
-        case "course":
-          navigate(`${base}/courses/${targetId}`);
-          break;
-        case "event":
-          navigate(`${base}/events/${targetId}`);
-          break;
-        case "assessment":
-          navigate(`${base}/assessments/${targetId}`);
-          break;
-        default:
-          setSelectedNotification(notification);
-          break;
-      }
+    const targetRoute = resolveNotificationRoute(notification, role);
+    if (targetRoute) {
+      navigate(targetRoute);
     } else {
       setSelectedNotification(notification);
     }
@@ -172,7 +131,10 @@ export default function NotificationsPage({ role, userId }) {
     e.stopPropagation();
     try {
       await api.delete(`/notifications/${id}`);
-      setNotifications(prev => prev.filter(n => n.id !== id));
+      queryClient.setQueryData(queryKeys.notificationsFeed(scope, activeFilter, 50), (prev) =>
+        Array.isArray(prev) ? prev.filter((n) => n.id !== id) : prev
+      );
+      publishDataSync(["notifications"]);
     } catch (err) {
       console.error("Failed to delete notification:", err);
     }
@@ -183,7 +145,10 @@ export default function NotificationsPage({ role, userId }) {
       {/* ── Page Header ── */}
       <header className="flex flex-col md:flex-row md:items-end justify-between gap-4">
         <div>
-          <h2 className="text-2xl font-black text-slate-800 tracking-tight">Notifications</h2>
+          <div className="flex items-center gap-2">
+            <h2 className="text-2xl font-black text-slate-800 tracking-tight">Notifications</h2>
+            <RefreshingPill refreshing={refreshing} />
+          </div>
           <p className="text-[13px] text-slate-400 mt-1">Stay updated on your learning journey.</p>
         </div>
         {notifications.some((n) => !n.read) && (
@@ -219,9 +184,15 @@ export default function NotificationsPage({ role, userId }) {
 
       {/* ── Notifications List ── */}
       {loading ? (
-        <div className="flex justify-center py-20">
-          <Spinner className="h-8 w-8 text-[#6C1D5F]" />
+        <div className="bg-white border border-slate-200 rounded-3xl overflow-hidden shadow-sm">
+          <ListItemsSkeleton count={5} />
         </div>
+      ) : loadError && notifications.length === 0 ? (
+        <QueryErrorState
+          title="Unable to load notifications"
+          message="We couldn't fetch your notifications right now. Please try again."
+          onRetry={() => listQuery.refetch()}
+        />
       ) : notifications.length > 0 ? (
         <div className="space-y-4">
           {notifications.map((n) => {

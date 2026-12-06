@@ -250,6 +250,15 @@ public class SecurityAndRbacIntegrationTest {
                         .content(objectMapper.writeValueAsString(Map.of("title", "Hacked"))))
                 .andExpect(status().isForbidden());
 
+        mockMvc.perform(get("/api/events/e_test_1/my-registration")
+                        .header("Authorization", "Bearer " + studentToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.registered").value(false));
+
+        mockMvc.perform(get("/api/events/e_test_1/registrations")
+                        .header("Authorization", "Bearer " + studentToken))
+                .andExpect(status().isForbidden());
+
         mockMvc.perform(post("/api/events/e_test_1/register")
                         .header("Authorization", "Bearer " + studentToken)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -260,6 +269,11 @@ public class SecurityAndRbacIntegrationTest {
                         .header("Authorization", "Bearer " + studentToken))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.data.studentId").value("s4"));
+
+        mockMvc.perform(get("/api/events/e_test_1/my-registration")
+                        .header("Authorization", "Bearer " + studentToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.registered").value(true));
 
         mockMvc.perform(delete("/api/events/e_test_1")
                         .header("Authorization", "Bearer " + adminToken))
@@ -495,8 +509,8 @@ public class SecurityAndRbacIntegrationTest {
                 .andExpect(status().isForbidden());
 
         // Grades, certificates, resources, student analytics
-        gradeRepository.save(new Grade("s4", "Published Course", "Lead Instructor", "A", 92, 4, "Semester 1", "2025-2026", "Completed"));
-        gradeRepository.save(new Grade("s99", "Other Course", "Other Trainer", "B", 80, 3, "Semester 1", "2025-2026", "Completed"));
+        gradeRepository.save(new Grade("s4", "Published Course", "Lead Instructor", "A", 92, "Semester 1", "2025-2026", "Completed"));
+        gradeRepository.save(new Grade("s99", "Other Course", "Other Trainer", "B", 80, "Semester 1", "2025-2026", "Completed"));
         certificateRepository.save(new Certificate("LL-40001", "s4", "Cloud Pro", "Oct 10, 2025", "Course Completion", List.of("Cloud")));
         certificateRepository.save(new Certificate("LL-40099", "s99", "Other Cert", "Oct 10, 2025", "Course Completion", List.of("Design")));
 
@@ -515,7 +529,7 @@ public class SecurityAndRbacIntegrationTest {
                         .header("Authorization", "Bearer " + studentToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.kpis.gpa").value(4.0))
-                .andExpect(jsonPath("$.data.kpis.credits").value(4))
+                .andExpect(jsonPath("$.data.kpis.credits").doesNotExist())
                 .andExpect(jsonPath("$.data.marksData[0].score").value(92));
 
         mockMvc.perform(get("/api/certificates")

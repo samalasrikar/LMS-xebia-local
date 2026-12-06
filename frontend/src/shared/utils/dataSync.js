@@ -1,3 +1,5 @@
+import { invalidateQueriesForSyncScopes } from "@/shared/lib/queryClient";
+
 const CHANNEL_NAME = "xebia-lms-sync";
 const EVENT_NAME = "xebia-lms:data-sync";
 const STORAGE_KEY = "xebia_lms_last_sync";
@@ -13,14 +15,18 @@ if (typeof window !== "undefined" && "BroadcastChannel" in window) {
 
 /**
  * Notify current tab and any open tabs that persisted entities changed.
+ * Also invalidates matching React Query keys without clearing existing cached views.
  * @param {string[]} scopes
  */
 export function publishDataSync(scopes = ["courses"]) {
   if (typeof window === "undefined") return;
+  const normalizedScopes = Array.isArray(scopes) ? scopes : [scopes];
   const detail = {
-    scopes: Array.isArray(scopes) ? scopes : [scopes],
+    scopes: normalizedScopes,
     timestamp: Date.now(),
   };
+
+  invalidateQueriesForSyncScopes(normalizedScopes);
 
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(detail));
@@ -64,7 +70,12 @@ export function subscribeDataSync(scopes, onSync) {
   };
 
   const onWindowEvent = (e) => handlePayload(e.detail);
-  const onBroadcastMessage = (e) => handlePayload(e.data);
+  const onBroadcastMessage = (e) => {
+    if (e?.data?.scopes) {
+      invalidateQueriesForSyncScopes(e.data.scopes);
+    }
+    handlePayload(e.data);
+  };
 
   const checkMissedSync = () => {
     try {

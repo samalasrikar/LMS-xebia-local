@@ -48,6 +48,7 @@ import { FormTabs, FormTabPanel, FieldError } from "@/shared/components/form/For
 import FormActionBar from "@/shared/components/form/FormActionBar";
 import UnsavedChangesDialog from "@/shared/components/form/UnsavedChangesDialog";
 import useUnsavedChanges from "@/shared/hooks/useUnsavedChanges";
+import useTabStepNavigation from "@/shared/hooks/useTabStepNavigation";
 
 const BATCH_TABS = [
   { id: "basic", label: "Basic Details", icon: Info },
@@ -254,11 +255,10 @@ export default function CreateBatch() {
     setCourseTrainersMap((prev) => {
       const current = prev[courseId] || [];
       const exists = current.includes(targetTrainerId);
+      // Single trainer per course within a batch.
       return {
         ...prev,
-        [courseId]: exists
-          ? current.filter((id) => id !== targetTrainerId)
-          : [...current, targetTrainerId],
+        [courseId]: exists && current.length === 1 ? [] : [targetTrainerId],
       };
     });
   }, []);
@@ -466,8 +466,22 @@ export default function CreateBatch() {
     }
   };
 
+  const { isFirstStep, isLastStep, goPrevious, goNext } = useTabStepNavigation({
+    tabs: BATCH_TABS,
+    activeTab,
+    setActiveTab,
+    validateAll,
+    getTabForField: (field) => FIELD_TO_TAB[field] || "basic",
+    setFieldErrors,
+    submitting: isSaving,
+  });
+
   const handleFormSubmit = (e) => {
     e.preventDefault();
+    if (!isLastStep) {
+      goNext();
+      return;
+    }
     submitBatch(null);
   };
 
@@ -809,7 +823,7 @@ export default function CreateBatch() {
                           Course-Level Trainer Assignments (Optional)
                         </p>
                         <p className="text-[11px] text-slate-400 mt-0.5">
-                          Assign one or more trainers per course. Courses without trainers remain unassigned until configured later.
+                          Assign one trainer per course. Courses without trainers remain unassigned until configured later.
                         </p>
                       </div>
                       <span className="text-[11px] font-semibold text-slate-500">
@@ -838,10 +852,13 @@ export default function CreateBatch() {
                                   <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200">
                                     Unassigned
                                   </span>
+                                ) : selectedTrainerIds.length > 1 ? (
+                                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200">
+                                    Conflict ({selectedTrainerIds.length} trainers — select 1)
+                                  </span>
                                 ) : (
                                   <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 inline-flex items-center gap-1">
-                                    <CheckCircle2 size={10} /> {selectedTrainerIds.length}{" "}
-                                    {selectedTrainerIds.length === 1 ? "trainer" : "trainers"}
+                                    <CheckCircle2 size={10} /> 1 trainer assigned
                                   </span>
                                 )}
                               </div>
@@ -1028,6 +1045,9 @@ export default function CreateBatch() {
                       : "New batch"
                 }
                 onCancel={handleCancel}
+                onPrevious={isFirstStep ? undefined : goPrevious}
+                onNext={isLastStep ? undefined : goNext}
+                showSubmit={isLastStep}
                 onSaveDraft={() => submitBatch("Upcoming")}
                 draftLabel="Save Draft"
                 submitLabel={isEdit ? "Save Changes" : "Create Batch"}

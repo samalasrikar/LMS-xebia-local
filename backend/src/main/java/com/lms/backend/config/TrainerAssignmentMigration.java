@@ -6,6 +6,9 @@ import com.lms.backend.batch.BatchCourseRepository;
 import com.lms.backend.batch.BatchRepository;
 import com.lms.backend.trainer.TrainerAssignment;
 import com.lms.backend.trainer.TrainerAssignmentRepository;
+import com.lms.backend.trainer.TrainerAssignmentService;
+import com.lms.backend.trainer.dto.TrainerAssignmentDtos.TrainerAssignmentConflictView;
+import com.lms.backend.trainer.dto.TrainerAssignmentDtos.TrainerAssignmentConflictsResponse;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.CommandLineRunner;
@@ -16,12 +19,8 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.List;
 
 /**
- * Audits legacy batch-level trainer ownership at startup without overwriting or auto-inheriting
- * multi-course batches into {@code trainer_assignments}.
- *
- * <p>Per approved migration Option A, any batch carrying a legacy {@code batches.trainer_id} across
- * batch courses is left trainer-unassigned in {@code trainer_assignments} and logged clearly so an
- * Admin explicitly configures exact {@code (trainerId, batchId, courseId)} teaching pairs.
+ * Audits legacy batch-level trainer ownership and conflicting trainer assignments at startup
+ * without overwriting or auto-deleting existing teaching assignments.
  */
 @Component
 @Order(5)
@@ -32,19 +31,36 @@ public class TrainerAssignmentMigration implements CommandLineRunner {
     private final BatchRepository batchRepository;
     private final BatchCourseRepository batchCourseRepository;
     private final TrainerAssignmentRepository trainerAssignmentRepository;
+    private final TrainerAssignmentService trainerAssignmentService;
 
     public TrainerAssignmentMigration(
             BatchRepository batchRepository,
             BatchCourseRepository batchCourseRepository,
-            TrainerAssignmentRepository trainerAssignmentRepository) {
+            TrainerAssignmentRepository trainerAssignmentRepository,
+            TrainerAssignmentService trainerAssignmentService) {
         this.batchRepository = batchRepository;
         this.batchCourseRepository = batchCourseRepository;
         this.trainerAssignmentRepository = trainerAssignmentRepository;
+        this.trainerAssignmentService = trainerAssignmentService;
     }
 
     @Override
-    @Transactional(readOnly = true)
+    @Transactional
     public void run(String... args) {
+        trainerAssignmentService.ensurePostgresSingleActiveBatchCourseIndex();
+
+        TrainerAssignmentConflictsResponse conflicts = trainerAssignmentService.detectAssignmentConflictsInternal();
+        if (conflicts.totalConflictCount() > 0) {
+            log.warn(
+                    "Detected {} legacy trainer assignment conflict(s) ({} batch-course duplicate(s), {} cross-batch student conflict(s)) requiring Admin review:",
+                    conflicts.totalConflictCount(),
+                    conflicts.batchCourseConflictCount(),
+                    conflicts.studentConflictCount());
+            for (TrainerAssignmentConflictView conflict : conflicts.conflicts()) {
+                log.warn("  [{}] {}", conflict.conflictType(), conflict.message());
+            }
+        }
+
         List<Batch> batches = batchRepository.findAll();
         if (batches.isEmpty()) {
             return;

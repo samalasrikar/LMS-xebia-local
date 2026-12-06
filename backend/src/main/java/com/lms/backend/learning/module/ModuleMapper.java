@@ -30,7 +30,7 @@ public class ModuleMapper {
             return null;
         }
 
-        return new ModuleResponse(
+        ModuleResponse response = new ModuleResponse(
                 module.getId(),
                 module.getTitle(),
                 module.getDescription(),
@@ -38,6 +38,8 @@ public class ModuleMapper {
                 module.getCourse().getId(),
                 module.getCourse().getTitle()
         );
+        response.setVersion(module.getVersion());
+        return response;
     }
 
     public void updateEntity(

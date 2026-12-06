@@ -1,9 +1,8 @@
-import { useState, useEffect, useCallback } from "react";
 import { MoreHorizontal, BookOpen, ArrowRight, Edit, Eye } from "lucide-react";
 import { useNavigate } from "react-router-dom";
-import dashboardService from "@/features/admin/services/dashboardService";
 import { formatUpdatedLabel } from "@/shared/utils/courseFormatters";
-import { subscribeDataSync } from "@/shared/utils/dataSync";
+import { useRecentCoursesQuery } from "@/shared/hooks/usePortalQueries";
+import { ListItemsSkeleton, QueryErrorState, RefreshingPill } from "@/shared/components/ui/data-states";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -43,43 +42,24 @@ const STATUS_MAP = {
 };
 
 export default function RecentCoursesTable() {
-  const [courses, setCourses] = useState([]);
-  const [loading, setLoading] = useState(true);
   const navigate = useNavigate();
-
-  const load = useCallback(async ({ silent = false } = {}) => {
-    try {
-      const data = await dashboardService.getRecentCourses();
-      if (data) {
-        setCourses(data);
-      }
-    } catch (err) {
-      console.error("Failed to load recent courses:", err);
-    } finally {
-      if (!silent) {
-        setLoading(false);
-      }
-    }
-  }, []);
-
-  useEffect(() => {
-    load();
-    return subscribeDataSync(["courses", "curriculum", "categories"], () => {
-      load({ silent: true });
-    });
-  }, [load]);
+  const { data: courses = [], isPending, isFetching, isError, refetch } = useRecentCoursesQuery();
+  const loading = isPending && courses.length === 0;
 
   return (
     <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
       {/* Card header */}
       <div className="flex items-center justify-between px-[18px] py-3.5 border-b border-slate-200">
         <div>
-          <div className="text-[13px] font-bold text-slate-900 tracking-tight">Recent Courses</div>
+          <div className="flex items-center gap-2">
+            <div className="text-[13px] font-bold text-slate-900 tracking-tight">Recent Courses</div>
+            <RefreshingPill refreshing={isFetching && !loading} />
+          </div>
           <div className="text-[11px] text-slate-400 mt-0.5">Latest published and updated content</div>
         </div>
         <button
           onClick={() => navigate("/courses")}
-          className="flex items-center gap-1 text-[12px] font-medium text-slate-500 border border-slate-200 rounded-md px-2.5 py-1 hover:bg-slate-50 transition-colors"
+          className="flex items-center gap-1 text-[12px] font-medium text-slate-500 border border-slate-200 rounded-md px-2.5 py-1 hover:bg-slate-50 transition-colors cursor-pointer"
         >
           View all <ArrowRight size={11} />
         </button>
@@ -103,8 +83,19 @@ export default function RecentCoursesTable() {
           <tbody className="divide-y divide-slate-100">
             {loading ? (
               <tr>
-                <td colSpan={6} className="py-8 text-center text-[13px] text-slate-400">
-                  Loading courses…
+                <td colSpan={6} className="p-0">
+                  <ListItemsSkeleton count={4} />
+                </td>
+              </tr>
+            ) : isError && courses.length === 0 ? (
+              <tr>
+                <td colSpan={6} className="p-4">
+                  <QueryErrorState
+                    compact
+                    title="Unable to load recent courses"
+                    message="Failed to fetch recent courses from the server."
+                    onRetry={() => refetch()}
+                  />
                 </td>
               </tr>
             ) : courses.length === 0 ? (
@@ -128,9 +119,14 @@ export default function RecentCoursesTable() {
                           <BookOpen size={12} className="text-[#6C1D5F]" />
                         </div>
                         <div>
-                          <div className="text-[13px] font-semibold text-slate-900 whitespace-nowrap overflow-hidden text-ellipsis max-w-[180px]">
+                          <button
+                            type="button"
+                            onClick={() => navigate(`/courses/${course.id}`)}
+                            className="text-left text-[13px] font-semibold text-slate-900 hover:text-[#6C1D5F] hover:underline whitespace-nowrap overflow-hidden text-ellipsis max-w-[180px] block cursor-pointer"
+                            title={course.title}
+                          >
                             {course.title}
-                          </div>
+                          </button>
                           <div className="text-[11px] text-slate-400 mt-px">Updated {updatedLabel}</div>
                         </div>
                       </div>
@@ -138,9 +134,15 @@ export default function RecentCoursesTable() {
 
                     {/* Category badge */}
                     <td className="px-3.5 py-3">
-                      <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold border ${cat.bg} ${cat.text} ${cat.border}`}>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          navigate(`/courses?category=${encodeURIComponent(course.categoryName || "General")}`)
+                        }
+                        className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold border cursor-pointer hover:opacity-85 transition-opacity ${cat.bg} ${cat.text} ${cat.border}`}
+                      >
                         {course.categoryName || "General"}
-                      </span>
+                      </button>
                     </td>
 
                     {/* Difficulty */}

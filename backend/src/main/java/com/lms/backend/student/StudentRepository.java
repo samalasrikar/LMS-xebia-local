@@ -1,5 +1,6 @@
 package com.lms.backend.student;
 
+import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -34,6 +35,31 @@ public interface StudentRepository extends JpaRepository<Student, String>, JpaSp
     List<Object[]> findAllIdAndEmail();
 
     @NonNull
+    @Query("SELECT s.id, s.name, s.batch FROM Student s")
+    List<Object[]> findAllIdNameAndBatch();
+
+    @NonNull
     @Query("SELECT LOWER(TRIM(s.course)), s.id FROM Student s WHERE s.course IS NOT NULL AND LOWER(TRIM(s.course)) IN :normalizedCourses")
     List<Object[]> findStudentIdsByNormalizedCourseIn(@Param("normalizedCourses") @NonNull Collection<String> normalizedCourses);
+
+    @NonNull
+    @Query("""
+            SELECT COUNT(s),
+                   COALESCE(SUM(CASE WHEN LOWER(s.status) = 'active' THEN 1 ELSE 0 END), 0),
+                   COALESCE(SUM(CASE WHEN LOWER(s.status) = 'completed' THEN 1 ELSE 0 END), 0)
+            FROM Student s
+            """)
+    List<Object[]> findStudentStatusAggregates();
+
+    @Query("""
+            SELECT COUNT(DISTINCT s.id)
+            FROM Student s, com.lms.backend.security.AppUser u
+            WHERE (u.id = s.id OR (s.email IS NOT NULL AND u.email IS NOT NULL AND LOWER(TRIM(u.email)) = LOWER(TRIM(s.email))))
+              AND u.mustChangePassword = true
+              AND (u.tempPasswordExpiresAt IS NULL OR u.tempPasswordExpiresAt > :now)
+            """)
+    long countStudentsWithPendingFirstLogin(@Param("now") LocalDateTime now);
+
+    @Query("SELECT COUNT(DISTINCT s.id) FROM Student s WHERE EXISTS (SELECT 1 FROM com.lms.backend.batch.Batch b JOIN b.studentIds sid WHERE sid = s.id)")
+    long countDistinctStudentsInBatches();
 }

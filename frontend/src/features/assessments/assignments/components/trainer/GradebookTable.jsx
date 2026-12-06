@@ -18,6 +18,9 @@ const GradebookTable = React.memo(function GradebookTable({
   onRowClick,
   onEdit,
   onDelete,
+  emptyTitle = "No matching gradebook records found.",
+  emptyDescription = "",
+  onClearFilters,
 }) {
   return (
     <div className="overflow-x-auto">
@@ -40,8 +43,22 @@ const GradebookTable = React.memo(function GradebookTable({
         <TableBody className="text-[13px] text-slate-600 divide-y divide-slate-100">
           {submissions.length === 0 ? (
             <TableRow>
-              <TableCell colSpan={9} className="py-8 text-center text-slate-400">
-                No matching gradebook records found.
+              <TableCell colSpan={9} className="py-10 px-4 text-center">
+                <div className="max-w-md mx-auto space-y-2">
+                  <p className="text-sm font-bold text-slate-700">{emptyTitle}</p>
+                  {emptyDescription && (
+                    <p className="text-xs text-slate-500 leading-relaxed">{emptyDescription}</p>
+                  )}
+                  {onClearFilters && (
+                    <button
+                      type="button"
+                      onClick={onClearFilters}
+                      className="mt-2 inline-flex items-center px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer transition-colors"
+                    >
+                      Clear Active Filters
+                    </button>
+                  )}
+                </div>
               </TableCell>
             </TableRow>
           ) : (

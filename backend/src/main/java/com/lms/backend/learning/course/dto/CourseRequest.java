@@ -52,6 +52,8 @@ public class CourseRequest {
 
     private List<String> takeaways;
 
+    private Long version;
+
     public CourseRequest() {
     }
 
@@ -213,5 +215,13 @@ public class CourseRequest {
 
     public void setTakeaways(List<String> takeaways) {
         this.takeaways = takeaways;
+    }
+
+    public Long getVersion() {
+        return version;
+    }
+
+    public void setVersion(Long version) {
+        this.version = version;
     }
 }

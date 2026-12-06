@@ -127,16 +127,23 @@ public class ResourceService {
 
     @Transactional(readOnly = true)
     public Map<String, Object> getResourceStats() {
+        boolean isScopedRole = AuthContextUtils.isTrainer() || AuthContextUtils.isStudent();
+        if (!isScopedRole) {
+            long total = repository.count();
+            List<String> courses = collectCleanDistinctLabels(repository.findDistinctCourseNames());
+            List<String> instructors = collectCleanDistinctLabels(repository.findDistinctInstructors());
+            Map<String, Object> stats = new HashMap<>();
+            stats.put("totalResources", total);
+            stats.put("uniqueCourses", courses);
+            stats.put("uniqueInstructors", instructors);
+            return stats;
+        }
         List<Resource> visible = repository.findAll(buildVisibilitySpec(null, null, null, null));
         Set<String> courseSet = new TreeSet<>();
         Set<String> instructorSet = new TreeSet<>();
         for (Resource r : visible) {
-            if (r.getCourseName() != null && !r.getCourseName().trim().isEmpty()) {
-                courseSet.add(r.getCourseName().trim());
-            }
-            if (r.getInstructor() != null && !r.getInstructor().trim().isEmpty()) {
-                instructorSet.add(r.getInstructor().trim());
-            }
+            addCleanLabel(courseSet, r.getCourseName());
+            addCleanLabel(instructorSet, r.getInstructor());
         }
 
         Map<String, Object> stats = new HashMap<>();
@@ -144,6 +151,28 @@ public class ResourceService {
         stats.put("uniqueCourses", new ArrayList<>(courseSet));
         stats.put("uniqueInstructors", new ArrayList<>(instructorSet));
         return stats;
+    }
+
+    @NonNull
+    private static List<String> collectCleanDistinctLabels(@Nullable Collection<String> rawValues) {
+        if (rawValues == null || rawValues.isEmpty()) {
+            return new ArrayList<>(0);
+        }
+        Set<String> clean = new TreeSet<>();
+        for (String value : rawValues) {
+            addCleanLabel(clean, value);
+        }
+        return new ArrayList<>(clean);
+    }
+
+    private static void addCleanLabel(@NonNull Set<String> target, @Nullable String value) {
+        if (value == null) {
+            return;
+        }
+        String trimmed = value.trim();
+        if (!trimmed.isEmpty()) {
+            target.add(trimmed);
+        }
     }
 
     @NonNull
@@ -156,9 +185,8 @@ public class ResourceService {
         return (root, criteriaQuery, cb) -> {
             List<Predicate> predicates = new ArrayList<>();
 
-            Optional<LmsUserDetails> currentUser = AuthContextUtils.getCurrentUser();
-            if (currentUser.isPresent()) {
-                LmsUserDetails user = currentUser.get();
+            LmsUserDetails user = AuthContextUtils.getCurrentUser().orElse(null);
+            if (user != null) {
                 if (AuthContextUtils.isStudent()) {
                     predicates.add(cb.or(
                             cb.isNull(root.get("status")),
@@ -171,7 +199,7 @@ public class ResourceService {
                         ));
                     }
                 } else if (AuthContextUtils.isTrainer()) {
-                    Set<String> trainerIds = resolveTrainerIdsFallback(Objects.requireNonNull(user));
+                    Set<String> trainerIds = resolveTrainerIdsFallback(user);
                     predicates.add(cb.or(
                             cb.isNull(root.get("status")),
                             cb.notEqual(cb.lower(root.get("status")), "draft"),
@@ -252,9 +280,9 @@ public class ResourceService {
 
     private void verifyCanModify(Resource existing) {
         if (AuthContextUtils.isTrainer()) {
-            Optional<LmsUserDetails> currentUser = AuthContextUtils.getCurrentUser();
-            if (currentUser.isPresent()) {
-                Set<String> trainerIds = resolveTrainerIdsFallback(Objects.requireNonNull(currentUser.get()));
+            LmsUserDetails currentUser = AuthContextUtils.getCurrentUser().orElse(null);
+            if (currentUser != null) {
+                Set<String> trainerIds = resolveTrainerIdsFallback(currentUser);
                 String instructor = existing.getInstructor() != null ? existing.getInstructor().trim().toLowerCase(Locale.ROOT) : "";
                 if (!instructor.isEmpty() && !trainerIds.contains(instructor)) {
                     throw new AccessDeniedException("Trainers can only modify their own resources");

@@ -174,4 +174,55 @@ public final class TrainerAssignmentDtos {
             return String.CASE_INSENSITIVE_ORDER.compare(a.trainerName(), b.trainerName());
         }
     }
+
+    public record ConflictTrainerOption(
+            @NonNull String trainerId,
+            @NonNull String trainerName,
+            @Nullable String trainerEmail,
+            @Nullable String batchId,
+            @Nullable String batchName,
+            @Nullable Long assignmentId
+    ) {
+        public ConflictTrainerOption {
+            trainerId = trainerId != null ? trainerId : "";
+            trainerName = trainerName != null ? trainerName : "";
+        }
+
+        public static int compareByName(
+                @Nullable ConflictTrainerOption a,
+                @Nullable ConflictTrainerOption b) {
+            if (a == b) {
+                return 0;
+            }
+            if (a == null) {
+                return -1;
+            }
+            if (b == null) {
+                return 1;
+            }
+            return String.CASE_INSENSITIVE_ORDER.compare(a.trainerName(), b.trainerName());
+        }
+    }
+
+    public record TrainerAssignmentConflictView(
+            @NonNull String conflictType,
+            @Nullable String batchId,
+            @Nullable String batchName,
+            @NonNull Long courseId,
+            @NonNull String courseTitle,
+            @Nullable String studentId,
+            @Nullable String studentName,
+            @Nullable String studentEmail,
+            int affectedStudentCount,
+            @NonNull List<ConflictTrainerOption> conflictingTrainers,
+            @NonNull String message
+    ) {}
+
+    public record TrainerAssignmentConflictsResponse(
+            int batchCourseConflictCount,
+            int studentConflictCount,
+            int totalConflictCount,
+            boolean databaseConstraintActive,
+            @NonNull List<TrainerAssignmentConflictView> conflicts
+    ) {}
 }

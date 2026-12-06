@@ -67,6 +67,11 @@ const GradeRow = React.memo(function GradeRow({ submission, onRowClick, onEdit, 
           </span>
           <span className="font-semibold text-slate-700 leading-snug [overflow-wrap:anywhere]">
             {s.assignmentTitle}
+            {s.recordType === "assignment" && !s.isPendingRow && (s.attempt || 1) > 1 && (
+              <span className="ml-1.5 inline-flex items-center px-1.5 py-0.2 rounded bg-indigo-50 text-indigo-700 text-[10px] font-bold">
+                Attempt #{s.attempt}
+              </span>
+            )}
           </span>
         </div>
       </TableCell>

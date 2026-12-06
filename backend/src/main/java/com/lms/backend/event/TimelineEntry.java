@@ -3,10 +3,16 @@ package com.lms.backend.event;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
+import jakarta.persistence.Index;
 import jakarta.persistence.Table;
 
 @Entity
-@Table(name = "event_timeline_entries")
+@Table(
+        name = "event_timeline_entries",
+        indexes = {
+                @Index(name = "idx_event_tl_event_sort", columnList = "event_id, sort_order")
+        }
+)
 public class TimelineEntry {
 
     @Id

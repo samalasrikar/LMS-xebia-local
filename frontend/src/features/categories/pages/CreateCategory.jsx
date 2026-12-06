@@ -30,6 +30,10 @@ export default function CreateCategory() {
     removeTag,
     handleSubmit,
     handleCancel,
+    isFirstStep,
+    isLastStep,
+    goPrevious,
+    goNext,
     setImageFile,
     setImagePreview,
   } = useCreateCategory();
@@ -70,6 +74,10 @@ export default function CreateCategory() {
 
   const handleFormSubmit = (e) => {
     e.preventDefault();
+    if (!isLastStep) {
+      goNext();
+      return;
+    }
     handleSubmit();
   };
 
@@ -161,6 +169,9 @@ export default function CreateCategory() {
                     : "New category"
               }
               onCancel={handleCancel}
+              onPrevious={isFirstStep ? undefined : goPrevious}
+              onNext={isLastStep ? undefined : goNext}
+              showSubmit={isLastStep}
               onSaveDraft={() => handleSubmit("Draft")}
               draftLabel="Save Draft"
               submitLabel={isEditMode ? "Save Changes" : "Create Category"}

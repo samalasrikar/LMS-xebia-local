@@ -4,7 +4,7 @@ import AssignmentRow from "./AssignmentRow";
 /**
  * Assignment data table for the Manager Dashboard.
  */
-const AssignmentTable = React.memo(function AssignmentTable({ assignments, onDelete }) {
+const AssignmentTable = React.memo(function AssignmentTable({ assignments, onDelete, activeBatchFilter }) {
   return (
     <div className="bg-white rounded-xl border border-slate-200/80 shadow-sm overflow-hidden">
       <div className="p-4 border-b border-slate-150 flex justify-between items-center bg-slate-50/50">
@@ -31,7 +31,12 @@ const AssignmentTable = React.memo(function AssignmentTable({ assignments, onDel
               </tr>
             ) : (
               assignments.map((a) => (
-                <AssignmentRow key={a.id} assignment={a} onDelete={onDelete} />
+                <AssignmentRow
+                  key={a.id}
+                  assignment={a}
+                  onDelete={onDelete}
+                  activeBatchFilter={activeBatchFilter}
+                />
               ))
             )}
           </tbody>

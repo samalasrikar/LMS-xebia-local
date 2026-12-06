@@ -27,6 +27,7 @@ import { ScrollArea } from "@/shared/components/ui/scroll-area";
 import api from "@/shared/services/api";
 import adminProfileIcon from "../../assets/admin_profile_icon.svg";
 import { useAuth } from "@/features/auth/context/AuthContext";
+import { useNotificationsFeed } from "@/shared/hooks/usePortalQueries";
 import HelpSupportDialog from "./HelpSupportDialog";
 
 const getDropdownIconDetails = (category) => {
@@ -133,40 +134,9 @@ export default function Topbar({ onOpenMobileMenu }) {
     typeof navigator !== "undefined" &&
     /Mac|iPhone|iPad/.test(navigator.userAgent);
 
-  const [notifications, setNotifications] = useState([]);
-  const [unreadCount, setUnreadCount] = useState(0);
-
-  const fetchNotificationsData = useCallback(async () => {
-    try {
-      const activeRole = user?.role || "admin";
-      const activeId = user?.userId || user?.id || "a1";
-
-      const [countRes, listRes] = await Promise.all([
-        api.get("/notifications/unread-count", {
-          params: { role: activeRole, userId: activeId },
-        }),
-        api.get("/notifications", {
-          params: { role: activeRole, userId: activeId, page: 0, size: 5 },
-        }),
-      ]);
-
-      setUnreadCount(countRes.data?.data || 0);
-      if (listRes.data && listRes.data.data) {
-        const content = Array.isArray(listRes.data.data)
-          ? listRes.data.data
-          : listRes.data.data.content || [];
-        setNotifications(content);
-      }
-    } catch {
-      /* backend offline or unavailable */
-    }
-  }, [user?.id, user?.userId, user?.role]);
-
-  useEffect(() => {
-    fetchNotificationsData();
-    const interval = setInterval(fetchNotificationsData, 15000);
-    return () => clearInterval(interval);
-  }, [fetchNotificationsData]);
+  const { listQuery, unreadQuery } = useNotificationsFeed({ size: 5, refetchInterval: 30_000 });
+  const notifications = listQuery.data || [];
+  const unreadCount = unreadQuery.data ?? 0;
 
   const handleKeyDown = useCallback((e) => {
     if ((e.ctrlKey || e.metaKey) && e.key === "k") {
@@ -243,12 +213,12 @@ export default function Topbar({ onOpenMobileMenu }) {
                   const title = item.name || item.title || item.courseName || "Unnamed";
                   const description = item.description || item.code || item.email || item.type || "";
                   let path = "/";
-                  if (type === "course") path = "/courses";
-                  else if (type === "category") path = "/categories";
-                  else if (type === "student") path = "/learners";
-                  else if (type === "trainer") path = "/admin/trainers";
-                  else if (type === "batch") path = "/admin/batches";
-                  else if (type === "event") path = "/admin/events";
+                  if (type === "course") path = item.id ? `/courses/${item.id}` : "/courses";
+                  else if (type === "category") path = item.id ? `/categories/${item.id}` : "/categories";
+                  else if (type === "student") path = `/learners?q=${encodeURIComponent(item.id || item.name || title)}`;
+                  else if (type === "trainer") path = `/admin/trainers?q=${encodeURIComponent(item.id || item.name || title)}`;
+                  else if (type === "batch") path = `/admin/batches?q=${encodeURIComponent(item.name || item.id || title)}`;
+                  else if (type === "event") path = item.id ? `/admin/events/edit/${item.id}` : "/admin/events";
                   return { title, description, path };
                 }),
               });

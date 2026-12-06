@@ -1,8 +1,8 @@
 package com.lms.backend.assignment;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
-import com.fasterxml.jackson.annotation.JsonManagedReference;
 import com.lms.backend.submission.Submission;
+import org.hibernate.annotations.BatchSize;
 
 import jakarta.persistence.*;
 
@@ -12,7 +12,14 @@ import java.util.Collections;
 import java.util.List;
 
 @Entity
-@Table(name = "assignments")
+@Table(
+        name = "assignments",
+        indexes = {
+                @Index(name = "idx_assignments_status", columnList = "status"),
+                @Index(name = "idx_assignments_course_id", columnList = "course_id"),
+                @Index(name = "idx_assignments_batch_id", columnList = "batch_id")
+        }
+)
 public class Assignment {
 
     @Id
@@ -35,6 +42,9 @@ public class Assignment {
     @Column(name = "due_date")
     private String dueDate;
 
+    @Column(name = "allow_late")
+    private Boolean allowLate;
+
     private String status;
 
     @Column(name = "max_marks")
@@ -51,7 +61,8 @@ public class Assignment {
     @Column(length = 2000)
     private String instructions;
 
-    @ElementCollection(fetch = FetchType.EAGER)
+    @ElementCollection(fetch = FetchType.LAZY)
+    @BatchSize(size = 25)
     @CollectionTable(
             name = "assignments_attachments",
             joinColumns = @JoinColumn(name = "assignment_id")
@@ -59,12 +70,12 @@ public class Assignment {
     private List<AssignmentAttachment> attachments =
             new ArrayList<>();
 
-    @JsonManagedReference
+    @JsonIgnore
     @OneToMany(
             mappedBy = "assignment",
             cascade = CascadeType.ALL,
             orphanRemoval = true,
-            fetch = FetchType.EAGER
+            fetch = FetchType.LAZY
     )
     private List<Submission> submissions =
             new ArrayList<>();
@@ -81,6 +92,42 @@ public class Assignment {
 
     @Transient
     private String submissionId;
+
+    @Transient
+    private String batchDisplay;
+
+    @Transient
+    private Integer targetStudentCount;
+
+    @Transient
+    private String submissionStatus;
+
+    @Transient
+    private String rejectionReason;
+
+    @Transient
+    private String feedback;
+
+    @Transient
+    private String evaluator;
+
+    @Transient
+    private String evaluatedDate;
+
+    @Transient
+    private String evaluatedAt;
+
+    @Transient
+    private Integer attemptsUsed;
+
+    @Transient
+    private Integer maxAttempts;
+
+    @Transient
+    private Boolean canResubmit;
+
+    @Transient
+    private String resubmitBlockedReason;
 
     public Assignment() {}
 
@@ -265,5 +312,109 @@ public class Assignment {
 
     public void setSubmissionId(String submissionId) {
         this.submissionId = submissionId;
+    }
+
+    public String getBatchDisplay() {
+        return batchDisplay;
+    }
+
+    public void setBatchDisplay(String batchDisplay) {
+        this.batchDisplay = batchDisplay;
+    }
+
+    public Integer getTargetStudentCount() {
+        return targetStudentCount;
+    }
+
+    public void setTargetStudentCount(Integer targetStudentCount) {
+        this.targetStudentCount = targetStudentCount;
+    }
+
+    public String getSubmissionStatus() {
+        return submissionStatus;
+    }
+
+    public void setSubmissionStatus(String submissionStatus) {
+        this.submissionStatus = submissionStatus;
+    }
+
+    public String getRejectionReason() {
+        return rejectionReason;
+    }
+
+    public void setRejectionReason(String rejectionReason) {
+        this.rejectionReason = rejectionReason;
+    }
+
+    public String getFeedback() {
+        return feedback;
+    }
+
+    public void setFeedback(String feedback) {
+        this.feedback = feedback;
+    }
+
+    public String getEvaluator() {
+        return evaluator;
+    }
+
+    public void setEvaluator(String evaluator) {
+        this.evaluator = evaluator;
+    }
+
+    public String getEvaluatedDate() {
+        return evaluatedDate;
+    }
+
+    public void setEvaluatedDate(String evaluatedDate) {
+        this.evaluatedDate = evaluatedDate;
+    }
+
+    public String getEvaluatedAt() {
+        return evaluatedAt;
+    }
+
+    public void setEvaluatedAt(String evaluatedAt) {
+        this.evaluatedAt = evaluatedAt;
+    }
+
+    public Integer getAttemptsUsed() {
+        return attemptsUsed;
+    }
+
+    public void setAttemptsUsed(Integer attemptsUsed) {
+        this.attemptsUsed = attemptsUsed;
+    }
+
+    public Integer getMaxAttempts() {
+        return maxAttempts;
+    }
+
+    public void setMaxAttempts(Integer maxAttempts) {
+        this.maxAttempts = maxAttempts;
+    }
+
+    public Boolean getCanResubmit() {
+        return canResubmit;
+    }
+
+    public void setCanResubmit(Boolean canResubmit) {
+        this.canResubmit = canResubmit;
+    }
+
+    public String getResubmitBlockedReason() {
+        return resubmitBlockedReason;
+    }
+
+    public void setResubmitBlockedReason(String resubmitBlockedReason) {
+        this.resubmitBlockedReason = resubmitBlockedReason;
+    }
+
+    public Boolean getAllowLate() {
+        return allowLate;
+    }
+
+    public void setAllowLate(Boolean allowLate) {
+        this.allowLate = allowLate;
     }
 }

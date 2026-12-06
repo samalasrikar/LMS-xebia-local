@@ -1,18 +1,24 @@
 package com.lms.backend.submission;
 
-import com.fasterxml.jackson.annotation.JsonBackReference;
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import jakarta.persistence.FetchType;
 
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
-
+import jakarta.persistence.Index;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 
 @Entity
-@Table(name="submission_files")
+@Table(
+        name = "submission_files",
+        indexes = {
+                @Index(name = "idx_sub_files_submission_id", columnList = "submission_id")
+        }
+)
 public class SubmissionFile {
 
     @Id
@@ -25,8 +31,8 @@ public class SubmissionFile {
 
     private String type;
 
-    @JsonBackReference
-    @ManyToOne
+    @JsonIgnore
+    @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "submission_id")
     private Submission submission;
 

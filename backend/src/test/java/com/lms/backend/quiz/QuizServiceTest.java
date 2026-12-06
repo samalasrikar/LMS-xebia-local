@@ -164,7 +164,7 @@ public class QuizServiceTest {
         attempt.setStatus("Pass");
 
         when(quizRepository.findAll()).thenReturn(List.of(quiz));
-        when(quizAttemptRepository.findAll()).thenReturn(List.of(attempt));
+        when(quizAttemptRepository.findByQuizIdIn(anyCollection())).thenReturn(List.of(attempt));
         when(batchRepository.findBatchSummariesByStudentIdIn(List.of("STU-1")))
                 .thenReturn(List.<Object[]>of(new Object[]{"STU-1", "BT-9269", "Batch A"}));
 

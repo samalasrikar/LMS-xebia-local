@@ -9,6 +9,7 @@ public class SubModuleResponse {
 
     private Long moduleId;
     private String moduleTitle;
+    private Long version;
 
     public SubModuleResponse() {}
 
@@ -74,5 +75,13 @@ public class SubModuleResponse {
 
     public void setModuleTitle(String moduleTitle) {
         this.moduleTitle = moduleTitle;
+    }
+
+    public Long getVersion() {
+        return version;
+    }
+
+    public void setVersion(Long version) {
+        this.version = version;
     }
 }

@@ -1,105 +1,108 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useMemo, useCallback } from "react";
 import { useParams } from "react-router-dom";
-import categoryService from "@/features/categories/services/categoryService";
-import courseService from "@/features/courses/services/courseService";
+import { useQuery } from "@tanstack/react-query";
 import moduleService from "@/features/courses/services/moduleService";
 import subModuleService from "@/features/courses/services/subModuleService";
 import { formatUpdatedLabel } from "@/shared/utils/courseFormatters";
-import { subscribeDataSync } from "@/shared/utils/dataSync";
+import {
+  useAuthScope,
+  useCategoriesQuery,
+  useCoursesQuery,
+} from "@/shared/hooks/usePortalQueries";
 
 export default function useCategoryDetail() {
   const { id } = useParams();
+  const scope = useAuthScope();
 
-  const [category, setCategory]   = useState(null);
-  const [courses, setCourses]     = useState([]);
-  const [loading, setLoading]     = useState(true);
-  const [error, setError]         = useState(null);
   const [courseSearch, setCourseSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("All Status");
-  const [levelFilter, setLevelFilter]   = useState("All Levels");
-  const [page, setPage]           = useState(1);
+  const [levelFilter, setLevelFilter] = useState("All Levels");
+  const [page, setPage] = useState(1);
   const PER_PAGE = 6;
 
-  const load = useCallback(async ({ silent = false } = {}) => {
-    if (!silent) {
-      setLoading(true);
+  const categoriesQuery = useCategoriesQuery();
+  const coursesQuery = useCoursesQuery();
+  const modulesQuery = useQuery({
+    queryKey: ["lms", scope, "modules", "all"],
+    queryFn: ({ signal }) => moduleService.getAllModules({ signal }),
+  });
+  const subModulesQuery = useQuery({
+    queryKey: ["lms", scope, "submodules", "all"],
+    queryFn: ({ signal }) => subModuleService.getAllSubModules({ signal }),
+  });
+
+  const loading =
+    (categoriesQuery.isPending && categoriesQuery.data === undefined) ||
+    (coursesQuery.isPending && coursesQuery.data === undefined) ||
+    (modulesQuery.isPending && modulesQuery.data === undefined) ||
+    (subModulesQuery.isPending && subModulesQuery.data === undefined);
+
+  const hasFetchError =
+    (categoriesQuery.isError && categoriesQuery.data === undefined) ||
+    (coursesQuery.isError && coursesQuery.data === undefined);
+
+  const category = useMemo(() => {
+    const cats = Array.isArray(categoriesQuery.data) ? categoriesQuery.data : [];
+    return cats.find((c) => String(c.id) === String(id)) || null;
+  }, [categoriesQuery.data, id]);
+
+  const error = useMemo(() => {
+    if (hasFetchError) {
+      return "Failed to load category details. Please verify your connection and try again.";
     }
-    setError(null);
-    try {
-      const [cats, allCourses, allModules, allSubModules] = await Promise.all([
-        categoryService.getAllCategories(),
-        courseService.getAllCourses(),
-        moduleService.getAllModules().catch(() => []),
-        subModuleService.getAllSubModules().catch(() => []),
-      ]);
-
-      const cat = cats?.find((c) => String(c.id) === String(id));
-      if (!cat) {
-        setError("Category not found.");
-        setCategory(null);
-        return;
-      }
-      setCategory(cat);
-
-      // Filter and map courses
-      const relatedCourses = (allCourses || []).filter(
-        (c) => String(c.categoryId) === String(id)
-      );
-
-      const structured = relatedCourses.map((c) => {
-        // Find modules belonging to this course
-        const courseModules = (allModules || [])
-          .filter((m) => String(m.courseId) === String(c.id))
-          .map((m) => {
-            // Find submodules belonging to this module
-            const moduleSubModules = (allSubModules || []).filter(
-              (sm) => String(sm.moduleId) === String(m.id)
-            );
-            return {
-              id: m.id,
-              title: m.title || "Untitled Module",
-              description: m.description || "",
-              subModules: moduleSubModules.map(sm => ({
-                id: sm.id,
-                title: sm.title || "Untitled Sub-module",
-                description: sm.description || "",
-                status: sm.status || "Active"
-              })),
-            };
-          });
-
-        return {
-          id:         c.id,
-          title:      c.title || "Untitled Course",
-          subtitle:   c.description?.slice(0, 80) || "—",
-          description: c.description || "",
-          level:      c.difficulty || "Not set",
-          duration:   c.duration || "—",
-          learners:   c.learners ?? 0,
-          status:     c.status || "Published",
-          updated:    formatUpdatedLabel(c.updatedAt || c.createdAt),
-          thumbnail:  c.thumbnail || null,
-          modules:    courseModules,
-        };
-      });
-
-      setCourses(structured);
-    } catch (err) {
-      console.error("Error loading category detail hierarchy:", err);
-      setError("Failed to load category details. Please verify your connection and try again.");
-    } finally {
-      if (!silent) {
-        setLoading(false);
-      }
+    if (!loading && !category) {
+      return "Category not found.";
     }
-  }, [id]);
+    return null;
+  }, [hasFetchError, loading, category]);
 
-  useEffect(() => {
-    load();
-    return subscribeDataSync(["categories", "courses", "curriculum"], () => {
-      load({ silent: true });
+  const courses = useMemo(() => {
+    if (!category) return [];
+    const allCourses = Array.isArray(coursesQuery.data) ? coursesQuery.data : [];
+    const allModules = Array.isArray(modulesQuery.data) ? modulesQuery.data : [];
+    const allSubModules = Array.isArray(subModulesQuery.data) ? subModulesQuery.data : [];
+    const relatedCourses = allCourses.filter((c) => String(c.categoryId) === String(id));
+    return relatedCourses.map((c) => {
+      const courseModules = allModules
+        .filter((m) => String(m.courseId) === String(c.id))
+        .map((m) => {
+          const moduleSubModules = allSubModules.filter(
+            (sm) => String(sm.moduleId) === String(m.id)
+          );
+          return {
+            id: m.id,
+            title: m.title || "Untitled Module",
+            description: m.description || "",
+            subModules: moduleSubModules.map((sm) => ({
+              id: sm.id,
+              title: sm.title || "Untitled Sub-module",
+              description: sm.description || "",
+              status: sm.status || "Active",
+            })),
+          };
+        });
+      return {
+        id: c.id,
+        title: c.title || "Untitled Course",
+        subtitle: c.description?.slice(0, 80) || "—",
+        description: c.description || "",
+        level: c.difficulty || "Not set",
+        duration: c.duration || "—",
+        learners: c.learners ?? 0,
+        status: c.status || "Published",
+        updated: formatUpdatedLabel(c.updatedAt || c.createdAt),
+        thumbnail: c.thumbnail || null,
+        modules: courseModules,
+      };
     });
-  }, [load]);
+  }, [category, coursesQuery.data, modulesQuery.data, subModulesQuery.data, id]);
+
+  const load = useCallback(() => {
+    categoriesQuery.refetch();
+    coursesQuery.refetch();
+    modulesQuery.refetch();
+    subModulesQuery.refetch();
+  }, [categoriesQuery, coursesQuery, modulesQuery, subModulesQuery]);
 
   /* ── Derived values ──────────────────────────────────────────────── */
   const filtered = courses.filter((c) => {

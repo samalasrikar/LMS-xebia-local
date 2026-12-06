@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   BookOpen,
@@ -11,46 +11,43 @@ import {
   TrendingUp,
   Layers,
   Clock,
+  User,
 } from "lucide-react";
 import { useAuth } from "@/features/auth/context/AuthContext";
-import studentService from "@/features/student/services/studentService";
 import api from "@/shared/services/api";
 import EmptyState from "@/shared/components/EmptyState";
 import { ProtectedImage } from "@/features/courses/components/curriculum/ProtectedMedia";
+import { publishDataSync } from "@/shared/utils/dataSync";
+import { resolveNotificationRoute } from "@/shared/utils/notificationRouting";
+import { useStudentDashboardQuery, useNotificationsFeed } from "@/shared/hooks/usePortalQueries";
+import { Skeleton } from "@/shared/components/ui/skeleton";
+import {
+  StatsRowSkeleton,
+  CardGridSkeleton,
+  ListItemsSkeleton,
+  QueryErrorState,
+  RefreshingPill,
+} from "@/shared/components/ui/data-states";
 
 export default function StudentDashboard() {
   const navigate = useNavigate();
   const { user } = useAuth();
-  const [dashboard, setDashboard] = useState(null);
-  const [activities, setActivities] = useState([]);
-  const [loading, setLoading] = useState(true);
-
   const studentId = user?.userId || user?.id;
 
-  useEffect(() => {
-    let active = true;
-    Promise.all([
-      studentService.getStudentDashboard().catch(() => null),
-      studentId
-        ? api
-            .get("/notifications", { params: { role: "student", userId: studentId, page: 0, size: 5 } })
-            .then((res) => (Array.isArray(res.data?.data) ? res.data.data : res.data?.data?.content || []))
-            .catch(() => [])
-        : Promise.resolve([]),
-    ])
-      .then(([dashData, notifData]) => {
-        if (!active) return;
-        setDashboard(dashData);
-        setActivities(Array.isArray(notifData) ? notifData : []);
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
+  const dashboardQuery = useStudentDashboardQuery({ enabled: Boolean(studentId) });
+  const notifsQuery = useNotificationsFeed({ size: 5 });
 
-    return () => {
-      active = false;
-    };
-  }, [studentId]);
+  const dashboard = dashboardQuery.data ?? null;
+  const activities = useMemo(() => {
+    const raw = notifsQuery.data?.items;
+    return Array.isArray(raw) ? raw : [];
+  }, [notifsQuery.data]);
+
+  const isDashboardLoading = !studentId || (dashboardQuery.isPending && dashboard === null);
+  const isDashboardError = Boolean(studentId) && dashboardQuery.isError && dashboard === null;
+  const isNotifsLoading = notifsQuery.isPending && notifsQuery.data === undefined;
+  const isRefreshing =
+    (dashboardQuery.isFetching || notifsQuery.isFetching) && !isDashboardLoading;
 
   const studentName = dashboard?.student?.name || user?.name || "Learner";
   const batchSummary = dashboard?.student?.batchSummary || "Unassigned";
@@ -77,7 +74,9 @@ export default function StudentDashboard() {
               <span className="bg-white/20 backdrop-blur-md px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider">
                 Student Learning Portal
               </span>
-              {batches.length > 0 ? (
+              {isDashboardLoading ? (
+                <Skeleton className="h-5 w-28 rounded-full bg-white/25" />
+              ) : batches.length > 0 ? (
                 batches.map((b) => (
                   <span
                     key={b.id}
@@ -86,11 +85,12 @@ export default function StudentDashboard() {
                     <Layers size={11} /> {b.name || b.id}
                   </span>
                 ))
-              ) : (
+              ) : !isDashboardError ? (
                 <span className="bg-white/15 px-2.5 py-0.5 rounded-full text-[11px] font-semibold">
                   Batch: {batchSummary}
                 </span>
-              )}
+              ) : null}
+              <RefreshingPill refreshing={isRefreshing} className="bg-white/15 border-white/25 text-white" />
             </div>
             <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
               Welcome back, {studentName}
@@ -100,7 +100,9 @@ export default function StudentDashboard() {
             </p>
           </div>
 
-          {continueCourse && (
+          {isDashboardLoading ? (
+            <Skeleton className="h-28 w-full sm:w-72 rounded-xl bg-white/20 shrink-0" />
+          ) : continueCourse ? (
             <div className="bg-white/15 backdrop-blur-md border border-white/20 rounded-xl p-4 min-w-[260px] max-w-sm space-y-2.5">
               <span className="text-[10px] font-bold uppercase tracking-wider text-white/80">
                 Continue Learning
@@ -129,80 +131,90 @@ export default function StudentDashboard() {
                 {continueCourse.progressPercent > 0 ? "Resume Course" : "Start Course"}
               </button>
             </div>
-          )}
+          ) : null}
         </div>
       </div>
 
       {/* KPI Metrics */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div
-          onClick={() => navigate("/student/courses")}
-          className="bg-white border border-slate-200 rounded-xl p-4 shadow-xs hover:shadow transition-all cursor-pointer flex items-center justify-between"
-        >
-          <div>
-            <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Enrolled Courses</p>
-            <p className="text-2xl font-black text-slate-900 mt-1">
-              {loading ? "..." : summary.enrolledCoursesCount}
-            </p>
-            <p className="text-[11px] text-slate-500 mt-0.5">
-              {summary.completedCoursesCount} completed · {summary.inProgressCount} active
-            </p>
+      {isDashboardLoading ? (
+        <StatsRowSkeleton count={4} className="grid-cols-1 sm:grid-cols-2 lg:grid-cols-4" />
+      ) : isDashboardError ? (
+        <QueryErrorState
+          title="Unable to load dashboard summary"
+          message="We couldn't retrieve your courses and learning statistics right now. Please try again."
+          onRetry={() => dashboardQuery.refetch()}
+        />
+      ) : (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div
+            onClick={() => navigate("/student/courses")}
+            className="bg-white border border-slate-200 rounded-xl p-4 shadow-xs hover:shadow transition-all cursor-pointer flex items-center justify-between"
+          >
+            <div>
+              <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Enrolled Courses</p>
+              <p className="text-2xl font-black text-slate-900 mt-1">
+                {summary.enrolledCoursesCount}
+              </p>
+              <p className="text-[11px] text-slate-500 mt-0.5">
+                {summary.completedCoursesCount} completed · {summary.inProgressCount} active
+              </p>
+            </div>
+            <div className="w-10 h-10 rounded-lg bg-[#6C1D5F]/10 text-[#6C1D5F] flex items-center justify-center">
+              <BookOpen size={18} />
+            </div>
           </div>
-          <div className="w-10 h-10 rounded-lg bg-[#6C1D5F]/10 text-[#6C1D5F] flex items-center justify-center">
-            <BookOpen size={18} />
-          </div>
-        </div>
 
-        <div
-          onClick={() => navigate("/student/progress")}
-          className="bg-white border border-slate-200 rounded-xl p-4 shadow-xs hover:shadow transition-all cursor-pointer flex items-center justify-between"
-        >
-          <div>
-            <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Overall Progress</p>
-            <p className="text-2xl font-black text-emerald-700 mt-1">
-              {loading ? "..." : `${summary.overallProgressPercent}%`}
-            </p>
-            <p className="text-[11px] text-slate-500 mt-0.5">Across assigned courses</p>
+          <div
+            onClick={() => navigate("/student/progress")}
+            className="bg-white border border-slate-200 rounded-xl p-4 shadow-xs hover:shadow transition-all cursor-pointer flex items-center justify-between"
+          >
+            <div>
+              <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Overall Progress</p>
+              <p className="text-2xl font-black text-emerald-700 mt-1">
+                {summary.overallProgressPercent}%
+              </p>
+              <p className="text-[11px] text-slate-500 mt-0.5">Across assigned courses</p>
+            </div>
+            <div className="w-10 h-10 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center">
+              <TrendingUp size={18} />
+            </div>
           </div>
-          <div className="w-10 h-10 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center">
-            <TrendingUp size={18} />
-          </div>
-        </div>
 
-        <div
-          onClick={() => navigate("/student/assignments")}
-          className="bg-white border border-slate-200 rounded-xl p-4 shadow-xs hover:shadow transition-all cursor-pointer flex items-center justify-between"
-        >
-          <div>
-            <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Pending Assignments</p>
-            <p className="text-2xl font-black text-amber-700 mt-1">
-              {loading ? "..." : summary.pendingAssignmentsCount}
-            </p>
-            <p className="text-[11px] text-slate-500 mt-0.5">Awaiting your submission</p>
+          <div
+            onClick={() => navigate("/student/assignments?status=Pending")}
+            className="bg-white border border-slate-200 rounded-xl p-4 shadow-xs hover:shadow transition-all cursor-pointer flex items-center justify-between"
+          >
+            <div>
+              <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Pending Assignments</p>
+              <p className="text-2xl font-black text-amber-700 mt-1">
+                {summary.pendingAssignmentsCount}
+              </p>
+              <p className="text-[11px] text-slate-500 mt-0.5">Awaiting your submission</p>
+            </div>
+            <div className="w-10 h-10 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center">
+              <ClipboardList size={18} />
+            </div>
           </div>
-          <div className="w-10 h-10 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center">
-            <ClipboardList size={18} />
-          </div>
-        </div>
 
-        <div
-          onClick={() => navigate("/student/quizzes")}
-          className="bg-white border border-slate-200 rounded-xl p-4 shadow-xs hover:shadow transition-all cursor-pointer flex items-center justify-between"
-        >
-          <div>
-            <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Available Quizzes</p>
-            <p className="text-2xl font-black text-indigo-700 mt-1">
-              {loading ? "..." : summary.availableQuizzesCount}
-            </p>
-            <p className="text-[11px] text-slate-500 mt-0.5">
-              {summary.upcomingEventsCount} upcoming events
-            </p>
-          </div>
-          <div className="w-10 h-10 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center">
-            <HelpCircle size={18} />
+          <div
+            onClick={() => navigate("/student/quizzes?status=Pending")}
+            className="bg-white border border-slate-200 rounded-xl p-4 shadow-xs hover:shadow transition-all cursor-pointer flex items-center justify-between"
+          >
+            <div>
+              <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Available Quizzes</p>
+              <p className="text-2xl font-black text-indigo-700 mt-1">
+                {summary.availableQuizzesCount}
+              </p>
+              <p className="text-[11px] text-slate-500 mt-0.5">
+                {summary.upcomingEventsCount} upcoming events
+              </p>
+            </div>
+            <div className="w-10 h-10 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center">
+              <HelpCircle size={18} />
+            </div>
           </div>
         </div>
-      </div>
+      )}
 
       {/* Main Content Grid */}
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-6 items-start">
@@ -221,10 +233,15 @@ export default function StudentDashboard() {
             </button>
           </div>
 
-          {loading ? (
-            <div className="bg-white border border-slate-200 rounded-xl p-10 text-center text-xs text-slate-400">
-              Loading your courses...
-            </div>
+          {isDashboardLoading ? (
+            <CardGridSkeleton count={4} className="grid-cols-1 md:grid-cols-2" hasMedia />
+          ) : isDashboardError ? (
+            <QueryErrorState
+              compact
+              title="Courses unavailable"
+              message="Retry loading your dashboard to view enrolled courses."
+              onRetry={() => dashboardQuery.refetch()}
+            />
           ) : courses.length === 0 ? (
             <div className="bg-white border border-slate-200 rounded-xl p-8">
               <EmptyState
@@ -275,6 +292,16 @@ export default function StudentDashboard() {
                         <h3 className="text-sm font-bold text-slate-900 mt-0.5 line-clamp-1">
                           {course.title}
                         </h3>
+                        <p className="text-[11px] text-slate-500 mt-1 flex items-center gap-1 truncate">
+                          <User size={11} className={course.trainerConflict ? "text-amber-600 shrink-0" : "text-[#6C1D5F] shrink-0"} />
+                          <span className={course.trainerConflict ? "text-amber-700 font-semibold truncate" : "truncate"}>
+                            {course.trainerConflict
+                              ? "Trainer: Pending Review"
+                              : course.trainerName
+                              ? `Trainer: ${course.trainerName}`
+                              : "Trainer: Not Assigned"}
+                          </span>
+                        </p>
                       </div>
 
                       <div className="space-y-1.5">
@@ -317,21 +344,49 @@ export default function StudentDashboard() {
           </div>
 
           <div className="bg-white border border-slate-200 rounded-xl shadow-xs divide-y divide-slate-100">
-            {activities.length === 0 ? (
+            {isNotifsLoading ? (
+              <div className="p-4">
+                <ListItemsSkeleton count={3} />
+              </div>
+            ) : notifsQuery.isError && activities.length === 0 ? (
+              <div className="p-4">
+                <QueryErrorState
+                  compact
+                  title="Unable to load notifications"
+                  onRetry={() => notifsQuery.refetch()}
+                />
+              </div>
+            ) : activities.length === 0 ? (
               <div className="p-8 text-center text-xs text-slate-400">
                 No recent notifications yet.
               </div>
             ) : (
               activities.slice(0, 5).map((item) => (
-                <div key={item.id} className="p-3.5 space-y-1">
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={async () => {
+                    try {
+                      if (!item.read) {
+                        await api.put(`/notifications/${item.id}/read`);
+                        publishDataSync(["notifications"]);
+                      }
+                    } catch {
+                      // continue navigation
+                    }
+                    const route = resolveNotificationRoute(item, "student");
+                    navigate(route || "/student/notifications");
+                  }}
+                  className="w-full text-left p-3.5 space-y-1 hover:bg-slate-50 transition-colors cursor-pointer"
+                >
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-bold text-slate-800 truncate">{item.title}</span>
-                    {!item.isRead && (
+                    {!item.read && (
                       <span className="w-2 h-2 rounded-full bg-[#6C1D5F] shrink-0" />
                     )}
                   </div>
                   <p className="text-[11px] text-slate-500 line-clamp-2">{item.description}</p>
-                </div>
+                </button>
               ))
             )}
           </div>
@@ -346,7 +401,7 @@ export default function StudentDashboard() {
               className="w-full p-2.5 rounded-lg border border-slate-200 hover:border-[#6C1D5F] flex items-center justify-between text-xs font-semibold text-slate-700 cursor-pointer"
             >
               <span className="flex items-center gap-2">
-                <CalendarDays size={14} className="text-[#6C1D5F]" /> Browse Events ({summary.upcomingEventsCount})
+                <CalendarDays size={14} className="text-[#6C1D5F]" /> Browse Events{isDashboardLoading || isDashboardError ? "" : ` (${summary.upcomingEventsCount})`}
               </span>
               <ArrowRight size={13} />
             </button>

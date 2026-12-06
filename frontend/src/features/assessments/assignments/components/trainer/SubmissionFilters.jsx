@@ -5,7 +5,7 @@ const SubmissionFilters = React.memo(function SubmissionFilters({
   filterState,
   onFilterChange,
 }) {
-  const options = ["All", "Graded", "Pending Review", "Needs Revision"];
+  const options = ["All", "Graded", "Pending Review", "Resubmitted", "Rejected", "Needs Revision"];
 
   return (
     <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-sm space-y-4">

@@ -24,6 +24,10 @@ public class ContentRequest {
     @NotNull(message = "SubModule is required")
     private Long subModuleId;
 
+    private Integer sortOrder;
+
+    private Long version;
+
     public ContentRequest() {}
 
     public String getTitle() { return title; }
@@ -46,4 +50,10 @@ public class ContentRequest {
 
     public Long getSubModuleId() { return subModuleId; }
     public void setSubModuleId(Long subModuleId) { this.subModuleId = subModuleId; }
+
+    public Integer getSortOrder() { return sortOrder; }
+    public void setSortOrder(Integer sortOrder) { this.sortOrder = sortOrder; }
+
+    public Long getVersion() { return version; }
+    public void setVersion(Long version) { this.version = version; }
 }

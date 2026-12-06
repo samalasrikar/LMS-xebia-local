@@ -1,5 +1,6 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
 import {
   ChevronDown,
   ChevronUp,
@@ -12,47 +13,53 @@ import {
   PlayCircle,
   Lock,
   ArrowLeft,
+  User,
 } from "lucide-react";
 import studentService from "@/features/student/services/studentService";
+import StatusBadge from "@/features/assessments/assignments/components/shared/StatusBadge";
+import { useAuth } from "@/features/auth/context/AuthContext";
 import { formatModuleCount } from "@/shared/utils/courseFormatters";
+import { useAuthScope, useAssignmentsQuery } from "@/shared/hooks/usePortalQueries";
+import { ListItemsSkeleton, QueryErrorState } from "@/shared/components/ui/data-states";
 
 export default function StudentCourseOverview() {
   const { courseId } = useParams();
   const navigate = useNavigate();
+  const { user } = useAuth();
+  const scope = useAuthScope();
+  const studentId = user?.userId || user?.id || "";
   const [expandedModules, setExpandedModules] = useState([]);
-  const [workspace, setWorkspace] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [accessDenied, setAccessDenied] = useState(false);
+
+  const workspaceQuery = useQuery({
+    queryKey: ["lms", scope, "student-course-workspace", courseId],
+    queryFn: ({ signal }) => studentService.getCourseWorkspace(courseId, { signal }),
+    enabled: Boolean(courseId),
+    retry: (count, err) => (err?.response?.status === 403 ? false : count < 1),
+  });
+
+  const assignmentsQuery = useAssignmentsQuery(studentId);
+
+  const workspace = workspaceQuery.data ?? null;
+  const accessDenied = workspaceQuery.error?.response?.status === 403;
+  const loading = workspaceQuery.isPending && workspace === null;
+  const isError = workspaceQuery.isError && !accessDenied && workspace === null;
 
   useEffect(() => {
-    let active = true;
-    const fetchWorkspace = async () => {
-      setLoading(true);
-      setAccessDenied(false);
-      try {
-        const data = await studentService.getCourseWorkspace(courseId);
-        if (!active) return;
-        setWorkspace(data);
-        const mods = Array.isArray(data?.modules) ? data.modules : [];
-        if (mods.length > 0) {
-          setExpandedModules([mods[0].id]);
-        }
-      } catch (err) {
-        if (!active) return;
-        if (err?.response?.status === 403) {
-          setAccessDenied(true);
-        } else {
-          setWorkspace(null);
-        }
-      } finally {
-        if (active) setLoading(false);
-      }
-    };
-    fetchWorkspace();
-    return () => {
-      active = false;
-    };
-  }, [courseId]);
+    const mods = Array.isArray(workspace?.modules) ? workspace.modules : [];
+    if (mods.length > 0 && expandedModules.length === 0) {
+      setExpandedModules([mods[0].id]);
+    }
+  }, [workspace, expandedModules.length]);
+
+  const courseAssignments = useMemo(() => {
+    const allAssignments = Array.isArray(assignmentsQuery.data) ? assignmentsQuery.data : [];
+    const courseTitleLower = String(workspace?.course?.title || "").trim().toLowerCase();
+    return allAssignments.filter(
+      (a) =>
+        String(a.courseId) === String(courseId) ||
+        (courseTitleLower && String(a.course || "").trim().toLowerCase() === courseTitleLower)
+    );
+  }, [assignmentsQuery.data, workspace, courseId]);
 
   const toggleModule = (id) => {
     setExpandedModules((prev) =>
@@ -62,8 +69,20 @@ export default function StudentCourseOverview() {
 
   if (loading) {
     return (
-      <div className="max-w-[1100px] w-full mx-auto py-16 flex items-center justify-center">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-[#6C1D5F]" />
+      <div className="max-w-[1100px] w-full mx-auto py-8 space-y-6">
+        <ListItemsSkeleton count={5} />
+      </div>
+    );
+  }
+
+  if (isError) {
+    return (
+      <div className="max-w-[1100px] w-full mx-auto py-8">
+        <QueryErrorState
+          title="Unable to load course overview"
+          message="We couldn't fetch this course's curriculum right now. Please try again."
+          onRetry={() => workspaceQuery.refetch()}
+        />
       </div>
     );
   }
@@ -140,7 +159,7 @@ export default function StudentCourseOverview() {
               {course.description || "No overview provided."}
             </p>
 
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-4 pt-3 border-t border-slate-100">
+            <div className="grid grid-cols-2 md:grid-cols-5 gap-4 pt-3 border-t border-slate-100">
               <div>
                 <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Difficulty</span>
                 <p className="text-[13px] font-bold text-slate-800 mt-1">{course.difficulty || "Not set"}</p>
@@ -156,6 +175,25 @@ export default function StudentCourseOverview() {
               <div>
                 <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Lessons</span>
                 <p className="text-[13px] font-bold text-slate-800 mt-1">{completedLessons} / {totalLessons} Completed</p>
+              </div>
+              <div>
+                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Trainer</span>
+                <p
+                  className={`text-[13px] font-bold mt-1 flex items-center gap-1.5 [overflow-wrap:anywhere] ${
+                    course.trainerConflict
+                      ? "text-amber-700"
+                      : course.trainerName
+                      ? "text-slate-800"
+                      : "text-slate-400"
+                  }`}
+                >
+                  <User size={13} className="shrink-0 text-[#6C1D5F]" />
+                  <span>
+                    {course.trainerConflict
+                      ? "Pending Review"
+                      : course.trainerName || "Not Assigned"}
+                  </span>
+                </p>
               </div>
             </div>
           </div>
@@ -279,6 +317,45 @@ export default function StudentCourseOverview() {
               </button>
             )}
           </div>
+
+          {courseAssignments.length > 0 && (
+            <div className="bg-white border border-slate-200/80 rounded-2xl p-5 space-y-3">
+              <div className="flex items-center justify-between">
+                <h3 className="text-[15px] font-bold text-slate-800">Course Assignments</h3>
+                <span className="text-[11px] font-bold text-slate-400">{courseAssignments.length}</span>
+              </div>
+              <div className="space-y-2.5">
+                {courseAssignments.map((a) => (
+                  <button
+                    key={a.id}
+                    type="button"
+                    onClick={() =>
+                      navigate(
+                        a.displayStatus === "Reviewed"
+                          ? `/student/assignments/${a.id}/result`
+                          : `/student/assignments/${a.id}`
+                      )
+                    }
+                    className="w-full text-left p-3 rounded-xl border border-slate-200 hover:border-[#6C1D5F]/40 bg-slate-50/40 hover:bg-white transition-all space-y-1.5 cursor-pointer"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-slate-800 truncate">{a.title}</span>
+                      <StatusBadge status={a.displayStatus || "Pending"} />
+                    </div>
+                    <p className="text-[11px] text-slate-400">
+                      Due: {a.dueDate || "No limit"}
+                      {a.displayStatus === "Reviewed" && a.score != null ? ` · Score: ${a.score}/${a.maxMarks}` : ""}
+                    </p>
+                    {a.displayStatus === "Rejected" && (a.rejectionReason || a.feedback) && (
+                      <p className="text-[11px] text-rose-700 bg-rose-50 px-2.5 py-1.5 rounded-lg border border-rose-200 line-clamp-2">
+                        {a.rejectionReason || a.feedback}
+                      </p>
+                    )}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
       </div>
     </div>

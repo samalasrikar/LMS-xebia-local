@@ -1,5 +1,6 @@
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useMemo } from "react";
 import { useNavigate } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
 import {
   BookOpen,
   Award,
@@ -11,57 +12,87 @@ import {
   CheckCircle,
   Clock,
   ChevronRight,
-  TrendingUp,
   Inbox,
-  UserCheck,
   Shield,
 } from "lucide-react";
 import AppLayout from "@/app/layouts/AppLayout";
 import assignmentService from "@/features/assessments/assignments/services/assignmentService";
-import quizService from "@/features/assessments/quizzes/services/quizService";
 import { useAuth } from "@/features/auth/context/AuthContext";
+import { queryKeys } from "@/shared/lib/queryClient";
+import {
+  useAuthScope,
+  useAssignmentsQuery,
+  useBatchesQuery,
+  useQuizStatsQuery,
+} from "@/shared/hooks/usePortalQueries";
+import {
+  StatsRowSkeleton,
+  ListItemsSkeleton,
+  CardGridSkeleton,
+  QueryErrorState,
+  RefreshingPill,
+} from "@/shared/components/ui/data-states";
+import { Skeleton } from "@/shared/components/ui/skeleton";
 
 export default function TrainerDashboard() {
   const navigate = useNavigate();
   const { user } = useAuth();
-  const [assignments, setAssignments] = useState([]);
-  const [batches, setBatches] = useState([]);
-  const [submissions, setSubmissions] = useState([]);
-  const [quizStats, setQuizStats] = useState(null);
-  const [gradebookStats, setGradebookStats] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const scope = useAuthScope();
 
-  useEffect(() => {
-    const fetchData = async () => {
-      try {
-        setLoading(true);
-        const [assignmentsData, batchesData, submissionsData, quizStatsData, gradebookStatsData] = await Promise.all([
-          assignmentService.getAssignments().catch(() => []),
-          assignmentService.getBatches().catch(() => []),
-          assignmentService.getSubmissions().catch(() => []),
-          quizService.getQuizStats().catch(() => null),
-          assignmentService.getGradebookStats().catch(() => null)
-        ]);
+  const assignmentsQuery = useAssignmentsQuery();
+  const batchesQuery = useBatchesQuery();
+  const submissionsQuery = useQuery({
+    queryKey: queryKeys.submissions(scope, { source: "trainer-dashboard" }),
+    queryFn: ({ signal }) => assignmentService.getSubmissions({}, { signal }),
+  });
+  const quizStatsQuery = useQuizStatsQuery();
+  const gradebookStatsQuery = useQuery({
+    queryKey: queryKeys.gradebookStats(scope, { source: "trainer-dashboard" }),
+    queryFn: ({ signal }) => assignmentService.getGradebookStats({ signal }),
+  });
 
-        setAssignments(assignmentsData || []);
-        setBatches(batchesData || []);
-        setSubmissions(submissionsData || []);
-        setQuizStats(quizStatsData);
-        setGradebookStats(gradebookStatsData);
-      } catch (error) {
-        console.error("Error loading trainer metrics", error);
-      } finally {
-        setLoading(false);
-      }
-    };
+  const assignments = useMemo(
+    () => (Array.isArray(assignmentsQuery.data) ? assignmentsQuery.data : []),
+    [assignmentsQuery.data]
+  );
+  const batches = useMemo(
+    () => (Array.isArray(batchesQuery.data) ? batchesQuery.data : []),
+    [batchesQuery.data]
+  );
+  const submissions = useMemo(
+    () => (Array.isArray(submissionsQuery.data) ? submissionsQuery.data : []),
+    [submissionsQuery.data]
+  );
+  const quizStats = quizStatsQuery.data ?? null;
+  const gradebookStats = gradebookStatsQuery.data ?? null;
 
-    fetchData();
-  }, []);
+  const isStatsLoading =
+    (batchesQuery.isPending && batchesQuery.data === undefined) ||
+    (assignmentsQuery.isPending && assignmentsQuery.data === undefined);
+  const isSubmissionsLoading = submissionsQuery.isPending && submissionsQuery.data === undefined;
+  const isBatchesLoading = batchesQuery.isPending && batchesQuery.data === undefined;
+  const isStatsError =
+    batchesQuery.isError &&
+    batchesQuery.data === undefined &&
+    assignmentsQuery.isError &&
+    assignmentsQuery.data === undefined;
+  const isRefreshing =
+    (batchesQuery.isFetching ||
+      assignmentsQuery.isFetching ||
+      submissionsQuery.isFetching ||
+      quizStatsQuery.isFetching ||
+      gradebookStatsQuery.isFetching) &&
+    !isStatsLoading;
 
-  // Filter pending review submissions (Submitted/Pending)
+  // Filter pending review submissions (Submitted/Pending/Resubmitted/Under Review)
   const pendingSubmissions = useMemo(() => {
     return submissions.filter(
-      (s) => s.status === "Submitted" || s.status === "Pending"
+      (s) =>
+        s.status === "Submitted" ||
+        s.status === "Pending" ||
+        s.status === "Resubmitted" ||
+        s.status === "Under Review" ||
+        s.status === "Late Submitted"
     ).slice(0, 5); // limit to top 5
   }, [submissions]);
 
@@ -93,7 +124,8 @@ export default function TrainerDashboard() {
         icon: Layers,
         color: "from-blue-500 to-indigo-600",
         bgLight: "bg-blue-50/50",
-        iconColor: "text-blue-600"
+        iconColor: "text-blue-600",
+        to: "/trainer/batches"
       },
       {
         label: "Assignments Posted",
@@ -102,29 +134,47 @@ export default function TrainerDashboard() {
         icon: BookOpen,
         color: "from-[#6C1D5F] to-[#9E2B8C]",
         bgLight: "bg-[#6C1D5F]/5",
-        iconColor: "text-[#6C1D5F]"
+        iconColor: "text-[#6C1D5F]",
+        to: "/trainer/assignments?status=Active"
       },
       {
         label: "Submissions Pending",
-        value: gradebookStats?.pending ?? 0,
+        value: gradebookStatsQuery.isPending && gradebookStats === null
+          ? null
+          : gradebookStatsQuery.isError && gradebookStats === null
+            ? "—"
+            : gradebookStats?.pending ?? 0,
+        isPendingValue: gradebookStatsQuery.isPending && gradebookStats === null,
         description: "Awaiting your evaluation",
         icon: Inbox,
         color: "from-amber-500 to-orange-600",
         bgLight: "bg-amber-50/50",
         iconColor: "text-amber-600",
-        badge: (gradebookStats?.pending ?? 0) > 0 ? "Needs Action" : null
+        badge: (gradebookStats?.pending ?? 0) > 0 ? "Needs Action" : null,
+        to: "/trainer/gradebook?type=Assignments&view=needsGrading"
       },
       {
         label: "Quiz Average Score",
-        value: quizStats?.avgScorePercent ?? "0%",
-        description: `Across ${quizStats?.total ?? 0} published quizzes`,
+        value: quizStatsQuery.isPending && quizStats === null
+          ? null
+          : quizStatsQuery.isError && quizStats === null
+            ? "—"
+            : quizStats?.avgScorePercent ?? "0%",
+        isPendingValue: quizStatsQuery.isPending && quizStats === null,
+        description:
+          quizStatsQuery.isPending && quizStats === null
+            ? "Loading quiz statistics"
+            : quizStatsQuery.isError && quizStats === null
+              ? "Quiz statistics unavailable"
+              : `Across ${quizStats?.total ?? 0} published quizzes`,
         icon: Award,
         color: "from-emerald-500 to-teal-600",
         bgLight: "bg-emerald-50/50",
-        iconColor: "text-emerald-600"
+        iconColor: "text-emerald-600",
+        to: "/trainer/quizzes?tab=Published"
       }
     ];
-  }, [batches, assignments, gradebookStats, quizStats, teachingScopeSummary]);
+  }, [batches, assignments, gradebookStats, gradebookStatsQuery.isPending, gradebookStatsQuery.isError, quizStats, quizStatsQuery.isPending, quizStatsQuery.isError, teachingScopeSummary]);
 
   const quickActions = [
     {
@@ -178,6 +228,7 @@ export default function TrainerDashboard() {
                 <Shield size={11} />
                 {user?.canEditCourseContent ? "Assigned Course Content Editor" : "Teaching Read-Only Mode"}
               </span>
+              <RefreshingPill refreshing={isRefreshing} className="bg-white/15 border-white/25 text-white" />
             </div>
             <h1 className="text-2xl md:text-3xl font-extrabold tracking-tight">
               Welcome back, {user?.name || "Instructor"}!
@@ -189,40 +240,59 @@ export default function TrainerDashboard() {
         </div>
 
         {/* Stats Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-          {stats.map((stat) => {
-            const Icon = stat.icon;
-            return (
-              <div
-                key={stat.label}
-                className="bg-white rounded-xl border border-slate-200/80 p-5 shadow-sm hover:shadow-md transition-all duration-200 flex flex-col justify-between"
-              >
-                <div className="flex items-start justify-between">
-                  <div className="space-y-1">
-                    <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">
-                      {stat.label}
-                    </p>
-                    <h3 className="text-2xl font-black text-slate-800">
-                      {loading ? "..." : stat.value}
-                    </h3>
+        {isStatsLoading ? (
+          <StatsRowSkeleton count={4} className="grid-cols-1 md:grid-cols-2 lg:grid-cols-4" />
+        ) : isStatsError ? (
+          <QueryErrorState
+            compact
+            title="Unable to load trainer workspace metrics"
+            message="We couldn't fetch your batch and assessment metrics right now."
+            onRetry={() => {
+              batchesQuery.refetch();
+              assignmentsQuery.refetch();
+              submissionsQuery.refetch();
+              quizStatsQuery.refetch();
+              gradebookStatsQuery.refetch();
+            }}
+          />
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+            {stats.map((stat) => {
+              const Icon = stat.icon;
+              return (
+                <button
+                  key={stat.label}
+                  type="button"
+                  onClick={() => stat.to && navigate(stat.to)}
+                  className="text-left bg-white rounded-xl border border-slate-200/80 p-5 shadow-sm hover:shadow-md hover:border-[#6C1D5F]/30 transition-all duration-200 flex flex-col justify-between cursor-pointer"
+                >
+                  <div className="flex items-start justify-between">
+                    <div className="space-y-1">
+                      <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">
+                        {stat.label}
+                      </p>
+                      <h3 className="text-2xl font-black text-slate-800">
+                        {stat.isPendingValue ? <Skeleton className="h-7 w-12 mt-0.5" /> : stat.value}
+                      </h3>
+                    </div>
+                    <div className={`p-2.5 rounded-lg ${stat.bgLight} ${stat.iconColor}`}>
+                      <Icon size={20} />
+                    </div>
                   </div>
-                  <div className={`p-2.5 rounded-lg ${stat.bgLight} ${stat.iconColor}`}>
-                    <Icon size={20} />
+                  
+                  <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-500 font-medium">
+                    <span>{stat.description}</span>
+                    {stat.badge && (
+                      <span className="bg-rose-50 text-rose-600 font-bold px-2 py-0.5 rounded-full border border-rose-100 uppercase tracking-wider text-[9px] animate-pulse">
+                        {stat.badge}
+                      </span>
+                    )}
                   </div>
-                </div>
-                
-                <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-500 font-medium">
-                  <span>{stat.description}</span>
-                  {stat.badge && (
-                    <span className="bg-rose-50 text-rose-600 font-bold px-2 py-0.5 rounded-full border border-rose-100 uppercase tracking-wider text-[9px] animate-pulse">
-                      {stat.badge}
-                    </span>
-                  )}
-                </div>
-              </div>
-            );
-          })}
-        </div>
+                </button>
+              );
+            })}
+          </div>
+        )}
 
         {/* Action and Pending Evaluation Panels */}
         <div className="grid grid-cols-1 xl:grid-cols-3 gap-6 items-start">
@@ -262,11 +332,11 @@ export default function TrainerDashboard() {
           <div className="xl:col-span-2 space-y-4">
             <div className="flex justify-between items-center">
               <h2 className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-                Pending Evaluations ({pendingSubmissions.length})
+                Pending Evaluations ({isSubmissionsLoading ? "…" : pendingSubmissions.length})
               </h2>
               {submissions.length > 0 && (
                 <button
-                  onClick={() => navigate("/trainer/gradebook")}
+                  onClick={() => navigate("/trainer/gradebook?type=Assignments&view=needsGrading")}
                   className="text-[11px] font-bold text-[#6C1D5F] hover:text-[#4A1E47] transition-colors flex items-center gap-1 cursor-pointer"
                 >
                   View Gradebook <ArrowRight size={12} />
@@ -275,8 +345,18 @@ export default function TrainerDashboard() {
             </div>
 
             <div className="bg-white rounded-xl border border-slate-200/80 shadow-sm overflow-hidden">
-              {loading ? (
-                <div className="p-12 text-center text-slate-400 text-xs">Loading submissions...</div>
+              {isSubmissionsLoading ? (
+                <div className="p-4">
+                  <ListItemsSkeleton count={4} />
+                </div>
+              ) : submissionsQuery.isError && submissionsQuery.data === undefined ? (
+                <div className="p-4">
+                  <QueryErrorState
+                    compact
+                    title="Unable to load pending evaluations"
+                    onRetry={() => submissionsQuery.refetch()}
+                  />
+                </div>
               ) : pendingSubmissions.length === 0 ? (
                 <div className="p-12 text-center text-slate-400 space-y-2">
                   <div className="w-12 h-12 rounded-full bg-emerald-50 border border-emerald-100 flex items-center justify-center mx-auto text-emerald-600">
@@ -316,7 +396,15 @@ export default function TrainerDashboard() {
                           {sub.submittedAt || "Recent"}
                         </div>
                         <button
-                          onClick={() => navigate(`/trainer/assignments/review/${sub.id}`)}
+                          onClick={() =>
+                            navigate(
+                              `/trainer/assignments/review/${sub.id}${
+                                sub.assignmentId
+                                  ? `?assignmentId=${encodeURIComponent(sub.assignmentId)}`
+                                  : ""
+                              }`
+                            )
+                          }
                           className="px-3 py-1.5 rounded-lg border border-slate-200 hover:border-[#6C1D5F] bg-white text-[11px] font-bold text-[#6C1D5F] hover:bg-[#6C1D5F]/5 transition-all cursor-pointer shadow-sm active:scale-95"
                         >
                           Grade Now
@@ -345,8 +433,18 @@ export default function TrainerDashboard() {
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {loading ? (
-              <div className="col-span-full py-8 text-center text-slate-400 text-xs">Loading batches...</div>
+            {isBatchesLoading ? (
+              <div className="col-span-full">
+                <CardGridSkeleton count={3} className="grid-cols-1 md:grid-cols-2 lg:grid-cols-3" />
+              </div>
+            ) : batchesQuery.isError && batchesQuery.data === undefined ? (
+              <div className="col-span-full">
+                <QueryErrorState
+                  compact
+                  title="Unable to load assigned cohorts"
+                  onRetry={() => batchesQuery.refetch()}
+                />
+              </div>
             ) : batches.length === 0 ? (
               <div className="col-span-full py-12 bg-white rounded-xl border border-slate-200/80 text-center text-slate-400 text-xs">
                 No cohorts assigned yet. Contact your Administrator to be allocated to a batch.
@@ -371,12 +469,19 @@ export default function TrainerDashboard() {
                       {taughtCourses.length > 0 ? (
                         <div className="flex flex-wrap gap-1 pt-0.5">
                           {taughtCourses.map((course) => (
-                            <span
+                            <button
                               key={course.id}
-                              className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[10px] font-semibold [overflow-wrap:anywhere]"
+                              type="button"
+                              onClick={() =>
+                                navigate(
+                                  `/trainer/courses?courseId=${encodeURIComponent(course.id)}&batchId=${encodeURIComponent(batch.id)}`
+                                )
+                              }
+                              title="View Course Breakdown"
+                              className="px-2 py-0.5 rounded-full bg-slate-100 hover:bg-[#6C1D5F]/10 hover:text-[#6C1D5F] text-slate-700 text-[10px] font-semibold [overflow-wrap:anywhere] transition-colors cursor-pointer"
                             >
                               {course.title}
-                            </span>
+                            </button>
                           ))}
                         </div>
                       ) : (
@@ -384,7 +489,7 @@ export default function TrainerDashboard() {
                       )}
                     </div>
 
-                    <div className="space-y-1.5">
+                    <div className="space-y-2">
                       <div className="flex justify-between items-center text-[10px] text-slate-400 font-bold">
                         <span>Cohort Capacity</span>
                         <span className="text-slate-600">{batch.enrolled} / {batch.capacity} Students</span>
@@ -394,6 +499,22 @@ export default function TrainerDashboard() {
                           className="bg-[#6C1D5F] h-full rounded-full transition-all duration-500"
                           style={{ width: `${percent}%` }}
                         />
+                      </div>
+                      <div className="pt-1 flex items-center justify-between gap-2 text-[10.5px] font-bold">
+                        <button
+                          type="button"
+                          onClick={() => navigate(`/trainer/learners?batch=${encodeURIComponent(batch.id)}`)}
+                          className="text-[#6C1D5F] hover:underline cursor-pointer"
+                        >
+                          View Learners →
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => navigate(`/trainer/gradebook?batchId=${encodeURIComponent(batch.id)}`)}
+                          className="text-slate-500 hover:text-[#6C1D5F] hover:underline cursor-pointer"
+                        >
+                          Gradebook
+                        </button>
                       </div>
                     </div>
                   </div>

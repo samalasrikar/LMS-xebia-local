@@ -1,14 +1,12 @@
-import { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import categoryService from "@/features/categories/services/categoryService";
-import courseService from "@/features/courses/services/courseService";
 import { formatUpdatedLabel } from "@/shared/utils/courseFormatters";
 import { publishDataSync, subscribeDataSync } from "@/shared/utils/dataSync";
+import { useCategoriesQuery, useCoursesQuery } from "@/shared/hooks/usePortalQueries";
 
 export default function useCategories() {
   const navigate = useNavigate();
-  const [categories, setCategories] = useState([]);
-  const [loading, setLoading] = useState(true);
   const [filterText, setFilterText] = useState("");
   const [statusFilter, setStatusFilter] = useState("All");
 
@@ -38,62 +36,48 @@ export default function useCategories() {
   const [deleteTarget, setDeleteTarget] = useState(null); // { dbId, name }
   const [deleting, setDeleting] = useState(false);
 
-  const fetchCategories = useCallback(async ({ silent = false } = {}) => {
-    if (!silent) {
-      setLoading(true);
-    }
-    try {
-      const [categoriesData, coursesData] = await Promise.all([
-        categoryService.getAllCategories(),
-        courseService.getAllCourses(),
-      ]);
-      const coursesList = coursesData || [];
+  const categoriesQuery = useCategoriesQuery();
+  const coursesQuery = useCoursesQuery();
 
-      if (categoriesData && categoriesData.length > 0) {
-        const mapped = categoriesData.map((cat) => {
-          const catCourses = coursesList.filter((c) => Number(c.categoryId) === Number(cat.id));
-          const learners = catCourses.reduce((sum, c) => sum + (c.learners || 0), 0);
-          return {
-            id: `CAT-${1000 + cat.id}`,
-            dbId: cat.id,
-            name: cat.name,
-            description: cat.description || "No description provided.",
-            courses: catCourses.length,
-            learners,
-            status: cat.status || "Active",
-            created: formatUpdatedLabel(cat.updatedAt || cat.createdAt),
-            image: cat.image || null,
-            emoji: cat.emoji || "",
-            accentColor: cat.accentColor || "",
-            tags: cat.tags || [],
-            featured: cat.featured || false,
-            longDesc: cat.longDesc || "",
-            publishState: cat.publishState || "Published",
-            slug: cat.slug || "",
-            parentCat: cat.parentCat || "",
-          };
-        });
-        setCategories(mapped);
-      } else {
-        setCategories([]);
-      }
-    } catch (err) {
-      console.error("Failed to fetch categories:", err);
-      if (!silent) {
-        setCategories([]);
-      }
-    } finally {
-      if (!silent) {
-        setLoading(false);
-      }
-    }
-  }, []);
+  const categories = useMemo(() => {
+    const categoriesData = Array.isArray(categoriesQuery.data) ? categoriesQuery.data : [];
+    const coursesList = Array.isArray(coursesQuery.data) ? coursesQuery.data : [];
+    return categoriesData.map((cat) => {
+      const catCourses = coursesList.filter((c) => Number(c.categoryId) === Number(cat.id));
+      const learners = catCourses.reduce((sum, c) => sum + (c.learners || 0), 0);
+      return {
+        id: `CAT-${1000 + cat.id}`,
+        dbId: cat.id,
+        name: cat.name,
+        description: cat.description || "No description provided.",
+        courses: catCourses.length,
+        learners,
+        status: cat.status || "Active",
+        created: formatUpdatedLabel(cat.updatedAt || cat.createdAt),
+        image: cat.image || null,
+        emoji: cat.emoji || "",
+        accentColor: cat.accentColor || "",
+        tags: cat.tags || [],
+        featured: cat.featured || false,
+        longDesc: cat.longDesc || "",
+        publishState: cat.publishState || "Published",
+        slug: cat.slug || "",
+        parentCat: cat.parentCat || "",
+      };
+    });
+  }, [categoriesQuery.data, coursesQuery.data]);
+
+  const loading = categoriesQuery.isPending && categoriesQuery.data === undefined;
+  const isError = categoriesQuery.isError && categoriesQuery.data === undefined;
+  const isRefreshing = (categoriesQuery.isFetching || coursesQuery.isFetching) && !loading;
+
+  const fetchCategories = useCallback(() => {
+    categoriesQuery.refetch();
+    coursesQuery.refetch();
+  }, [categoriesQuery, coursesQuery]);
 
   useEffect(() => {
-    fetchCategories();
-    return subscribeDataSync(["categories", "courses", "curriculum"], () => {
-      fetchCategories({ silent: true });
-    });
+    return subscribeDataSync(["categories", "courses", "curriculum"], fetchCategories);
   }, [fetchCategories]);
 
   const resetForm = () => {
@@ -251,6 +235,8 @@ export default function useCategories() {
     deleteTarget,
     setDeleteTarget,
     deleting,
+    isError,
+    isRefreshing,
     fetchCategories,
     resetForm,
     handleImageFileChange,

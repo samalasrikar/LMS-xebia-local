@@ -1,5 +1,5 @@
-import { useState, useEffect, useCallback, useMemo } from "react";
-import { Link } from "react-router-dom";
+import { useState, useCallback, useMemo } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import AppLayout from "@/app/layouts/AppLayout";
 import {
   Users,
@@ -26,54 +26,61 @@ import {
 import { Button } from "@/shared/components/ui/button";
 import { Input } from "@/shared/components/ui/input";
 import EmptyState from "@/shared/components/EmptyState";
-import { toast } from "sonner";
-import studentService from "@/features/student/services/studentService";
-import batchService from "@/features/batches/services/batchService";
-import { subscribeDataSync } from "@/shared/utils/dataSync";
-import { getApiErrorMessage } from "@/shared/utils/apiError";
+import { useStudentsAllQuery, useBatchesQuery } from "@/shared/hooks/usePortalQueries";
+import {
+  StatsRowSkeleton,
+  TableSkeleton,
+  QueryErrorState,
+  RefreshingPill,
+} from "@/shared/components/ui/data-states";
 
 export default function TrainerLearners() {
-  const [learners, setLearners] = useState([]);
-  const [batches, setBatches] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState("");
-  const [batchFilter, setBatchFilter] = useState("all");
-  const [courseFilter, setCourseFilter] = useState("all");
+  const [searchParams, setSearchParams] = useSearchParams();
+  const search = searchParams.get("q") || "";
+  const batchFilter = searchParams.get("batch") || "all";
+  const courseFilter = searchParams.get("course") || "all";
   const [viewLearner, setViewLearner] = useState(null);
 
-  const loadData = useCallback(async () => {
-    setLoading(true);
-    try {
-      const [studentsRes, batchesRes] = await Promise.all([
-        studentService.getStudents({ all: true }),
-        batchService.getBatches(),
-      ]);
-      const learnerList = Array.isArray(studentsRes?.data)
-        ? studentsRes.data
-        : Array.isArray(studentsRes)
-          ? studentsRes
-          : [];
-      const batchList = Array.isArray(batchesRes)
-        ? batchesRes
-        : Array.isArray(batchesRes?.data)
-          ? batchesRes.data
-          : [];
-      setLearners(learnerList);
-      setBatches(batchList);
-    } catch (err) {
-      toast.error(getApiErrorMessage(err, "Failed to load batch learners."));
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  const updateFilters = useCallback(
+    (updates, options = { replace: false }) => {
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          Object.entries(updates).forEach(([key, value]) => {
+            if (value == null || value === "" || value === "all") {
+              next.delete(key);
+            } else {
+              next.set(key, String(value));
+            }
+          });
+          return next;
+        },
+        options
+      );
+    },
+    [setSearchParams]
+  );
 
-  useEffect(() => {
-    loadData();
-  }, [loadData]);
+  const learnersQuery = useStudentsAllQuery();
+  const batchesQuery = useBatchesQuery();
 
-  useEffect(() => {
-    return subscribeDataSync(["learners", "batches", "trainers", "courses"], loadData);
-  }, [loadData]);
+  const learners = useMemo(
+    () => (Array.isArray(learnersQuery.data) ? learnersQuery.data : []),
+    [learnersQuery.data]
+  );
+  const batches = useMemo(
+    () => (Array.isArray(batchesQuery.data) ? batchesQuery.data : []),
+    [batchesQuery.data]
+  );
+
+  const isInitialLoading =
+    (learnersQuery.isPending && learnersQuery.data === undefined) ||
+    (batchesQuery.isPending && batchesQuery.data === undefined);
+  const isError =
+    (learnersQuery.isError && learnersQuery.data === undefined) ||
+    (batchesQuery.isError && batchesQuery.data === undefined);
+  const isRefreshing =
+    (learnersQuery.isFetching || batchesQuery.isFetching) && !isInitialLoading;
 
   const assignedCoursesOptions = useMemo(() => {
     const map = new Map();
@@ -141,45 +148,52 @@ export default function TrainerLearners() {
               Monitor learners enrolled in your explicitly assigned batch-course teaching pairs and review their scoped progress.
             </p>
           </div>
-          <Link
-            to="/trainer/batches"
-            className="inline-flex items-center gap-1.5 text-xs font-bold text-[#6C1D5F] hover:text-[#4A1E47] shrink-0"
-          >
-            <Layers size={14} /> View My Batches
-          </Link>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <div className="bg-white border border-slate-200 rounded-xl p-4 flex items-center justify-between shadow-xs min-w-0">
-            <div className="min-w-0">
-              <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Assigned Learners</p>
-              <p className="text-2xl font-black text-slate-900 mt-1">{stats.total}</p>
-            </div>
-            <div className="w-10 h-10 rounded-lg bg-[#6C1D5F]/10 text-[#6C1D5F] flex items-center justify-center shrink-0">
-              <Users size={18} />
-            </div>
-          </div>
-
-          <div className="bg-white border border-slate-200 rounded-xl p-4 flex items-center justify-between shadow-xs min-w-0">
-            <div className="min-w-0">
-              <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Active Learners</p>
-              <p className="text-2xl font-black text-emerald-700 mt-1">{stats.active}</p>
-            </div>
-            <div className="w-10 h-10 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
-              <CheckCircle2 size={18} />
-            </div>
-          </div>
-
-          <div className="bg-white border border-slate-200 rounded-xl p-4 flex items-center justify-between shadow-xs min-w-0">
-            <div className="min-w-0">
-              <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Avg Completion</p>
-              <p className="text-2xl font-black text-indigo-700 mt-1">{stats.avgProgress}%</p>
-            </div>
-            <div className="w-10 h-10 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
-              <TrendingUp size={18} />
-            </div>
+          <div className="flex items-center gap-3 shrink-0">
+            <RefreshingPill refreshing={isRefreshing} />
+            <Link
+              to="/trainer/batches"
+              className="inline-flex items-center gap-1.5 text-xs font-bold text-[#6C1D5F] hover:text-[#4A1E47] shrink-0"
+            >
+              <Layers size={14} /> View My Batches
+            </Link>
           </div>
         </div>
+
+        {isInitialLoading ? (
+          <StatsRowSkeleton count={3} className="grid-cols-1 sm:grid-cols-3" />
+        ) : !isError ? (
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div className="bg-white border border-slate-200 rounded-xl p-4 flex items-center justify-between shadow-xs min-w-0">
+              <div className="min-w-0">
+                <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Assigned Learners</p>
+                <p className="text-2xl font-black text-slate-900 mt-1">{stats.total}</p>
+              </div>
+              <div className="w-10 h-10 rounded-lg bg-[#6C1D5F]/10 text-[#6C1D5F] flex items-center justify-center shrink-0">
+                <Users size={18} />
+              </div>
+            </div>
+
+            <div className="bg-white border border-slate-200 rounded-xl p-4 flex items-center justify-between shadow-xs min-w-0">
+              <div className="min-w-0">
+                <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Active Learners</p>
+                <p className="text-2xl font-black text-emerald-700 mt-1">{stats.active}</p>
+              </div>
+              <div className="w-10 h-10 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+                <CheckCircle2 size={18} />
+              </div>
+            </div>
+
+            <div className="bg-white border border-slate-200 rounded-xl p-4 flex items-center justify-between shadow-xs min-w-0">
+              <div className="min-w-0">
+                <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Avg Completion</p>
+                <p className="text-2xl font-black text-indigo-700 mt-1">{stats.avgProgress}%</p>
+              </div>
+              <div className="w-10 h-10 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
+                <TrendingUp size={18} />
+              </div>
+            </div>
+          </div>
+        ) : null}
 
         <div className="bg-white border border-slate-200 rounded-xl shadow-xs overflow-hidden min-w-0">
           <div className="p-4 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center gap-3">
@@ -187,14 +201,14 @@ export default function TrainerLearners() {
               <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
               <Input
                 value={search}
-                onChange={(e) => setSearch(e.target.value)}
+                onChange={(e) => updateFilters({ q: e.target.value }, { replace: true })}
                 placeholder="Search learners by name, email, phone, or ID..."
                 className="pl-9 h-9 text-xs bg-slate-50 border-slate-200"
               />
             </div>
 
             <div className="flex flex-wrap items-center gap-2 shrink-0">
-              <Select value={batchFilter} onValueChange={setBatchFilter}>
+              <Select value={batchFilter} onValueChange={(val) => updateFilters({ batch: val })}>
                 <SelectTrigger className="w-full sm:w-52 h-9 text-xs bg-slate-50 border-slate-200 font-semibold">
                   <SelectValue placeholder="Filter by batch" />
                 </SelectTrigger>
@@ -208,7 +222,7 @@ export default function TrainerLearners() {
                 </SelectContent>
               </Select>
 
-              <Select value={courseFilter} onValueChange={setCourseFilter}>
+              <Select value={courseFilter} onValueChange={(val) => updateFilters({ course: val })}>
                 <SelectTrigger className="w-full sm:w-52 h-9 text-xs bg-slate-50 border-slate-200 font-semibold">
                   <SelectValue placeholder="Filter by course" />
                 </SelectTrigger>
@@ -221,12 +235,35 @@ export default function TrainerLearners() {
                   ))}
                 </SelectContent>
               </Select>
+
+              {(search || batchFilter !== "all" || courseFilter !== "all") && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => updateFilters({ q: null, batch: null, course: null })}
+                  className="h-9 text-xs font-bold text-[#6C1D5F] border-slate-200 cursor-pointer"
+                >
+                  Clear Filters
+                </Button>
+              )}
             </div>
           </div>
 
-          {loading ? (
-            <div className="p-12 text-center text-xs text-slate-400 font-semibold">
-              Loading your batch learners...
+          {isInitialLoading ? (
+            <div className="p-4">
+              <TableSkeleton rows={6} columns={6} />
+            </div>
+          ) : isError ? (
+            <div className="p-6">
+              <QueryErrorState
+                title="Unable to load batch learners"
+                message="We couldn't fetch learners for your assigned cohorts right now. Please try again."
+                onRetry={() => {
+                  learnersQuery.refetch();
+                  batchesQuery.refetch();
+                }}
+              />
             </div>
           ) : batches.length === 0 ? (
             <div className="p-10">

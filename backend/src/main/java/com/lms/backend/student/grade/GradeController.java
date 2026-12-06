@@ -13,11 +13,16 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.Map;
+import java.util.Set;
 
 @RestController
 @RequestMapping("/api/grades")
 @CrossOrigin(origins = "*")
 public class GradeController {
+
+    private static final Set<String> ALLOWED_SORT_FIELDS = Set.of(
+            "id", "course", "instructor", "grade", "percentage", "semester", "academicYear", "status"
+    );
 
     @Autowired
     private GradeService service;
@@ -33,9 +38,10 @@ public class GradeController {
             @RequestParam(defaultValue = "course") String sortBy,
             @RequestParam(defaultValue = "asc") String sortDir) {
 
+        String safeSortField = ALLOWED_SORT_FIELDS.contains(sortBy) ? sortBy : "course";
         Sort sort = sortDir.equalsIgnoreCase("desc")
-                ? Sort.by(sortBy).descending()
-                : Sort.by(sortBy).ascending();
+                ? Sort.by(safeSortField).descending()
+                : Sort.by(safeSortField).ascending();
         Pageable pageable = PageRequest.of(page, size, sort);
 
         return new ApiResponse<>(service.getGradesPaginated(studentId, semester, academicYear, q, pageable));

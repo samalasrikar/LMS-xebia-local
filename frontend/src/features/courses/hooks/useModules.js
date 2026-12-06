@@ -1,14 +1,18 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useMemo, useCallback } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
-import courseService from "@/features/courses/services/courseService";
 import moduleService from "@/features/courses/services/moduleService";
 import subModuleService from "@/features/courses/services/subModuleService";
 import { publishDataSync, subscribeDataSync } from "@/shared/utils/dataSync";
+import { useCoursesQuery } from "@/shared/hooks/usePortalQueries";
 
 export default function useModules() {
   const navigate = useNavigate();
   const location = useLocation();
-  const [courses, setCourses] = useState([]);
+  const coursesQuery = useCoursesQuery();
+  const courses = useMemo(
+    () => (Array.isArray(coursesQuery.data) ? coursesQuery.data : []),
+    [coursesQuery.data]
+  );
   const [selectedCourseId, setSelectedCourseId] = useState("");
   const selectedCourseIdRef = useRef("");
   const submittingModuleRef = useRef(false);
@@ -44,31 +48,11 @@ export default function useModules() {
     activeModuleIdRef.current = activeModuleId;
   }, [activeModuleId]);
 
-  useEffect(() => {
-    loadCourses();
-    return subscribeDataSync(["courses", "curriculum"], () => {
-      loadCourses({ preserveSelection: true });
-    });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  const showToast = (message, type = "success") => {
-    setToast({ message, type });
-    setTimeout(() => setToast(null), 3000);
-  };
-
-  async function loadCourses({ preserveSelection = false } = {}) {
-    try {
-      const data = await courseService.getAllCourses();
-      const courseList = data || [];
-      setCourses(courseList);
-
-      // Check if courseId is passed through navigation state or search params
+  const syncSelectionFromCourses = useCallback(
+    (courseList, { preserveSelection = false } = {}) => {
       const stateCourseId = location.state?.courseId || location.state?.selectedCourseId || location.state?.id;
-      
       const searchParams = new URLSearchParams(location.search);
       const queryCourseId = searchParams.get("courseId") || searchParams.get("id");
-      
       const currentSelected = selectedCourseIdRef.current;
       const hasCurrentSelected =
         preserveSelection &&
@@ -88,6 +72,35 @@ export default function useModules() {
         selectedCourseIdRef.current = "";
         loadCurriculum("");
       }
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [location.search, location.state]
+  );
+
+  useEffect(() => {
+    if (coursesQuery.data === undefined) return;
+    syncSelectionFromCourses(courses, { preserveSelection: Boolean(selectedCourseIdRef.current) });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [courses]);
+
+  useEffect(() => {
+    return subscribeDataSync(["courses", "curriculum"], () => {
+      coursesQuery.refetch();
+      loadCurriculum(selectedCourseIdRef.current);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const showToast = (message, type = "success") => {
+    setToast({ message, type });
+    setTimeout(() => setToast(null), 3000);
+  };
+
+  async function loadCourses({ preserveSelection = false } = {}) {
+    try {
+      const result = await coursesQuery.refetch();
+      const courseList = Array.isArray(result.data) ? result.data : courses;
+      syncSelectionFromCourses(courseList, { preserveSelection });
     } catch (err) {
       console.error(err);
       showToast("Failed to load courses.", "error");

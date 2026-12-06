@@ -1,7 +1,7 @@
 import { Layers, Edit, Trash2, BookOpen, ArrowRight } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import EmptyState from "@/shared/components/EmptyState";
-import { Spinner } from "@/shared/components/ui/spinner";
+import { CardGridSkeleton } from "@/shared/components/ui/data-states";
 import CategoryIcon from "@/shared/components/CategoryIcon";
 
 export default function CategoryGrid({
@@ -14,12 +14,7 @@ export default function CategoryGrid({
   const navigate = useNavigate();
 
   if (loading) {
-    return (
-      <div className="bg-white border border-slate-200 rounded-xl p-20 flex flex-col items-center justify-center text-slate-400 shadow-sm">
-        <Spinner className="h-8 w-8 text-[#6C1D5F] mb-3" />
-        <p className="text-[13px] font-medium">Loading category grid...</p>
-      </div>
-    );
+    return <CardGridSkeleton count={6} className="grid-cols-1 md:grid-cols-2 lg:grid-cols-3" hasMedia />;
   }
 
   if (categories.length === 0) {

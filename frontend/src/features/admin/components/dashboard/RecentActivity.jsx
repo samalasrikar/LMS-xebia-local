@@ -1,7 +1,7 @@
-import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { ClipboardCheck, UserPlus, CreditCard, Award, AlertTriangle } from "lucide-react";
-import courseService from "@/features/courses/services/courseService";
+import { useCoursesQuery } from "@/shared/hooks/usePortalQueries";
+import { ListItemsSkeleton, QueryErrorState, RefreshingPill } from "@/shared/components/ui/data-states";
 
 /* ─── Activity type config ─────────────────────────────────────────── */
 const TYPE_CONFIG = {
@@ -25,44 +25,35 @@ function formatTimeAgo(dateStr) {
 
 export default function RecentActivity() {
   const navigate = useNavigate();
-  const [activities, setActivities] = useState([]);
-  const [loading, setLoading]       = useState(true);
-
-  useEffect(() => {
-    async function load() {
-      try {
-        const courses = await courseService.getAllCourses();
-        if (courses?.length) {
-          const types = ["course_created", "student_enrolled", "payment_received", "cert_issued"];
-          const items = courses.slice(-4).reverse().map((c, i) => ({
-            id:       c.id ?? i,
-            type:     types[i % types.length],
-            text:     i === 0
-              ? <><strong>{c.title}</strong> was published</>
-              : i === 1
-                ? <>New learner joined <strong>{c.title}</strong></>
-                : i === 2
-                  ? <>Certificate issued for <strong>{c.title}</strong></>
-                  : <>Enrollment spike in <strong>{c.title}</strong></>,
-            time: c.updatedAt ?? c.createdAt ?? null,
-          }));
-          setActivities(items);
-        }
-      } catch (err) {
-        console.error("Failed to load recent activity:", err);
-      } finally {
-        setLoading(false);
-      }
-    }
-    load();
-  }, []);
+  const { data: courses = [], isPending, isFetching, isError, refetch } = useCoursesQuery();
+  const loading = isPending && courses.length === 0;
+  const activities = courses?.length
+    ? (() => {
+        const types = ["course_created", "student_enrolled", "payment_received", "cert_issued"];
+        return courses.slice(-4).reverse().map((c, i) => ({
+          id: c.id ?? i,
+          type: types[i % types.length],
+          text: i === 0
+            ? <><strong>{c.title}</strong> was published</>
+            : i === 1
+              ? <>New learner joined <strong>{c.title}</strong></>
+              : i === 2
+                ? <>Certificate issued for <strong>{c.title}</strong></>
+                : <>Enrollment spike in <strong>{c.title}</strong></>,
+          time: c.updatedAt ?? c.createdAt ?? null,
+        }));
+      })()
+    : [];
 
   return (
     <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
       {/* Header */}
       <div className="flex items-center justify-between px-[18px] py-3.5 border-b border-slate-200">
         <div>
-          <div className="text-[13px] font-bold text-slate-900">Recent Activity</div>
+          <div className="flex items-center gap-2">
+            <div className="text-[13px] font-bold text-slate-900">Recent Activity</div>
+            <RefreshingPill refreshing={isFetching && !loading} />
+          </div>
           <div className="text-[11px] text-slate-400 mt-0.5">Latest platform events</div>
         </div>
         <button onClick={() => navigate("/admin/notifications")} className="text-[12px] font-medium text-slate-500 border border-slate-200 rounded-md px-2.5 py-1 hover:bg-slate-50 transition-colors cursor-pointer outline-none">
@@ -73,7 +64,16 @@ export default function RecentActivity() {
       {/* Activity feed */}
       <div className="divide-y divide-slate-100">
         {loading ? (
-          <div className="py-8 text-center text-[13px] text-slate-400">Loading…</div>
+          <ListItemsSkeleton count={4} />
+        ) : isError ? (
+          <div className="p-4">
+            <QueryErrorState
+              compact
+              title="Unable to load recent activity"
+              message="Failed to fetch recent LMS activity."
+              onRetry={() => refetch()}
+            />
+          </div>
         ) : activities.length === 0 ? (
           <div className="py-8 text-center text-[13px] text-slate-400">No recent activity.</div>
         ) : (

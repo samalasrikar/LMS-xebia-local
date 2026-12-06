@@ -136,6 +136,14 @@ public class EventController {
         return ResponseEntity.status(HttpStatus.CREATED).body(new ApiResponse<>(registration));
     }
 
+    @GetMapping("/{id}/my-registration")
+    public ResponseEntity<ApiResponse<Map<String, Boolean>>> getMyRegistrationStatus(@PathVariable @NonNull String id) {
+        boolean registered = eventService.isCurrentStudentRegistered(id);
+        Map<String, Boolean> payload = new java.util.LinkedHashMap<>();
+        payload.put("registered", registered);
+        return ResponseEntity.ok(new ApiResponse<>(payload));
+    }
+
     @GetMapping("/{id}/registrations")
     @PreAuthorize("hasAnyRole('ADMIN', 'TRAINER')")
     public ResponseEntity<ApiResponse<List<EventRegistrationDto>>> getRegistrations(@PathVariable @NonNull String id) {

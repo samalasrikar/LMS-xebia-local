@@ -19,32 +19,68 @@ import {
 } from "@/shared/components/ui/select";
 import quizService from "../../services/quizService";
 
-export default function ViewResultsModal({ isOpen, onClose, quizId }) {
+export default function ViewResultsModal({
+  isOpen,
+  onClose,
+  quizId,
+  initialStudentName = null,
+  initialBatch = null,
+}) {
   const [results, setResults] = useState([]);
   const [selectedStudentFilter, setSelectedStudentFilter] = useState("All Students");
   const [selectedBatchFilter, setSelectedBatchFilter] = useState("All Batches");
   const [loading, setLoading] = useState(false);
+  const [errorMsg, setErrorMsg] = useState("");
 
   useEffect(() => {
-    if (isOpen && quizId) {
-      setLoading(true);
-      quizService.getQuizResults(quizId).then(data => {
-        setResults(data || []);
-        setSelectedStudentFilter("All Students");
+    if (!isOpen || !quizId) return;
+    let active = true;
+    setLoading(true);
+    setErrorMsg("");
+    quizService
+      .getQuizResults(quizId)
+      .then((data) => {
+        if (!active) return;
+        const list = Array.isArray(data) ? data : [];
+        setResults(list);
+        const batchMatch =
+          initialBatch && list.some((r) => r.batch === initialBatch)
+            ? initialBatch
+            : "All Batches";
+        const studentMatch =
+          initialStudentName && list.some((r) => r.studentName === initialStudentName)
+            ? initialStudentName
+            : "All Students";
+        setSelectedBatchFilter(batchMatch);
+        setSelectedStudentFilter(studentMatch);
+      })
+      .catch((err) => {
+        if (!active) return;
+        setResults([]);
         setSelectedBatchFilter("All Batches");
-        setLoading(false);
+        setSelectedStudentFilter("All Students");
+        setErrorMsg(
+          err?.response?.data?.message ||
+            err?.message ||
+            "Unable to load quiz results for this assessment."
+        );
+      })
+      .finally(() => {
+        if (active) setLoading(false);
       });
-    }
-  }, [isOpen, quizId]);
+    return () => {
+      active = false;
+    };
+  }, [isOpen, quizId, initialBatch, initialStudentName]);
 
   // Extract unique batches and students for filters
   const batches = useMemo(() => {
-    const set = new Set(results.map(r => r.batch));
+    const set = new Set(results.map((r) => r.batch).filter(Boolean));
     return Array.from(set);
   }, [results]);
 
   const students = useMemo(() => {
-    const set = new Set(results.map(r => r.studentName));
+    const set = new Set(results.map((r) => r.studentName).filter(Boolean));
     return Array.from(set);
   }, [results]);
 
@@ -61,15 +97,20 @@ export default function ViewResultsModal({ isOpen, onClose, quizId }) {
   const activeResult = filteredResults[0] || null;
 
   // Stats for the active result
+  const activeAnswers = useMemo(
+    () => (Array.isArray(activeResult?.answers) ? activeResult.answers : []),
+    [activeResult]
+  );
+
   const stats = useMemo(() => {
     if (!activeResult) return null;
-    const total = activeResult.answers.length;
-    const correct = activeResult.answers.filter(a => a.studentAnswer === a.correctAnswer).length;
+    const total = activeAnswers.length;
+    const correct = activeAnswers.filter(a => a.studentAnswer === a.correctAnswer).length;
     const incorrect = total - correct;
     const score = activeResult.score;
     const percentage = activeResult.percentage;
     return { total, correct, incorrect, score, percentage };
-  }, [activeResult]);
+  }, [activeResult, activeAnswers]);
 
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
@@ -120,6 +161,10 @@ export default function ViewResultsModal({ isOpen, onClose, quizId }) {
         <DialogBody className="px-6 py-5 space-y-6 bg-white">
           {loading ? (
             <div className="text-center py-16 text-slate-400 text-xs">Loading quiz attempts...</div>
+          ) : errorMsg ? (
+            <div className="text-center py-16 space-y-2">
+              <p className="text-xs font-bold text-red-600">{errorMsg}</p>
+            </div>
           ) : !activeResult ? (
             <div className="text-center py-16 space-y-3">
               <div className="w-12 h-12 rounded-full bg-slate-100 text-slate-400 flex items-center justify-center mx-auto">
@@ -186,7 +231,11 @@ export default function ViewResultsModal({ isOpen, onClose, quizId }) {
               <div className="space-y-4 pt-2">
                 <h3 className="text-[11px] font-bold text-[#6C1D5F] uppercase tracking-wider">Detailed Submission Review</h3>
                 <div className="space-y-4">
-                  {activeResult.answers.map((ans, idx) => {
+                  {activeAnswers.length === 0 ? (
+                    <p className="text-xs text-slate-400 py-4 text-center border border-dashed border-slate-200 rounded-xl">
+                      No per-question answer breakdown recorded for this attempt.
+                    </p>
+                  ) : activeAnswers.map((ans, idx) => {
                     const isCorrect = ans.studentAnswer === ans.correctAnswer;
                     return (
                       <div

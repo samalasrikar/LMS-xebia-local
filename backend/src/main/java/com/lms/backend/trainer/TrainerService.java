@@ -389,8 +389,7 @@ public class TrainerService {
                 ? trainerRepository.findAll()
                 : trainerRepository.findAll(getSpec(null, null));
 
-        List<TrainerResponse> mapped = mapTrainersBatch(trainers);
-        long total = mapped.size();
+        long total = trainers.size();
         long active = 0;
         long inactive = 0;
         long pendingSetup = 0;
@@ -400,31 +399,52 @@ public class TrainerService {
         double ratingSum = 0.0;
         long ratedCount = 0;
 
-        for (TrainerResponse t : mapped) {
-            if (t.isActive()) {
-                active++;
-            } else {
-                inactive++;
-            }
-            if ("NO_LOGIN".equals(t.getPasswordSetupStatus())) {
-                noLoginAccounts++;
-            } else if ("PENDING_FIRST_LOGIN".equals(t.getPasswordSetupStatus())
-                    || "EXPIRED".equals(t.getPasswordSetupStatus())) {
-                pendingSetup++;
-            }
-            if (t.getAssignmentsCount() != null) {
-                totalTeachingAssignments += t.getAssignmentsCount();
-            }
-            if (t.getAssignedCourses() != null) {
-                for (TrainerResponse.CourseRef cRef : t.getAssignedCourses()) {
-                    if (cRef.getId() != null) {
-                        distinctCourseIds.add(cRef.getId());
-                    }
+        if (!trainers.isEmpty()) {
+            List<String> trainerIds = new ArrayList<>(trainers.size());
+            Set<String> emails = new LinkedHashSet<>(trainers.size());
+            for (Trainer t : trainers) {
+                if (t.getId() != null) {
+                    trainerIds.add(t.getId());
+                }
+                if (t.getEmail() != null && !t.getEmail().isBlank()) {
+                    emails.add(t.getEmail().trim().toLowerCase(Locale.ROOT));
                 }
             }
-            if (t.getRating() != null && t.getRating() > 0.0) {
-                ratingSum += t.getRating();
-                ratedCount++;
+
+            AccountProvisioningService.LinkedAccountLookup accountLookup =
+                    accountProvisioningService.findLinkedAppUsersBatch(trainerIds, emails);
+
+            List<TrainerAssignment> activeAssignments = trainerIds.isEmpty()
+                    ? List.of()
+                    : trainerAssignmentRepository.findByTrainerIdInAndActiveTrue(trainerIds);
+            totalTeachingAssignments = activeAssignments.size();
+            for (TrainerAssignment ta : activeAssignments) {
+                if (ta.getCourseId() != null) {
+                    distinctCourseIds.add(ta.getCourseId());
+                }
+            }
+
+            LocalDateTime now = LocalDateTime.now();
+            for (Trainer t : trainers) {
+                AppUser appUser = accountLookup.resolve(t.getId(), t.getEmail());
+                boolean isActive = appUser != null
+                        ? appUser.isActive()
+                        : !"Inactive".equalsIgnoreCase(t.getStatus());
+                if (isActive) {
+                    active++;
+                } else {
+                    inactive++;
+                }
+                String setupStatus = accountProvisioningService.resolvePasswordSetupStatus(appUser, now);
+                if ("NO_LOGIN".equals(setupStatus)) {
+                    noLoginAccounts++;
+                } else if ("PENDING_FIRST_LOGIN".equals(setupStatus) || "EXPIRED".equals(setupStatus)) {
+                    pendingSetup++;
+                }
+                if (t.getRating() != null && t.getRating() > 0.0) {
+                    ratingSum += t.getRating();
+                    ratedCount++;
+                }
             }
         }
 

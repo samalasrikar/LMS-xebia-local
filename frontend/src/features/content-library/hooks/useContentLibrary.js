@@ -1,16 +1,14 @@
-import { useState, useEffect } from "react";
+import { useState, useMemo, useCallback, useEffect } from "react";
+import { useQuery } from "@tanstack/react-query";
 import contentService from "@/features/content-library/services/contentService";
 import subModuleService from "@/features/courses/services/subModuleService";
 import moduleService from "@/features/courses/services/moduleService";
-import courseService from "@/features/courses/services/courseService";
-import { publishDataSync, subscribeDataSync } from "@/shared/utils/dataSync";
+import { publishDataSync } from "@/shared/utils/dataSync";
+import { queryKeys } from "@/shared/lib/queryClient";
+import { useAuthScope, useCoursesQuery } from "@/shared/hooks/usePortalQueries";
 
 export default function useContentLibrary() {
-  const [contents, setContents] = useState([]);
-  const [submodules, setSubmodules] = useState([]);
-  const [modules, setModules] = useState([]);
-  const [courses, setCourses] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const scope = useAuthScope();
   const [toast, setToast] = useState(null);
 
   // Filter States
@@ -32,44 +30,58 @@ export default function useContentLibrary() {
   const [pdfUrl, setPdfUrl] = useState("");
   const [targetSubModuleId, setTargetSubModuleId] = useState("");
 
+  const coursesQuery = useCoursesQuery();
+  const libraryQuery = useQuery({
+    queryKey: queryKeys.contentLibrary(scope),
+    queryFn: async ({ signal }) => {
+      const [contentsData, submodulesData, modulesData] = await Promise.all([
+        contentService.getAllContents({ signal }),
+        subModuleService.getAllSubModules({ signal }),
+        moduleService.getAllModules({ signal }),
+      ]);
+      return {
+        contents: Array.isArray(contentsData) ? contentsData : [],
+        submodules: Array.isArray(submodulesData) ? submodulesData : [],
+        modules: Array.isArray(modulesData) ? modulesData : [],
+      };
+    },
+  });
+
+  const contents = useMemo(
+    () => libraryQuery.data?.contents || [],
+    [libraryQuery.data]
+  );
+  const submodules = useMemo(
+    () => libraryQuery.data?.submodules || [],
+    [libraryQuery.data]
+  );
+  const modules = useMemo(
+    () => libraryQuery.data?.modules || [],
+    [libraryQuery.data]
+  );
+  const courses = useMemo(
+    () => (Array.isArray(coursesQuery.data) ? coursesQuery.data : []),
+    [coursesQuery.data]
+  );
+
   useEffect(() => {
-    loadData();
-    return subscribeDataSync(["courses", "curriculum"], () => {
-      loadData();
-    });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    if (!targetSubModuleId && submodules.length > 0) {
+      setTargetSubModuleId(String(submodules[0].id));
+    }
+  }, [submodules, targetSubModuleId]);
+
+  const loading = libraryQuery.isPending && libraryQuery.data === undefined;
+  const isError = libraryQuery.isError && libraryQuery.data === undefined;
+  const isRefreshing = (libraryQuery.isFetching || coursesQuery.isFetching) && !loading;
 
   const showToast = (message, type = "success") => {
     setToast({ message, type });
     setTimeout(() => setToast(null), 3000);
   };
 
-  async function loadData() {
-    setLoading(true);
-    try {
-      const [contentsData, submodulesData, modulesData, coursesData] = await Promise.all([
-        contentService.getAllContents(),
-        subModuleService.getAllSubModules(),
-        moduleService.getAllModules(),
-        courseService.getAllCourses(),
-      ]);
-
-      setContents(contentsData || []);
-      setSubmodules(submodulesData || []);
-      setModules(modulesData || []);
-      setCourses(coursesData || []);
-
-      if (submodulesData && submodulesData.length > 0) {
-        setTargetSubModuleId(String(submodulesData[0].id));
-      }
-    } catch (err) {
-      console.error(err);
-      showToast("Failed to load content library.", "error");
-    } finally {
-      setLoading(false);
-    }
-  }
+  const loadData = useCallback(async () => {
+    await Promise.all([libraryQuery.refetch(), coursesQuery.refetch()]);
+  }, [libraryQuery, coursesQuery]);
 
   // Helper: Get item type
   const getContentItemType = (item) => {
@@ -239,6 +251,8 @@ export default function useContentLibrary() {
     modules,
     courses,
     loading,
+    isError,
+    isRefreshing,
     toast,
     setToast,
     searchQuery,

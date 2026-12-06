@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from "react";
-import { Plus, Trash2, HelpCircle, FileText, ListOrdered, Send } from "lucide-react";
+import { Plus, Trash2, HelpCircle, FileText, ListOrdered, Send, ChevronLeft, ChevronRight } from "lucide-react";
 import { toast } from "sonner";
 import {
   Dialog,
@@ -15,8 +15,8 @@ import quizService from "../../services/quizService";
 import ScopeSelector from "@/features/assessments/assignments/components/trainer/ScopeSelector";
 import SelectBatchesModal from "@/features/assessments/assignments/components/trainer/SelectBatchesModal";
 import SelectStudentsModal from "@/features/assessments/assignments/components/trainer/SelectStudentsModal";
-import SelectCourseModal from "@/features/assessments/assignments/components/trainer/SelectCourseModal";
 import UnsavedChangesDialog from "@/shared/components/form/UnsavedChangesDialog";
+import { getApiErrorMessage } from "@/shared/utils/apiError";
 import { Button } from "@/shared/components/ui/button";
 import { Input } from "@/shared/components/ui/input";
 import { Textarea } from "@/shared/components/ui/textarea";
@@ -29,6 +29,7 @@ import {
   SelectValue,
 } from "@/shared/components/ui/select";
 import { FormTabs, FormTabPanel, FieldError } from "@/shared/components/form/FormTabs";
+import useTabStepNavigation from "@/shared/hooks/useTabStepNavigation";
 import { cn } from "@/lib/utils";
 
 const EMPTY_QUESTION = {
@@ -45,6 +46,58 @@ const QUIZ_TABS = [
   { id: "questions", label: "Questionnaire", icon: ListOrdered },
 ];
 
+function parseCommaTokens(raw) {
+  if (!raw) return [];
+  return String(raw)
+    .split(",")
+    .map((item) => item.trim())
+    .filter(Boolean);
+}
+
+function normalizeQuestion(q) {
+  return {
+    question: String(q?.question ?? ""),
+    optionA: String(q?.optionA ?? ""),
+    optionB: String(q?.optionB ?? ""),
+    optionC: String(q?.optionC ?? ""),
+    optionD: String(q?.optionD ?? ""),
+    correctAnswer: String(q?.correctAnswer ?? "A") || "A",
+  };
+}
+
+function buildQuizSnapshot({
+  name,
+  description,
+  selectedCourse,
+  quizStatus,
+  scope,
+  selectedBatches,
+  selectedStudents,
+  duration,
+  passingMarks,
+  questions,
+}) {
+  const canonicalScope = scope || "Entire Course";
+  return JSON.stringify({
+    name: String(name ?? ""),
+    description: String(description ?? ""),
+    selectedCourse: String(selectedCourse ?? ""),
+    quizStatus: String(quizStatus || "Published"),
+    scope: canonicalScope,
+    selectedBatches:
+      canonicalScope === "Specific Batches"
+        ? [...(selectedBatches || [])].map(String).filter(Boolean).sort()
+        : [],
+    selectedStudents:
+      canonicalScope === "Individual Students"
+        ? [...(selectedStudents || [])].map(String).filter(Boolean).sort()
+        : [],
+    duration: Number(duration) || 0,
+    passingMarks: Number(passingMarks) || 0,
+    questions: (questions || []).map(normalizeQuestion),
+  });
+}
+
 export default function CreateQuizModal({ isOpen, onClose, quizId, onSave }) {
   const isEdit = Boolean(quizId);
   const [activeTab, setActiveTab] = useState("details");
@@ -59,17 +112,16 @@ export default function CreateQuizModal({ isOpen, onClose, quizId, onSave }) {
   const [scope, setScope] = useState("Entire Course");
   const [selectedBatches, setSelectedBatches] = useState([]);
   const [selectedStudents, setSelectedStudents] = useState([]);
-  const [autoAssign, setAutoAssign] = useState(false);
 
-  // Modals state
+  // Child modals state
   const [isBatchesModalOpen, setIsBatchesModalOpen] = useState(false);
   const [isStudentsModalOpen, setIsStudentsModalOpen] = useState(false);
-  const [isCourseModalOpen, setIsCourseModalOpen] = useState(false);
 
   const [duration, setDuration] = useState(20);
   const [passingMarks, setPassingMarks] = useState(7);
   const [courses, setCourses] = useState([]);
   const [batches, setBatches] = useState([]);
+  const [loadingModal, setLoadingModal] = useState(false);
   const [questions, setQuestions] = useState([{ ...EMPTY_QUESTION }]);
 
   const [fieldErrors, setFieldErrors] = useState({});
@@ -77,11 +129,16 @@ export default function CreateQuizModal({ isOpen, onClose, quizId, onSave }) {
   const [submitting, setSubmitting] = useState(false);
   const [showUnsavedConfirm, setShowUnsavedConfirm] = useState(false);
   const submittingRef = useRef(false);
+  const childClosedAtRef = useRef(0);
   const [initialSnapshot, setInitialSnapshot] = useState("");
+
+  const markChildOverlayClosed = useCallback(() => {
+    childClosedAtRef.current = Date.now();
+  }, []);
 
   const currentSnapshot = useMemo(
     () =>
-      JSON.stringify({
+      buildQuizSnapshot({
         name,
         description,
         selectedCourse,
@@ -89,7 +146,6 @@ export default function CreateQuizModal({ isOpen, onClose, quizId, onSave }) {
         scope,
         selectedBatches,
         selectedStudents,
-        autoAssign,
         duration,
         passingMarks,
         questions,
@@ -102,7 +158,6 @@ export default function CreateQuizModal({ isOpen, onClose, quizId, onSave }) {
       scope,
       selectedBatches,
       selectedStudents,
-      autoAssign,
       duration,
       passingMarks,
       questions,
@@ -110,115 +165,158 @@ export default function CreateQuizModal({ isOpen, onClose, quizId, onSave }) {
   );
 
   useEffect(() => {
-    Promise.all([
-      assignmentService.getCourses().catch(() => []),
-      assignmentService.getBatches().catch(() => []),
-    ]).then(([courseList, batchList]) => {
-      const list = Array.isArray(courseList) ? courseList : [];
-      setCourses(list);
-      setBatches(Array.isArray(batchList) ? batchList : []);
-      if (list.length > 0) {
-        setSelectedCourse((prev) => prev || String(list[0].id));
-      }
-    });
-  }, []);
+    if (!isOpen) {
+      setShowUnsavedConfirm(false);
+      setIsBatchesModalOpen(false);
+      setIsStudentsModalOpen(false);
+      setInitialSnapshot("");
+      setFieldErrors({});
+      setValidationError("");
+      setLoadingModal(false);
+      return;
+    }
 
-  useEffect(() => {
-    if (!isOpen) return;
-
+    let active = true;
     setActiveTab("details");
     setFieldErrors({});
     setValidationError("");
     setShowUnsavedConfirm(false);
+    setInitialSnapshot("");
+    setLoadingModal(true);
 
-    if (isEdit) {
-      quizService.getQuizzes().then((allQuizzes) => {
-        const quiz = allQuizzes.find((q) => q.id === quizId);
-        if (quiz) {
+    const loadForm = async () => {
+      try {
+        const [courseList, batchList, quizObj] = await Promise.all([
+          assignmentService.getCourses().catch(() => []),
+          assignmentService.getBatches().catch(() => []),
+          isEdit && quizId
+            ? quizService.getQuizById(quizId).catch(async () => {
+                const all = await quizService.getQuizzes().catch(() => []);
+                return Array.isArray(all) ? all.find((q) => q.id === quizId) : null;
+              })
+            : Promise.resolve(null),
+        ]);
+
+        if (!active) return;
+
+        const normalizedCourses = Array.isArray(courseList) ? courseList : [];
+        const normalizedBatches = Array.isArray(batchList) ? batchList : [];
+        setCourses(normalizedCourses);
+        setBatches(normalizedBatches);
+
+        if (isEdit && quizObj) {
           const loadedQuestions =
-            quiz.questions && quiz.questions.length > 0 ? quiz.questions : [{ ...EMPTY_QUESTION }];
-          const sc = quiz.scope || "Entire Course";
-          const batchVal = quiz.batch || "";
-          const loadedBatches =
-            sc === "Specific Batches" && batchVal ? batchVal.split(", ") : [];
-          const loadedStudents =
-            sc === "Individual Students" && batchVal ? batchVal.split(", ") : [];
+            Array.isArray(quizObj.questions) && quizObj.questions.length > 0
+              ? quizObj.questions.map(normalizeQuestion)
+              : [{ ...EMPTY_QUESTION }];
+          const sc = quizObj.scope || "Entire Course";
+          const tokens = parseCommaTokens(quizObj.batch);
+          const loadedBatches = sc === "Specific Batches" ? tokens : [];
+          const loadedStudents = sc === "Individual Students" ? tokens : [];
+          const loadedCourseId = quizObj.courseId ? String(quizObj.courseId) : "";
+          const loadedStatus = quizObj.status || "Published";
+          const loadedDuration = quizObj.duration ?? 20;
+          const loadedPassing = quizObj.passingMarks ?? 7;
+          const loadedName = quizObj.name || "";
+          const loadedDescription = quizObj.description || "";
 
-          setName(quiz.name || "");
-          setDescription(quiz.description || "");
-          setSelectedCourse(quiz.courseId ? String(quiz.courseId) : "");
-          setQuizStatus(quiz.status || "Published");
-          setDuration(quiz.duration || 20);
-          setPassingMarks(quiz.passingMarks || 7);
+          setName(loadedName);
+          setDescription(loadedDescription);
+          setSelectedCourse(loadedCourseId);
+          setQuizStatus(loadedStatus);
+          setDuration(loadedDuration);
+          setPassingMarks(loadedPassing);
           setQuestions(loadedQuestions);
           setScope(sc);
           setSelectedBatches(loadedBatches);
           setSelectedStudents(loadedStudents);
-          setAutoAssign(false);
 
           setInitialSnapshot(
-            JSON.stringify({
-              name: quiz.name || "",
-              description: quiz.description || "",
-              selectedCourse: quiz.courseId ? String(quiz.courseId) : "",
-              quizStatus: quiz.status || "Published",
+            buildQuizSnapshot({
+              name: loadedName,
+              description: loadedDescription,
+              selectedCourse: loadedCourseId,
+              quizStatus: loadedStatus,
               scope: sc,
               selectedBatches: loadedBatches,
               selectedStudents: loadedStudents,
-              autoAssign: false,
-              duration: quiz.duration || 20,
-              passingMarks: quiz.passingMarks || 7,
+              duration: loadedDuration,
+              passingMarks: loadedPassing,
               questions: loadedQuestions,
             })
           );
-        }
-      });
-    } else {
-      const defaultCourseId = courses.length > 0 ? String(courses[0].id) : "";
-      const freshQuestions = [{ ...EMPTY_QUESTION }];
-      setName("");
-      setDescription("");
-      setQuizStatus("Published");
-      setDuration(20);
-      setPassingMarks(7);
-      setQuestions(freshQuestions);
-      setScope("Entire Course");
-      setSelectedBatches([]);
-      setSelectedStudents([]);
-      setAutoAssign(false);
-      if (defaultCourseId) setSelectedCourse(defaultCourseId);
+        } else {
+          const defaultCourseId = normalizedCourses.length > 0 ? String(normalizedCourses[0].id) : "";
+          const freshQuestions = [{ ...EMPTY_QUESTION }];
+          setName("");
+          setDescription("");
+          setSelectedCourse(defaultCourseId);
+          setQuizStatus("Published");
+          setDuration(20);
+          setPassingMarks(7);
+          setQuestions(freshQuestions);
+          setScope("Entire Course");
+          setSelectedBatches([]);
+          setSelectedStudents([]);
 
-      setInitialSnapshot(
-        JSON.stringify({
-          name: "",
-          description: "",
-          selectedCourse: defaultCourseId,
-          quizStatus: "Published",
-          scope: "Entire Course",
-          selectedBatches: [],
-          selectedStudents: [],
-          autoAssign: false,
-          duration: 20,
-          passingMarks: 7,
-          questions: freshQuestions,
-        })
-      );
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+          setInitialSnapshot(
+            buildQuizSnapshot({
+              name: "",
+              description: "",
+              selectedCourse: defaultCourseId,
+              quizStatus: "Published",
+              scope: "Entire Course",
+              selectedBatches: [],
+              selectedStudents: [],
+              duration: 20,
+              passingMarks: 7,
+              questions: freshQuestions,
+            })
+          );
+        }
+      } finally {
+        if (active) setLoadingModal(false);
+      }
+    };
+
+    loadForm();
+    return () => {
+      active = false;
+    };
   }, [isOpen, quizId, isEdit]);
 
   const isDirty = Boolean(
-    isOpen && initialSnapshot && currentSnapshot !== initialSnapshot
+    isOpen && !loadingModal && initialSnapshot && currentSnapshot !== initialSnapshot
   );
 
   const handleRequestClose = () => {
-    if (submitting) return;
+    if (submitting || hasChildOverlay) return;
+    if (Date.now() - childClosedAtRef.current < 200) return;
     if (isDirty) {
       setShowUnsavedConfirm(true);
     } else {
       onClose();
     }
   };
+
+  const handleScopeChange = useCallback((nextScope) => {
+    setScope(nextScope);
+    setValidationError("");
+    setFieldErrors((prev) => {
+      if (!prev.scope) return prev;
+      const next = { ...prev };
+      delete next.scope;
+      return next;
+    });
+    if (nextScope === "Entire Course") {
+      setSelectedBatches([]);
+      setSelectedStudents([]);
+    } else if (nextScope === "Specific Batches") {
+      setSelectedStudents([]);
+    } else if (nextScope === "Individual Students") {
+      setSelectedBatches([]);
+    }
+  }, []);
 
   const handleAddQuestion = () => {
     setQuestions((prev) => [...prev, { ...EMPTY_QUESTION }]);
@@ -257,6 +355,12 @@ export default function CreateQuizModal({ isOpen, onClose, quizId, onSave }) {
       if (!duration || Number(duration) < 1) {
         errors.duration = "Duration must be at least 1 minute.";
       }
+      if (scope === "Specific Batches" && selectedBatches.length === 0) {
+        errors.scope = "Please select at least one batch for Specific Batches scope.";
+      }
+      if (scope === "Individual Students" && selectedStudents.length === 0) {
+        errors.scope = "Please select at least one learner for Individual Students scope.";
+      }
 
       if (targetStatus === "Published") {
         questions.forEach((q, idx) => {
@@ -270,7 +374,7 @@ export default function CreateQuizModal({ isOpen, onClose, quizId, onSave }) {
 
       return errors;
     },
-    [name, selectedCourse, duration, questions]
+    [name, selectedCourse, duration, scope, selectedBatches, selectedStudents, questions]
   );
 
   const tabErrors = useMemo(() => {
@@ -282,6 +386,20 @@ export default function CreateQuizModal({ isOpen, onClose, quizId, onSave }) {
     });
     return { details: detailsCount, questions: questionsCount };
   }, [fieldErrors]);
+
+  const { isFirstStep, isLastStep, goPrevious, goNext } = useTabStepNavigation({
+    tabs: QUIZ_TABS,
+    activeTab,
+    setActiveTab,
+    validateAll: () => validateQuiz(quizStatus),
+    getTabForField: (field) => (field.startsWith("q-") ? "questions" : "details"),
+    setFieldErrors,
+    onInvalidSection: (msg) => {
+      setValidationError(msg);
+      toast.error(msg);
+    },
+    submitting,
+  });
 
   const handleSubmit = async (statusOverride) => {
     if (submittingRef.current) return;
@@ -338,10 +456,11 @@ export default function CreateQuizModal({ isOpen, onClose, quizId, onSave }) {
           effectiveStatus === "Draft" ? "Quiz draft saved." : "Quiz created successfully."
         );
       }
+      setInitialSnapshot(currentSnapshot);
       onSave();
       onClose();
     } catch (e) {
-      const msg = e.response?.data?.data || "An error occurred while saving. Please try again.";
+      const msg = getApiErrorMessage(e, "An error occurred while saving. Please try again.");
       setValidationError(msg);
       toast.error(msg);
     } finally {
@@ -358,15 +477,15 @@ export default function CreateQuizModal({ isOpen, onClose, quizId, onSave }) {
   }));
 
   const hasChildOverlay =
-    showUnsavedConfirm || isBatchesModalOpen || isStudentsModalOpen || isCourseModalOpen;
+    showUnsavedConfirm || isBatchesModalOpen || isStudentsModalOpen;
 
   return (
     <>
       <Dialog
         open={isOpen}
+        modal={!hasChildOverlay}
         onOpenChange={(open) => {
           if (!open) {
-            if (hasChildOverlay) return;
             handleRequestClose();
           }
         }}
@@ -375,8 +494,13 @@ export default function CreateQuizModal({ isOpen, onClose, quizId, onSave }) {
           size="2xl"
           showCloseButton={!submitting}
           preventOutsideClose={submitting || hasChildOverlay}
+          onFocusOutside={(e) => {
+            if (hasChildOverlay || Date.now() - childClosedAtRef.current < 200) {
+              e.preventDefault();
+            }
+          }}
           onEscapeKeyDown={(e) => {
-            if (submitting || hasChildOverlay) {
+            if (submitting || hasChildOverlay || Date.now() - childClosedAtRef.current < 200) {
               e.preventDefault();
             }
           }}
@@ -490,15 +614,15 @@ export default function CreateQuizModal({ isOpen, onClose, quizId, onSave }) {
                     <ScopeSelector
                       scope={scope}
                       onChange={(field, value) => {
-                        if (field === "scope") setScope(value);
+                        if (field === "scope") handleScopeChange(value);
                       }}
                       selectedBatches={selectedBatches}
                       selectedStudents={selectedStudents}
-                      autoAssign={autoAssign}
+                      batches={batches}
                       onOpenBatchesModal={() => setIsBatchesModalOpen(true)}
                       onOpenStudentsModal={() => setIsStudentsModalOpen(true)}
-                      onOpenCourseModal={() => setIsCourseModalOpen(true)}
                     />
+                    <FieldError message={fieldErrors.scope} />
                   </div>
 
                   <div className="space-y-1">
@@ -670,36 +794,62 @@ export default function CreateQuizModal({ isOpen, onClose, quizId, onSave }) {
               >
                 Cancel
               </Button>
-              <Button
-                type="button"
-                onClick={() => handleSubmit("Draft")}
-                variant="outline"
-                disabled={submitting}
-                className="px-4 border-[#6C1D5F]/35 text-[#6C1D5F] hover:bg-[#6C1D5F]/5 text-xs font-semibold h-9 cursor-pointer"
-              >
-                Save Draft
-              </Button>
-              {isEdit && quizStatus !== "Published" && (
+              {!isFirstStep && (
                 <Button
                   type="button"
-                  onClick={() => handleSubmit("Published")}
+                  onClick={goPrevious}
+                  variant="outline"
                   disabled={submitting}
-                  className="px-4 bg-emerald-600 text-white hover:bg-emerald-700 text-xs font-bold h-9 cursor-pointer"
+                  className="px-4 border border-slate-200 text-slate-700 bg-white hover:bg-slate-50 text-xs font-semibold h-9 cursor-pointer"
                 >
-                  <Send size={12} className="mr-1.5" />
-                  Publish Quiz
+                  <ChevronLeft size={14} className="mr-1 -ml-0.5" />
+                  Previous
                 </Button>
               )}
-              <Button
-                type="button"
-                onClick={() => handleSubmit(isEdit ? null : "Published")}
-                disabled={submitting}
-                className="px-5 bg-[#6C1D5F] text-white hover:bg-[#4A1E47] text-xs font-bold shadow-sm h-9 cursor-pointer"
-              >
-                {submitting && <Spinner className="w-3.5 h-3.5 text-white mr-1.5" />}
-                {!submitting && <Send size={12} className="mr-1.5" />}
-                {submitting ? "Saving..." : isEdit ? "Save Changes" : "Publish Quiz"}
-              </Button>
+              {isLastStep ? (
+                <>
+                  <Button
+                    type="button"
+                    onClick={() => handleSubmit("Draft")}
+                    variant="outline"
+                    disabled={submitting}
+                    className="px-4 border-[#6C1D5F]/35 text-[#6C1D5F] hover:bg-[#6C1D5F]/5 text-xs font-semibold h-9 cursor-pointer"
+                  >
+                    Save Draft
+                  </Button>
+                  {isEdit && quizStatus !== "Published" && (
+                    <Button
+                      type="button"
+                      onClick={() => handleSubmit("Published")}
+                      disabled={submitting}
+                      className="px-4 bg-emerald-600 text-white hover:bg-emerald-700 text-xs font-bold h-9 cursor-pointer"
+                    >
+                      <Send size={12} className="mr-1.5" />
+                      Publish Quiz
+                    </Button>
+                  )}
+                  <Button
+                    type="button"
+                    onClick={() => handleSubmit(isEdit ? null : "Published")}
+                    disabled={submitting}
+                    className="px-5 bg-[#6C1D5F] text-white hover:bg-[#4A1E47] text-xs font-bold shadow-sm h-9 cursor-pointer"
+                  >
+                    {submitting && <Spinner className="w-3.5 h-3.5 text-white mr-1.5" />}
+                    {!submitting && <Send size={12} className="mr-1.5" />}
+                    {submitting ? "Saving..." : isEdit ? "Save Changes" : "Publish Quiz"}
+                  </Button>
+                </>
+              ) : (
+                <Button
+                  type="button"
+                  onClick={goNext}
+                  disabled={submitting}
+                  className="px-5 bg-[#6C1D5F] text-white hover:bg-[#4A1E47] text-xs font-bold shadow-sm h-9 cursor-pointer"
+                >
+                  Next
+                  <ChevronRight size={14} className="ml-1 -mr-0.5" />
+                </Button>
+              )}
             </div>
           </DialogFooter>
         </DialogContent>
@@ -707,8 +857,12 @@ export default function CreateQuizModal({ isOpen, onClose, quizId, onSave }) {
 
       <UnsavedChangesDialog
         open={showUnsavedConfirm}
-        onKeepEditing={() => setShowUnsavedConfirm(false)}
+        onKeepEditing={() => {
+          markChildOverlayClosed();
+          setShowUnsavedConfirm(false);
+        }}
         onDiscard={() => {
+          markChildOverlayClosed();
           setShowUnsavedConfirm(false);
           onClose();
         }}
@@ -718,29 +872,43 @@ export default function CreateQuizModal({ isOpen, onClose, quizId, onSave }) {
       {isBatchesModalOpen && (
         <SelectBatchesModal
           isOpen={isBatchesModalOpen}
-          onClose={() => setIsBatchesModalOpen(false)}
+          onClose={() => {
+            markChildOverlayClosed();
+            setIsBatchesModalOpen(false);
+          }}
           selectedBatches={selectedBatches}
           courseId={selectedCourse}
           courseTitle={courses.find((c) => String(c.id) === String(selectedCourse))?.title}
-          onApply={(nextBatches) => setSelectedBatches(nextBatches)}
+          onApply={(nextBatches) => {
+            setSelectedBatches(nextBatches);
+            setFieldErrors((prev) => {
+              if (!prev.scope) return prev;
+              const next = { ...prev };
+              delete next.scope;
+              return next;
+            });
+          }}
         />
       )}
       {isStudentsModalOpen && (
         <SelectStudentsModal
           isOpen={isStudentsModalOpen}
-          onClose={() => setIsStudentsModalOpen(false)}
+          onClose={() => {
+            markChildOverlayClosed();
+            setIsStudentsModalOpen(false);
+          }}
           selectedStudents={selectedStudents}
           courseId={selectedCourse}
           courseTitle={courses.find((c) => String(c.id) === String(selectedCourse))?.title}
-          onApply={(students) => setSelectedStudents(students)}
-        />
-      )}
-      {isCourseModalOpen && (
-        <SelectCourseModal
-          isOpen={isCourseModalOpen}
-          onClose={() => setIsCourseModalOpen(false)}
-          autoAssign={autoAssign}
-          onApply={(val) => setAutoAssign(val)}
+          onApply={(students) => {
+            setSelectedStudents(students);
+            setFieldErrors((prev) => {
+              if (!prev.scope) return prev;
+              const next = { ...prev };
+              delete next.scope;
+              return next;
+            });
+          }}
         />
       )}
     </>

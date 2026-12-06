@@ -3,12 +3,19 @@ package com.lms.backend.trainer;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
+import jakarta.persistence.Index;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
 import java.time.LocalDateTime;
 
 @Entity
-@Table(name = "trainers")
+@Table(
+        name = "trainers",
+        indexes = {
+                @Index(name = "idx_trainers_email", columnList = "email"),
+                @Index(name = "idx_trainers_status", columnList = "status")
+        }
+)
 public class Trainer {
     @Id
     private String id;

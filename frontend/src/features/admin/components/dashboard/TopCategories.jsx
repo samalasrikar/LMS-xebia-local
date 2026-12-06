@@ -1,8 +1,7 @@
-import { useEffect, useState, useCallback } from "react";
+import { useMemo } from "react";
 import { useNavigate } from "react-router-dom";
-import categoryService from "@/features/categories/services/categoryService";
-import courseService from "@/features/courses/services/courseService";
-import { subscribeDataSync } from "@/shared/utils/dataSync";
+import { useCategoriesQuery, useCoursesQuery } from "@/shared/hooks/usePortalQueries";
+import { ListItemsSkeleton, QueryErrorState, RefreshingPill } from "@/shared/components/ui/data-states";
 
 const COLORS = ["#6C1D5F", "#22c55e", "#7c3aed", "#f59e0b", "#2563eb"];
 const EMOJIS = {
@@ -26,66 +25,49 @@ function getEmojiForCategory(name) {
 
 export default function TopCategories() {
   const navigate = useNavigate();
-  const [categories, setCategories] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const categoriesQuery = useCategoriesQuery();
+  const coursesQuery = useCoursesQuery();
 
-  const load = useCallback(async ({ silent = false } = {}) => {
-    try {
-      const [cats, courses] = await Promise.all([
-        categoryService.getAllCategories(),
-        courseService.getAllCourses(),
-      ]);
+  const cats = categoriesQuery.data;
+  const courses = coursesQuery.data;
+  const loading = (categoriesQuery.isPending && !cats) || (coursesQuery.isPending && !courses);
+  const refreshing = (categoriesQuery.isFetching || coursesQuery.isFetching) && !loading;
+  const isError = (categoriesQuery.isError && !cats) || (coursesQuery.isError && !courses);
 
-      const totalCourses = courses?.length || 0;
-      const mapped = (cats || []).map((cat, idx) => {
-        const catCourses = (courses || []).filter(
-          (c) => Number(c.categoryId) === Number(cat.id)
-        );
-        const learners = catCourses.reduce((sum, c) => sum + (c.learners || 0), 0);
-
-        return {
-          id: cat.id,
-          name: cat.name,
-          courses: catCourses.length,
-          learners,
-          pct: totalCourses > 0 ? Math.round((catCourses.length / totalCourses) * 100) : 0,
-          color: COLORS[idx % COLORS.length],
-          emoji: getEmojiForCategory(cat.name),
-        };
-      });
-
-      const sorted = mapped
-        .sort((a, b) => b.courses - a.courses)
-        .slice(0, 5);
-
-      setCategories(sorted);
-    } catch (err) {
-      console.error("Failed to load top categories:", err);
-    } finally {
-      if (!silent) {
-        setLoading(false);
-      }
-    }
-  }, []);
-
-  useEffect(() => {
-    load();
-    return subscribeDataSync(["categories", "courses", "curriculum"], () => {
-      load({ silent: true });
+  const categories = useMemo(() => {
+    const safeCats = cats || [];
+    const safeCourses = courses || [];
+    const totalCourses = safeCourses.length;
+    const mapped = safeCats.map((cat, idx) => {
+      const catCourses = safeCourses.filter((c) => Number(c.categoryId) === Number(cat.id));
+      const learners = catCourses.reduce((sum, c) => sum + (c.learners || 0), 0);
+      return {
+        id: cat.id,
+        name: cat.name,
+        courses: catCourses.length,
+        learners,
+        pct: totalCourses > 0 ? Math.round((catCourses.length / totalCourses) * 100) : 0,
+        color: COLORS[idx % COLORS.length],
+        emoji: getEmojiForCategory(cat.name),
+      };
     });
-  }, [load]);
+    return mapped.sort((a, b) => b.courses - a.courses).slice(0, 5);
+  }, [cats, courses]);
 
   return (
     <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
       {/* Header */}
       <div className="flex items-center justify-between px-[18px] py-3.5 border-b border-slate-200">
         <div>
-          <div className="text-[13px] font-bold text-slate-900">Top Categories</div>
+          <div className="flex items-center gap-2">
+            <div className="text-[13px] font-bold text-slate-900">Top Categories</div>
+            <RefreshingPill refreshing={refreshing} />
+          </div>
           <div className="text-[11px] text-slate-400 mt-0.5">By course distribution</div>
         </div>
         <button
           onClick={() => navigate("/categories")}
-          className="text-[12px] font-medium text-slate-500 border border-slate-200 rounded-md px-2.5 py-1 hover:bg-slate-50 transition-colors"
+          className="text-[12px] font-medium text-slate-500 border border-slate-200 rounded-md px-2.5 py-1 hover:bg-slate-50 transition-colors cursor-pointer"
         >
           Manage
         </button>
@@ -94,7 +76,19 @@ export default function TopCategories() {
       {/* Category list */}
       <div className="px-[18px] py-1">
         {loading ? (
-          <div className="py-8 text-center text-[12px] text-slate-400">Loading...</div>
+          <ListItemsSkeleton count={4} className="-mx-[18px]" />
+        ) : isError ? (
+          <div className="py-4">
+            <QueryErrorState
+              compact
+              title="Unable to load categories"
+              message="Failed to retrieve category distribution."
+              onRetry={() => {
+                categoriesQuery.refetch();
+                coursesQuery.refetch();
+              }}
+            />
+          </div>
         ) : categories.length === 0 ? (
           <div className="py-8 text-center text-[12px] text-slate-400">
             No categories found.

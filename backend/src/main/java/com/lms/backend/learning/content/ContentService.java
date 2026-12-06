@@ -1,7 +1,11 @@
 package com.lms.backend.learning.content;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -17,6 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.lms.backend.enrolment.EnrolmentService;
 import com.lms.backend.exception.ResourceNotFoundException;
+import com.lms.backend.learning.CurriculumAccessGuard;
 import com.lms.backend.learning.CurriculumVisibilityUtils;
 import com.lms.backend.learning.content.dto.ContentRequest;
 import com.lms.backend.learning.content.dto.ContentResponse;
@@ -37,10 +42,16 @@ public class ContentService {
     private final ContentMapper mapper;
     private final ObjectProvider<CourseRepository> courseRepositoryProvider;
     private ObjectProvider<EnrolmentService> enrolmentServiceProvider;
+    private ObjectProvider<CurriculumAccessGuard> curriculumAccessGuardProvider;
 
     @Autowired(required = false)
     public void setEnrolmentServiceProvider(ObjectProvider<EnrolmentService> enrolmentServiceProvider) {
         this.enrolmentServiceProvider = enrolmentServiceProvider;
+    }
+
+    @Autowired(required = false)
+    public void setCurriculumAccessGuardProvider(ObjectProvider<CurriculumAccessGuard> curriculumAccessGuardProvider) {
+        this.curriculumAccessGuardProvider = curriculumAccessGuardProvider;
     }
 
     public ContentService(
@@ -71,7 +82,7 @@ public class ContentService {
                 ? enrolmentService.resolveRestrictedCourseIdsForCurrentUser()
                 : Optional.empty();
 
-        return repository.findAll()
+        return repository.findAllWithHierarchy()
                 .stream()
                 .filter(this::isVisibleToCurrentUser)
                 .filter(content -> {
@@ -93,7 +104,7 @@ public class ContentService {
                 enrolmentService.verifyCurrentUserCanAccessCourse(resolveCourseId(sub));
             }
         }
-        return repository.findBySubModule_IdOrderByIdAsc(subModuleId)
+        return repository.findBySubModule_IdOrderBySortOrderAscIdAsc(subModuleId)
                 .stream()
                 .filter(this::isVisibleToCurrentUser)
                 .map(mapper::toResponse)
@@ -111,6 +122,11 @@ public class ContentService {
         log.info("Creating content '{}' (type={}) for submodule {}", request.getTitle(), request.getBlockType(), request.getSubModuleId());
 
         Content entity = mapper.toEntity(request, subModule);
+        if (request.getSortOrder() == null) {
+            Integer maxSortOrder = repository.findMaxSortOrderBySubModuleId(subModule.getId());
+            int nextSortOrder = (maxSortOrder != null ? maxSortOrder : -1) + 1;
+            entity.setSortOrder(nextSortOrder);
+        }
         Content saved = repository.save(Objects.requireNonNull(entity));
         touchCourse(resolveCourseId(subModule));
 
@@ -127,6 +143,13 @@ public class ContentService {
                 .orElseThrow(() -> new ResourceNotFoundException("Content not found"));
         Long previousCourseId = resolveCourseId(existing.getSubModule());
         verifyTrainerCanEditCourseContent(previousCourseId);
+
+        CurriculumAccessGuard guard = curriculumAccessGuardProvider != null
+                ? curriculumAccessGuardProvider.getIfAvailable()
+                : null;
+        if (guard != null) {
+            guard.validateExpectedVersion(existing.getVersion(), request.getVersion(), "content block");
+        }
 
         SubModule subModule = subModuleRepository.findById(Objects.requireNonNull(request.getSubModuleId()))
                 .orElseThrow(() -> new ResourceNotFoundException("SubModule not found"));
@@ -154,12 +177,77 @@ public class ContentService {
         touchCourse(courseId);
     }
 
+    @Transactional
+    public void reorderContents(List<Map<String, Long>> reorderList) {
+        AuthContextUtils.requireCourseContentEditIfAuthenticated();
+        if (reorderList == null || reorderList.isEmpty()) {
+            return;
+        }
+        Set<Long> contentIds = new LinkedHashSet<>();
+        for (Map<String, Long> item : reorderList) {
+            if (item == null) continue;
+            Long contentId = item.get("id");
+            Long sortOrderLong = item.get("sortOrder");
+            if (contentId != null && sortOrderLong != null) {
+                contentIds.add(contentId);
+            }
+        }
+        if (contentIds.isEmpty()) {
+            return;
+        }
+
+        Map<Long, Content> contentsById = new HashMap<>(contentIds.size() * 2);
+        Set<Long> courseIdsToVerify = new LinkedHashSet<>();
+        for (Content content : repository.findWithHierarchyByIdIn(contentIds)) {
+            if (content.getId() != null) {
+                courseIdsToVerify.add(resolveCourseId(content.getSubModule()));
+                contentsById.put(content.getId(), content);
+            }
+        }
+        if (contentsById.size() != contentIds.size()) {
+            throw new ResourceNotFoundException("One or more referenced content blocks were not found");
+        }
+        for (Long cid : courseIdsToVerify) {
+            verifyTrainerCanEditCourseContent(cid);
+        }
+
+        List<Content> toSave = new ArrayList<>(contentsById.size());
+        Set<Long> touchedCourseIds = new LinkedHashSet<>();
+        for (Map<String, Long> item : reorderList) {
+            if (item == null) continue;
+            Long contentId = item.get("id");
+            Long sortOrderLong = item.get("sortOrder");
+            if (contentId == null || sortOrderLong == null) continue;
+
+            Content content = contentsById.get(contentId);
+            if (content != null) {
+                content.setSortOrder(sortOrderLong.intValue());
+                toSave.add(content);
+                Long courseId = resolveCourseId(content.getSubModule());
+                if (courseId != null) {
+                    touchedCourseIds.add(courseId);
+                }
+            }
+        }
+        if (!toSave.isEmpty()) {
+            repository.saveAll(toSave);
+        }
+        touchedCourseIds.forEach(this::touchCourse);
+    }
+
     private Long resolveCourseId(SubModule subModule) {
         Module module = subModule != null ? subModule.getModule() : null;
         return module != null && module.getCourse() != null ? module.getCourse().getId() : null;
     }
 
     private void verifyTrainerCanEditCourseContent(Long courseId) {
+        CurriculumAccessGuard guard = curriculumAccessGuardProvider != null
+                ? curriculumAccessGuardProvider.getIfAvailable()
+                : null;
+        if (guard != null) {
+            guard.verifyCanEditCourseContent(courseId);
+            return;
+        }
         if (!AuthContextUtils.isTrainer()) {
             return;
         }

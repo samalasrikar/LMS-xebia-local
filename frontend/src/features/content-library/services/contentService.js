@@ -47,8 +47,14 @@ const contentService = {
     return response.data;
   },
 
+  reorderContents: async (reorderList, config) => {
+    const response = await api.put("/contents/reorder", reorderList, config);
+    return response.data;
+  },
+
   uploadFile: async (file, options = {}) => {
     const category = inferMediaCategory(file, options.category);
+    const courseId = options.courseId ? Number(options.courseId) : null;
     const onUploadProgress = buildProgressHandler(options.onProgress);
 
     let presign = null;
@@ -58,6 +64,7 @@ const contentService = {
         contentType: file.type || null,
         sizeBytes: file.size,
         category,
+        courseId,
       });
       presign = presignRes.data?.data ?? null;
     } catch (err) {
@@ -95,6 +102,9 @@ const contentService = {
     const formData = new FormData();
     formData.append("file", file);
     formData.append("category", category);
+    if (courseId) {
+      formData.append("courseId", String(courseId));
+    }
     const response = await api.post("/files/upload", formData, {
       headers: { "Content-Type": "multipart/form-data" },
       timeout: UPLOAD_TIMEOUT_MS,

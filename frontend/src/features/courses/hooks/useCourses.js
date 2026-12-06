@@ -1,9 +1,11 @@
 import { useState, useEffect, useCallback, useMemo } from "react";
+import { useSearchParams } from "react-router-dom";
 import courseService from "@/features/courses/services/courseService";
-import categoryService from "@/features/categories/services/categoryService";
 import { TABS, DEFAULT_THUMBNAIL } from "@/features/courses/components/courseConstants";
 import { formatUpdatedLabel } from "@/shared/utils/courseFormatters";
 import { publishDataSync, subscribeDataSync } from "@/shared/utils/dataSync";
+import { queryClient, queryKeys } from "@/shared/lib/queryClient";
+import { useAuthScope, useCategoriesQuery, useCoursesQuery } from "@/shared/hooks/usePortalQueries";
 
 const DEFAULT_PAGE_SIZE = 8;
 
@@ -95,23 +97,60 @@ function mapCourseRecord(c) {
 }
 
 export default function useCourses() {
-  const [courses, setCourses] = useState([]);
-  const [categories, setCategories] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [searchQuery, setSearchState] = useState("");
-  const [activeTab, setActiveTabState] = useState(0);
-  const [selectedCat, setSelectedCatState] = useState("All");
-  const [selectedDiff, setSelectedDiffState] = useState("All");
+  const [searchParams, setSearchParams] = useSearchParams();
+  const scope = useAuthScope();
+  const [mutating, setMutating] = useState(false);
+  const searchQuery = searchParams.get("q") || "";
+  const parsedTab = Number.parseInt(searchParams.get("tab") || "0", 10);
+  const activeTab = Number.isNaN(parsedTab) || parsedTab < 0 ? 0 : parsedTab;
+  const selectedCat = searchParams.get("category") || "All";
+  const selectedDiff = searchParams.get("diff") || "All";
   const [viewMode, setViewMode] = useState("list");
   const [selected, setSelected] = useState(new Set());
   const [openDropdown, setOpenDropdown] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
   const [toast, setToast] = useState(null);
-  const [sortBy, setSortByState] = useState("newest");
-  const [page, setPage] = useState(1);
+  const sortBy = searchParams.get("sort") || "newest";
+  const parsedPage = Number.parseInt(searchParams.get("page") || "1", 10);
+  const page = Number.isNaN(parsedPage) || parsedPage < 1 ? 1 : parsedPage;
   const pageSize = DEFAULT_PAGE_SIZE;
   const [analyticsCourse, setAnalyticsCourse] = useState(null);
+
+  const updateFilters = useCallback(
+    (updates, options = { replace: false }) => {
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          Object.entries(updates).forEach(([key, value]) => {
+            if (
+              value == null ||
+              value === "" ||
+              value === "All" ||
+              (key === "tab" && Number(value) <= 0) ||
+              (key === "page" && Number(value) <= 1) ||
+              (key === "sort" && value === "newest")
+            ) {
+              next.delete(key);
+            } else {
+              next.set(key, String(value));
+            }
+          });
+          return next;
+        },
+        options
+      );
+    },
+    [setSearchParams]
+  );
+
+  const setPage = useCallback(
+    (valOrUpdater) => {
+      const nextPage = typeof valOrUpdater === "function" ? valOrUpdater(page) : valOrUpdater;
+      updateFilters({ page: Math.max(1, Number(nextPage) || 1) });
+    },
+    [page, updateFilters]
+  );
 
   const showToast = useCallback((message, type = "success") => {
     setToast({ message, type });
@@ -120,63 +159,54 @@ export default function useCourses() {
     }, 3000);
   }, []);
 
-  const loadData = useCallback(async ({ silent = false } = {}) => {
-    if (!silent) {
-      setLoading(true);
-    }
-    try {
-      const [coursesData, catsData] = await Promise.all([
-        courseService.getAllCourses(),
-        categoryService.getAllCategories(),
-      ]);
-      setCategories(catsData || []);
-      if (coursesData?.length) {
-        setCourses(coursesData.map(mapCourseRecord));
-      } else {
-        setCourses([]);
-      }
-    } catch (err) {
-      console.error("Failed to load courses:", err);
-      if (!silent) {
-        setCourses([]);
-      }
-    } finally {
-      if (!silent) {
-        setLoading(false);
-      }
-    }
-  }, []);
+  const coursesQuery = useCoursesQuery();
+  const categoriesQuery = useCategoriesQuery();
+
+  const courses = useMemo(() => {
+    const list = Array.isArray(coursesQuery.data) ? coursesQuery.data : [];
+    return list.map(mapCourseRecord);
+  }, [coursesQuery.data]);
+
+  const categories = useMemo(
+    () => (Array.isArray(categoriesQuery.data) ? categoriesQuery.data : []),
+    [categoriesQuery.data]
+  );
+
+  const isInitialLoading = coursesQuery.isPending && coursesQuery.data === undefined;
+  const isError = coursesQuery.isError && coursesQuery.data === undefined;
+  const isRefreshing = (coursesQuery.isFetching || categoriesQuery.isFetching) && !isInitialLoading;
+  const loading = isInitialLoading || mutating;
+  const setLoading = setMutating;
+
+  const loadData = useCallback(async () => {
+    await Promise.all([coursesQuery.refetch(), categoriesQuery.refetch()]);
+  }, [coursesQuery, categoriesQuery]);
 
   useEffect(() => {
-    loadData();
     return subscribeDataSync(["courses", "curriculum", "categories"], () => {
-      loadData({ silent: true });
+      coursesQuery.refetch();
+      categoriesQuery.refetch();
     });
-  }, [loadData]);
+  }, [coursesQuery, categoriesQuery]);
 
   const setSearch = (val) => {
-    setSearchState(val);
-    setPage(1);
+    updateFilters({ q: val, page: 1 }, { replace: true });
   };
 
   const setActiveTab = (idx) => {
-    setActiveTabState(idx);
-    setPage(1);
+    updateFilters({ tab: idx, page: 1 });
   };
 
   const setSelectedCat = (cat) => {
-    setSelectedCatState(cat);
-    setPage(1);
+    updateFilters({ category: cat, page: 1 });
   };
 
   const setSelectedDiff = (diff) => {
-    setSelectedDiffState(diff);
-    setPage(1);
+    updateFilters({ diff: diff, page: 1 });
   };
 
   const setSortBy = (nextSort) => {
-    setSortByState(nextSort);
-    setPage(1);
+    updateFilters({ sort: nextSort, page: 1 });
   };
 
   const handleSortColumn = (colKey) => {
@@ -253,22 +283,23 @@ export default function useCourses() {
     if (!current) return;
     const nextFeatured = !current.featured;
 
-    setCourses((prev) =>
-      prev.map((c) => (c.id === id ? { ...c, featured: nextFeatured } : c))
+    queryClient.setQueryData(queryKeys.courses(scope), (prev) =>
+      Array.isArray(prev) ? prev.map((c) => (c.id === id ? { ...c, featured: nextFeatured } : c)) : prev
     );
 
     try {
       const updated = await courseService.updateCourseFlags(id, { featured: nextFeatured });
       if (updated) {
-        const mapped = mapCourseRecord(updated);
-        setCourses((prev) => prev.map((c) => (c.id === id ? mapped : c)));
+        queryClient.setQueryData(queryKeys.courses(scope), (prev) =>
+          Array.isArray(prev) ? prev.map((c) => (c.id === id ? updated : c)) : prev
+        );
       }
       publishDataSync(["courses", "curriculum"]);
       showToast(nextFeatured ? "Course marked as featured." : "Course removed from featured.");
     } catch (err) {
       console.error("Failed to toggle featured flag:", err);
-      setCourses((prev) =>
-        prev.map((c) => (c.id === id ? { ...c, featured: current.featured } : c))
+      queryClient.setQueryData(queryKeys.courses(scope), (prev) =>
+        Array.isArray(prev) ? prev.map((c) => (c.id === id ? { ...c, featured: current.featured } : c)) : prev
       );
       showToast("Failed to update featured status.", "error");
     }
@@ -279,22 +310,23 @@ export default function useCourses() {
     if (!current) return;
     const nextActive = !current.active;
 
-    setCourses((prev) =>
-      prev.map((c) => (c.id === id ? { ...c, active: nextActive } : c))
+    queryClient.setQueryData(queryKeys.courses(scope), (prev) =>
+      Array.isArray(prev) ? prev.map((c) => (c.id === id ? { ...c, active: nextActive } : c)) : prev
     );
 
     try {
       const updated = await courseService.updateCourseFlags(id, { active: nextActive });
       if (updated) {
-        const mapped = mapCourseRecord(updated);
-        setCourses((prev) => prev.map((c) => (c.id === id ? mapped : c)));
+        queryClient.setQueryData(queryKeys.courses(scope), (prev) =>
+          Array.isArray(prev) ? prev.map((c) => (c.id === id ? updated : c)) : prev
+        );
       }
       publishDataSync(["courses", "curriculum"]);
       showToast(nextActive ? "Course activated." : "Course deactivated.");
     } catch (err) {
       console.error("Failed to toggle active flag:", err);
-      setCourses((prev) =>
-        prev.map((c) => (c.id === id ? { ...c, active: current.active } : c))
+      queryClient.setQueryData(queryKeys.courses(scope), (prev) =>
+        Array.isArray(prev) ? prev.map((c) => (c.id === id ? { ...c, active: current.active } : c)) : prev
       );
       showToast("Failed to update active status.", "error");
     }
@@ -451,6 +483,8 @@ export default function useCourses() {
     courses,
     categories,
     loading,
+    isError,
+    isRefreshing,
     searchQuery,
     setSearch,
     activeTab,

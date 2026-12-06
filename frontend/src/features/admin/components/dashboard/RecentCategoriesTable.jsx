@@ -1,4 +1,3 @@
-import { useState, useEffect } from "react";
 import { MoreHorizontal } from "lucide-react";
 
 import {
@@ -9,34 +8,22 @@ import {
 } from "@/shared/components/ui/card";
 
 import { Button } from "@/shared/components/ui/button";
-import categoryService from "@/features/categories/services/categoryService";
+import { ListItemsSkeleton, QueryErrorState, RefreshingPill } from "@/shared/components/ui/data-states";
+import { useCategoriesQuery } from "@/shared/hooks/usePortalQueries";
 
 export default function RecentCategoriesTable() {
-  const [categories, setCategories] = useState([]);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    async function loadRecentCategories() {
-      try {
-        const data = await categoryService.getAllCategories();
-        if (data) {
-          // Display last 3 categories in reverse order
-          setCategories(data.slice(-3).reverse());
-        }
-      } catch (err) {
-        console.error("Failed to load recent categories:", err);
-      } finally {
-        setLoading(false);
-      }
-    }
-    loadRecentCategories();
-  }, []);
+  const { data: allCategories = [], isPending, isFetching, isError, refetch } = useCategoriesQuery();
+  const categories = allCategories.slice(-3).reverse();
+  const loading = isPending && allCategories.length === 0;
 
   return (
     <Card className="rounded-2xl">
       <CardHeader className="flex flex-row justify-between">
         <div>
-          <CardTitle>Recent Categories</CardTitle>
+          <div className="flex items-center gap-2">
+            <CardTitle>Recent Categories</CardTitle>
+            <RefreshingPill refreshing={isFetching && !loading} />
+          </div>
           <p className="text-sm text-slate-500 mt-1">
             Latest LMS categories
           </p>
@@ -66,8 +53,19 @@ export default function RecentCategoriesTable() {
           <tbody>
             {loading ? (
               <tr>
-                <td colSpan="4" className="text-center py-6 text-sm text-slate-500">
-                  Loading categories...
+                <td colSpan="4" className="p-0">
+                  <ListItemsSkeleton count={3} />
+                </td>
+              </tr>
+            ) : isError ? (
+              <tr>
+                <td colSpan="4" className="p-4">
+                  <QueryErrorState
+                    compact
+                    title="Unable to load categories"
+                    message="Failed to retrieve recent categories."
+                    onRetry={() => refetch()}
+                  />
                 </td>
               </tr>
             ) : categories.length === 0 ? (

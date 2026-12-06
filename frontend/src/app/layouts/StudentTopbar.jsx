@@ -27,6 +27,10 @@ import { Badge } from "@/shared/components/ui/badge";
 import { Button } from "@/shared/components/ui/button";
 import api from "@/shared/services/api";
 import { useAuth } from "@/features/auth/context/AuthContext";
+import { publishDataSync } from "@/shared/utils/dataSync";
+import { resolveNotificationRoute } from "@/shared/utils/notificationRouting";
+import { useNotificationsFeed } from "@/shared/hooks/usePortalQueries";
+import { queryClient } from "@/shared/lib/queryClient";
 import HelpSupportDialog from "./HelpSupportDialog";
 
 const PATH_METADATA = {
@@ -96,38 +100,28 @@ export default function StudentTopbar({ onOpenMobileMenu }) {
   const [searchFocused, setSearchFocused] = useState(false);
   const [searchValue, setSearchValue] = useState("");
   const [scrolled, setScrolled] = useState(false);
-  const [notifications, setNotifications] = useState([]);
-  const [unreadCount, setUnreadCount] = useState(0);
+  const { listQuery, unreadQuery } = useNotificationsFeed({ size: 5, refetchInterval: 30_000 });
+  const notifications = listQuery.data || [];
+  const unreadCount = unreadQuery.data ?? 0;
   const [searchResults, setSearchResults] = useState([]);
   const [loading, setLoading] = useState(false);
   const [showSearchDropdown, setShowSearchDropdown] = useState(false);
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
 
-  const fetchNotificationsData = useCallback(async () => {
-    if (!activeStudentId) return;
+  const handleDropdownNotificationClick = useCallback(async (n) => {
     try {
-      const [countRes, listRes] = await Promise.all([
-        api.get("/notifications/unread-count", { params: { role: user?.role || "student", userId: activeStudentId } }),
-        api.get("/notifications", { params: { role: user?.role || "student", userId: activeStudentId, page: 0, size: 5 } }),
-      ]);
-      setUnreadCount(countRes.data?.data || 0);
-      if (listRes.data && listRes.data.data) {
-        const content = Array.isArray(listRes.data.data)
-          ? listRes.data.data
-          : listRes.data.data.content || [];
-        setNotifications(content);
+      if (!n.read) {
+        await api.put(`/notifications/${n.id}/read`);
+        queryClient.invalidateQueries({ queryKey: ["lms"] });
+        publishDataSync(["notifications"]);
       }
     } catch {
-      /* backend offline */
+      // ignore error and still navigate
     }
-  }, [activeStudentId, user?.role]);
-
-  useEffect(() => {
-    fetchNotificationsData();
-    const interval = setInterval(fetchNotificationsData, 15000);
-    return () => clearInterval(interval);
-  }, [fetchNotificationsData]);
+    const route = resolveNotificationRoute(n, user?.role || "student");
+    navigate(route || "/student/notifications");
+  }, [navigate, user?.role]);
 
   useEffect(() => {
     function handleClickOutside(event) {
@@ -190,11 +184,12 @@ export default function StudentTopbar({ onOpenMobileMenu }) {
                   const title = item.name || item.title || item.courseName || item.subject || "Unnamed";
                   const description = item.description || item.code || item.fileType || "";
                   let path = "/student";
-                  if (type === "course") path = "/student/courses";
-                  else if (type === "assignment" || type === "quiz") path = "/student/assessments";
+                  if (type === "course") path = item.id ? `/student/courses/${item.id}` : "/student/courses";
+                  else if (type === "assignment") path = item.id ? `/student/assignments/${item.id}` : "/student/assignments";
+                  else if (type === "quiz") path = "/student/quizzes";
                   else if (type === "resource") path = "/student/downloads";
-                  else if (type === "grade") path = "/student/grades";
-                  else if (type === "event") path = "/student/events";
+                  else if (type === "grade") path = `/student/grades?q=${encodeURIComponent(item.course || title)}`;
+                  else if (type === "event") path = item.id ? `/student/events/${item.id}` : "/student/events";
                   return { title, description, path };
                 }),
               });
@@ -465,7 +460,7 @@ export default function StudentTopbar({ onOpenMobileMenu }) {
                           className={`w-full flex items-start gap-3 px-4 py-2.5 text-left hover:bg-slate-50 transition-colors cursor-pointer ${
                             !n.read ? "bg-[#6C1D5F]/[0.02]" : ""
                           }`}
-                          onClick={() => navigate("/student/notifications")}
+                          onClick={() => handleDropdownNotificationClick(n)}
                         >
                           <div className={`shrink-0 w-8 h-8 rounded-lg ${bg} flex items-center justify-center mt-0.5`}>
                             <Icon size={14} className={color} />

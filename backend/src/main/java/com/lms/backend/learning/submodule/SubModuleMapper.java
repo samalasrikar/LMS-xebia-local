@@ -30,7 +30,7 @@ public class SubModuleMapper {
             return null;
         }
 
-        return new SubModuleResponse(
+        SubModuleResponse response = new SubModuleResponse(
                 subModule.getId(),
                 subModule.getTitle(),
                 subModule.getDescription(),
@@ -38,6 +38,8 @@ public class SubModuleMapper {
                 subModule.getModule().getId(),
                 subModule.getModule().getTitle()
         );
+        response.setVersion(subModule.getVersion());
+        return response;
     }
 
     public void updateEntity(

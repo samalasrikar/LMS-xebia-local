@@ -24,10 +24,14 @@ import {
   CheckCircle,
 } from "lucide-react";
 import studentService from "@/features/student/services/studentService";
+import { CardGridSkeleton, QueryErrorState, RefreshingPill } from "@/shared/components/ui/data-states";
 
 export default function StudentDownloads() {
   const [resources, setResources] = useState([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [loadError, setLoadError] = useState("");
+  const [retryNonce, setRetryNonce] = useState(0);
   const [favorites, setFavorites] = useState([1, 5]); // Store favorited resource IDs
   const [openDropdown, setOpenDropdown] = useState(null); // ID of resource dropdown currently open
 
@@ -49,16 +53,27 @@ export default function StudentDownloads() {
   const [instructorsList, setInstructorsList] = useState([]);
 
   useEffect(() => {
+    let active = true;
     studentService.getResourceStats().then(res => {
+      if (!active) return;
       if (res && res.data) {
         setCoursesList(res.data.uniqueCourses || []);
         setInstructorsList(res.data.uniqueInstructors || []);
       }
     }).catch(() => {});
+    return () => { active = false; };
   }, []);
 
   useEffect(() => {
-    setLoading(true);
+    let active = true;
+    const controller = new AbortController();
+    const hasExisting = resources.length > 0;
+    if (hasExisting) {
+      setRefreshing(true);
+    } else {
+      setLoading(true);
+    }
+    setLoadError("");
     studentService.getResourcesPaginated({
       fileType: selectedType,
       courseName: selectedCourse,
@@ -68,15 +83,28 @@ export default function StudentDownloads() {
       size: itemsPerPage,
       sortBy: sortField,
       sortDir: sortOrder
-    }).then(res => {
+    }, { signal: controller.signal }).then(res => {
+      if (!active) return;
       if (res && res.data) {
         setResources(res.data.content || []);
         setTotalPages(res.data.totalPages || 1);
         setTotalElements(res.data.totalElements || 0);
       }
-    }).catch(() => {})
-      .finally(() => setLoading(false));
-  }, [searchQuery, selectedType, selectedCourse, selectedInstructor, sortField, sortOrder, currentPage]);
+    }).catch((err) => {
+      if (!active || err?.code === "ERR_CANCELED") return;
+      setLoadError("Unable to load downloadable study resources. Please try again.");
+    }).finally(() => {
+      if (active) {
+        setLoading(false);
+        setRefreshing(false);
+      }
+    });
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchQuery, selectedType, selectedCourse, selectedInstructor, sortField, sortOrder, currentPage, retryNonce]);
 
   const toggleFavorite = (id) => {
     setFavorites((prev) =>
@@ -247,6 +275,7 @@ export default function StudentDownloads() {
           {/* Results Badge */}
           <div className="flex flex-col justify-end items-end pb-1.5">
             <span className="text-[12px] text-slate-700 font-bold bg-[#6C1D5F]/5 border border-[#6C1D5F]/10 px-3 py-1.5 rounded-xl">
+              <RefreshingPill refreshing={refreshing && !loading} />
               {filtered.length} files found
             </span>
           </div>
@@ -255,9 +284,13 @@ export default function StudentDownloads() {
 
       {/* ── Resources Grid ── */}
       {loading ? (
-        <div className="h-64 flex items-center justify-center text-[13px] text-slate-400 font-semibold bg-white border border-slate-200/70 rounded-3xl shadow-sm">
-          Fetching library assets...
-        </div>
+        <CardGridSkeleton count={4} className="grid grid-cols-1 md:grid-cols-2 gap-6" />
+      ) : loadError ? (
+        <QueryErrorState
+          title="Unable to load study resources"
+          message={loadError}
+          onRetry={() => setRetryNonce((n) => n + 1)}
+        />
       ) : filtered.length === 0 ? (
         <div className="py-16 text-center bg-white border border-slate-200/70 rounded-3xl shadow-sm space-y-2">
           <BookOpen className="mx-auto text-slate-300" size={32} />

@@ -7,6 +7,7 @@ import contentService from "@/features/content-library/services/contentService";
 import { publishDataSync } from "@/shared/utils/dataSync";
 import { getApiErrorMessage } from "@/shared/utils/apiError";
 import useUnsavedChanges from "@/shared/hooks/useUnsavedChanges";
+import useTabStepNavigation from "@/shared/hooks/useTabStepNavigation";
 
 export const COURSE_TABS = [
   { id: "basic", label: "Basic Details" },
@@ -458,6 +459,16 @@ export default function useCreateCourse() {
     return counts;
   }, [fieldErrors]);
 
+  const { isFirstStep, isLastStep, goPrevious, goNext } = useTabStepNavigation({
+    tabs: COURSE_TABS,
+    activeTab,
+    setActiveTab,
+    validateAll,
+    getTabForField: (field) => FIELD_TO_TAB[field] || "basic",
+    setFieldErrors,
+    submitting,
+  });
+
   const prepareCourseData = (statusVal) => ({
     title: title.trim(),
     description: description.trim(),
@@ -543,7 +554,13 @@ export default function useCreateCourse() {
   };
 
   const handleSaveCourse = (e) => {
-    if (e) e.preventDefault();
+    if (e) {
+      e.preventDefault();
+      if (!isLastStep) {
+        goNext();
+        return;
+      }
+    }
     submitCourseWithStatus(null);
   };
 
@@ -658,6 +675,10 @@ export default function useCreateCourse() {
     handleSaveDraft,
     handlePublishNow,
     handleCancel,
+    isFirstStep,
+    isLastStep,
+    goPrevious,
+    goNext,
     activeCategoryName,
     getCombinedDuration,
   };

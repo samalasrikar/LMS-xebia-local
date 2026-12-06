@@ -14,7 +14,9 @@ import com.lms.backend.learning.module.ModuleRepository;
 import com.lms.backend.learning.submodule.SubModuleRepository;
 import com.lms.backend.student.StudentRepository;
 import com.lms.backend.trainer.TrainerRepository;
+import jakarta.persistence.EntityManager;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -42,6 +44,7 @@ public class DashboardService {
     private final ObjectProvider<StudentRepository> studentRepositoryProvider;
     private final ObjectProvider<TrainerRepository> trainerRepositoryProvider;
     private final ObjectProvider<CourseEnrolmentRepository> courseEnrolmentRepositoryProvider;
+    private final ObjectProvider<EntityManager> entityManagerProvider;
 
     public DashboardService(
             CategoryRepository categoryRepository,
@@ -53,7 +56,8 @@ public class DashboardService {
             ObjectProvider<CourseService> courseServiceProvider,
             ObjectProvider<StudentRepository> studentRepositoryProvider,
             ObjectProvider<TrainerRepository> trainerRepositoryProvider,
-            ObjectProvider<CourseEnrolmentRepository> courseEnrolmentRepositoryProvider) {
+            ObjectProvider<CourseEnrolmentRepository> courseEnrolmentRepositoryProvider,
+            ObjectProvider<EntityManager> entityManagerProvider) {
         this.categoryRepository = categoryRepository;
         this.courseRepository = courseRepository;
         this.moduleRepository = moduleRepository;
@@ -64,10 +68,37 @@ public class DashboardService {
         this.studentRepositoryProvider = studentRepositoryProvider;
         this.trainerRepositoryProvider = trainerRepositoryProvider;
         this.courseEnrolmentRepositoryProvider = courseEnrolmentRepositoryProvider;
+        this.entityManagerProvider = entityManagerProvider;
     }
 
     public DashboardStatsResponse getDashboardStats() {
         DashboardStatsResponse response = new DashboardStatsResponse();
+        EntityManager em = entityManagerProvider.getIfAvailable();
+        if (em != null) {
+            Object singleRow = em.createNativeQuery(
+                    "SELECT "
+                            + "(SELECT COUNT(*) FROM categories), "
+                            + "(SELECT COUNT(*) FROM courses), "
+                            + "(SELECT COUNT(*) FROM modules), "
+                            + "(SELECT COUNT(*) FROM sub_modules), "
+                            + "(SELECT COUNT(*) FROM contents), "
+                            + "(SELECT COUNT(*) FROM students), "
+                            + "(SELECT COUNT(*) FROM course_enrolments WHERE active = true), "
+                            + "(SELECT COUNT(*) FROM trainers)")
+                    .getSingleResult();
+            if (singleRow instanceof Object[] row && row.length >= 8) {
+                response.setTotalCategories(toLong(row[0]));
+                response.setTotalCourses(toLong(row[1]));
+                response.setTotalModules(toLong(row[2]));
+                response.setTotalSubmodules(toLong(row[3]));
+                response.setTotalContents(toLong(row[4]));
+                response.setTotalStudents(toLong(row[5]));
+                response.setTotalEnrollments(toLong(row[6]));
+                response.setTotalInstructors(toLong(row[7]));
+                return response;
+            }
+        }
+
         response.setTotalCategories(categoryRepository.count());
         response.setTotalCourses(courseRepository.count());
         response.setTotalModules(moduleRepository.count());
@@ -85,8 +116,12 @@ public class DashboardService {
         return response;
     }
 
+    private static long toLong(Object val) {
+        return val instanceof Number num ? num.longValue() : 0L;
+    }
+
     public List<CourseResponse> getRecentCourses() {
-        List<Course> recentCourses = courseRepository.findTop5ByOrderByIdDesc();
+        List<Course> recentCourses = courseRepository.findRecentWithCategory(PageRequest.of(0, 5));
         CourseService courseService = courseServiceProvider.getIfAvailable();
         if (courseService != null) {
             return courseService.toEnrichedResponses(recentCourses);

@@ -1,20 +1,24 @@
-import React, { useState, useEffect } from "react";
+import React, { useState } from "react";
 import { useParams, useNavigate, useLocation } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, Calendar, MapPin, Users, Timer, CheckCircle, Info, ChevronRight } from "lucide-react";
 import AppLayout from "@/app/layouts/AppLayout";
 import eventService from "../services/eventService";
 import { useAuth } from "@/features/auth/context/AuthContext";
 import { ProtectedImage } from "@/features/courses/components/curriculum/ProtectedMedia";
+import { queryKeys } from "@/shared/lib/queryClient";
+import { useAuthScope } from "@/shared/hooks/usePortalQueries";
+import { ListItemsSkeleton, QueryErrorState } from "@/shared/components/ui/data-states";
+import { publishDataSync } from "@/shared/utils/dataSync";
 
 export default function EventDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
   const location = useLocation();
+  const scope = useAuthScope();
   const isTrainer = location.pathname.startsWith("/trainer");
 
-  const [event, setEvent] = useState(null);
-  const [isRegistered, setIsRegistered] = useState(false);
-  const [loading, setLoading] = useState(true);
+  const [registeredOverride, setRegisteredOverride] = useState(null);
   const [registering, setRegistering] = useState(false);
   const [toast, setToast] = useState(null);
 
@@ -26,28 +30,24 @@ export default function EventDetail() {
     setTimeout(() => setToast(null), 3000);
   };
 
-  useEffect(() => {
-    fetchEventDetails();
-  }, [id]);
-
-  const fetchEventDetails = async () => {
-    setLoading(true);
-    try {
-      const [eventData, registrations] = await Promise.all([
-        eventService.getEventById(id),
-        eventService.getRegistrations(id).catch(() => [])
+  const detailQuery = useQuery({
+    queryKey: queryKeys.eventDetail(scope, id),
+    queryFn: async ({ signal }) => {
+      const [eventData, registered] = await Promise.all([
+        eventService.getEventById(id, { signal }),
+        isTrainer
+          ? Promise.resolve(false)
+          : eventService.getMyRegistrationStatus(id, { signal }).catch(() => false),
       ]);
-      setEvent(eventData);
-      
-      // Check if student 's4' is already in the registrations list
-      const registered = registrations.some(reg => reg.studentId === studentId);
-      setIsRegistered(registered);
-    } catch (err) {
-      showToast("Failed to load event details", "error");
-    } finally {
-      setLoading(false);
-    }
-  };
+      return { event: eventData, isRegistered: Boolean(registered) };
+    },
+    enabled: Boolean(id),
+  });
+
+  const event = detailQuery.data?.event ?? null;
+  const isRegistered = registeredOverride !== null ? registeredOverride : Boolean(detailQuery.data?.isRegistered);
+  const loading = detailQuery.isPending && detailQuery.data === undefined;
+  const isError = detailQuery.isError && detailQuery.data === undefined;
 
   const handleRegister = async () => {
     if (isRegistered || registering || !event) return;
@@ -64,7 +64,8 @@ export default function EventDetail() {
     try {
       await eventService.registerForEvent(id, studentId);
       showToast("Registered successfully!", "success");
-      setIsRegistered(true);
+      setRegisteredOverride(true);
+      publishDataSync(["events", "dashboard"]);
     } catch (err) {
       const errMsg = err.response?.data?.message || "Failed to register for event";
       showToast(errMsg, "error");
@@ -116,7 +117,13 @@ export default function EventDetail() {
       </button>
 
       {loading ? (
-        <div className="py-12 text-center text-slate-400 text-xs">Loading event details...</div>
+        <ListItemsSkeleton count={4} />
+      ) : isError ? (
+        <QueryErrorState
+          title="Unable to load event details"
+          message="We couldn't retrieve this event right now. Please try again."
+          onRetry={() => detailQuery.refetch()}
+        />
       ) : !event ? (
         <div className="py-12 text-center text-slate-400 text-xs">Event not found.</div>
       ) : (
@@ -132,10 +139,11 @@ export default function EventDetail() {
             <div className="absolute inset-0 flex flex-col justify-end p-8 space-y-4">
               <div className="flex gap-2">
                 <span className="bg-[#6C1D5F] text-white px-3 py-1 rounded-full text-[9px] font-bold tracking-widest uppercase border border-[#6C1D5F]">
-                  Professional Workshop
-                </span>
-                <span className="bg-white/20 backdrop-blur-md text-white px-3 py-1 rounded-full text-[9px] font-bold tracking-widest uppercase">
-                  12 Credits
+                  {isRegistered
+                    ? "Registered"
+                    : isClosed()
+                      ? "Registration Closed"
+                      : "Registration Open"}
                 </span>
               </div>
               <h2 className="text-white text-3xl font-black tracking-tight max-w-2xl leading-tight">
@@ -212,8 +220,18 @@ export default function EventDetail() {
             <div className="lg:col-span-4 space-y-6">
               <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden sticky top-6">
                 <div className="bg-slate-50 px-6 py-4 border-b border-slate-200 flex items-center justify-between">
-                  <span className="text-xs font-bold text-slate-400 uppercase tracking-widest">Entry Fee</span>
-                  <span className="text-xl font-extrabold text-[#6C1D5F]">FREE</span>
+                  <span className="text-xs font-bold text-slate-500 uppercase tracking-widest">
+                    Registration Status
+                  </span>
+                  <span
+                    className={`text-xs font-extrabold uppercase tracking-wider px-2.5 py-1 rounded-full ${
+                      isClosed()
+                        ? "bg-rose-50 text-rose-600 border border-rose-200"
+                        : "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                    }`}
+                  >
+                    {isClosed() ? "Closed" : "Open"}
+                  </span>
                 </div>
                 
                 <div className="p-6 space-y-6">

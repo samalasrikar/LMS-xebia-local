@@ -9,6 +9,7 @@ public class ModuleResponse {
 
     private Long courseId;
     private String courseTitle;
+    private Long version;
 
     public ModuleResponse() {
     }
@@ -75,5 +76,13 @@ public class ModuleResponse {
 
     public void setCourseTitle(String courseTitle) {
         this.courseTitle = courseTitle;
+    }
+
+    public Long getVersion() {
+        return version;
+    }
+
+    public void setVersion(Long version) {
+        this.version = version;
     }
 }

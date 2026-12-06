@@ -27,6 +27,7 @@ import org.springframework.web.multipart.MultipartFile;
 import com.lms.backend.common.response.ApiResponse;
 import com.lms.backend.common.response.ResponseBuilder;
 import com.lms.backend.enrolment.EnrolmentService;
+import com.lms.backend.learning.CurriculumAccessGuard;
 import com.lms.backend.learning.content.ContentRepository;
 import com.lms.backend.security.AuthContextUtils;
 import com.lms.backend.storage.MediaCategory;
@@ -52,6 +53,12 @@ public class FileUploadController {
     private final EnrolmentService enrolmentService;
     private final MediaStorageService mediaStorageService;
     private final MediaFileValidator mediaFileValidator;
+    private @Nullable CurriculumAccessGuard curriculumAccessGuard;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setCurriculumAccessGuard(@Nullable CurriculumAccessGuard curriculumAccessGuard) {
+        this.curriculumAccessGuard = curriculumAccessGuard;
+    }
 
     public FileUploadController(
             @NonNull ContentRepository contentRepository,
@@ -66,10 +73,12 @@ public class FileUploadController {
 
     @Operation(summary = "Upload a file (image, PDF, video, audio, etc.)")
     @PostMapping("/api/files/upload")
-    @PreAuthorize("hasAnyRole('ADMIN', 'TRAINER')")
+    @PreAuthorize("hasRole('ADMIN') or (hasRole('TRAINER') and hasAuthority('PERM_COURSE_CONTENT_EDIT'))")
     public ResponseEntity<Map<String, String>> uploadFile(
             @RequestParam("file") @NonNull MultipartFile file,
-            @RequestParam(value = "category", required = false) @Nullable String category) throws IOException {
+            @RequestParam(value = "category", required = false) @Nullable String category,
+            @RequestParam(value = "courseId", required = false) @Nullable Long courseId) throws IOException {
+        enforceUploadPermission(courseId);
 
         ValidatedUpload validated = mediaFileValidator.validateGeneralUpload(
                 file.getOriginalFilename(),
@@ -98,9 +107,10 @@ public class FileUploadController {
 
     @Operation(summary = "Create a short-lived presigned upload URL for direct browser-to-R2 media uploads")
     @PostMapping("/api/files/presign-upload")
-    @PreAuthorize("hasAnyRole('ADMIN', 'TRAINER')")
+    @PreAuthorize("hasRole('ADMIN') or (hasRole('TRAINER') and hasAuthority('PERM_COURSE_CONTENT_EDIT'))")
     public ResponseEntity<ApiResponse<PresignedUploadResponse>> presignUpload(
             @Valid @RequestBody PresignedUploadRequest request) {
+        enforceUploadPermission(request.courseId());
         ValidatedUpload validated = mediaFileValidator.validateGeneralUpload(
                 request.filename(),
                 request.contentType(),
@@ -113,6 +123,14 @@ public class FileUploadController {
                 validated.sizeBytes());
 
         return ResponseEntity.ok(ResponseBuilder.success("Upload URL generated", response, HttpStatus.OK.value()));
+    }
+
+    private void enforceUploadPermission(@Nullable Long courseId) {
+        if (curriculumAccessGuard != null) {
+            curriculumAccessGuard.verifyCanUploadCurriculumMedia(courseId);
+            return;
+        }
+        AuthContextUtils.requireCourseContentEditIfAuthenticated();
     }
 
     @Operation(summary = "Obtain an authenticated playback or download URL (presigned R2 GET when active)")

@@ -32,6 +32,7 @@ import { FormTabs, FormTabPanel, FieldError } from "@/shared/components/form/For
 import FormActionBar from "@/shared/components/form/FormActionBar";
 import UnsavedChangesDialog from "@/shared/components/form/UnsavedChangesDialog";
 import useUnsavedChanges from "@/shared/hooks/useUnsavedChanges";
+import useTabStepNavigation from "@/shared/hooks/useTabStepNavigation";
 
 const EVENT_TABS = [
   { id: "basic", label: "Event Details", icon: Info },
@@ -480,6 +481,16 @@ export default function CreateEvent() {
     unsavedGuard.confirmNavigation(() => navigate("/admin/events"));
   };
 
+  const { isFirstStep, isLastStep, goPrevious, goNext } = useTabStepNavigation({
+    tabs: EVENT_TABS,
+    activeTab,
+    setActiveTab,
+    validateAll,
+    getTabForField,
+    setFieldErrors,
+    submitting,
+  });
+
   const tabs = EVENT_TABS.map((t) => ({
     ...t,
     badge: t.id === "agenda" ? timelineEntries.length : undefined,
@@ -519,7 +530,18 @@ export default function CreateEvent() {
             <p className="text-xs font-semibold">Loading event details...</p>
           </div>
         ) : (
-          <form noValidate onSubmit={handleSubmit} className="space-y-4">
+          <form
+            noValidate
+            onSubmit={(e) => {
+              if (!isLastStep) {
+                e.preventDefault();
+                goNext();
+                return;
+              }
+              handleSubmit(e);
+            }}
+            className="space-y-4"
+          >
             <FormTabs
               tabs={tabs}
               activeTab={activeTab}
@@ -975,6 +997,9 @@ export default function CreateEvent() {
                     : "New event"
               }
               onCancel={handleCancel}
+              onPrevious={isFirstStep ? undefined : goPrevious}
+              onNext={isLastStep ? undefined : goNext}
+              showSubmit={isLastStep}
               submitLabel={isEditMode ? "Save Changes" : "Create Event"}
               submittingLabel={isEditMode ? "Saving..." : "Creating..."}
             />

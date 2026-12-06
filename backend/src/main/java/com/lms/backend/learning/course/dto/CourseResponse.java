@@ -33,6 +33,10 @@ public class CourseResponse {
     private Double rating;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
+    private Long version;
+    private int sharedBatchCount;
+    private List<String> sharedBatchNames;
+    private int sharedTrainerCount;
 
     public CourseResponse() {
     }
@@ -367,5 +371,37 @@ public class CourseResponse {
 
     public void setUpdatedAt(LocalDateTime updatedAt) {
         this.updatedAt = updatedAt;
+    }
+
+    public Long getVersion() {
+        return version;
+    }
+
+    public void setVersion(Long version) {
+        this.version = version;
+    }
+
+    public int getSharedBatchCount() {
+        return sharedBatchCount;
+    }
+
+    public void setSharedBatchCount(int sharedBatchCount) {
+        this.sharedBatchCount = sharedBatchCount;
+    }
+
+    public List<String> getSharedBatchNames() {
+        return sharedBatchNames;
+    }
+
+    public void setSharedBatchNames(List<String> sharedBatchNames) {
+        this.sharedBatchNames = sharedBatchNames;
+    }
+
+    public int getSharedTrainerCount() {
+        return sharedTrainerCount;
+    }
+
+    public void setSharedTrainerCount(int sharedTrainerCount) {
+        this.sharedTrainerCount = sharedTrainerCount;
     }
 }

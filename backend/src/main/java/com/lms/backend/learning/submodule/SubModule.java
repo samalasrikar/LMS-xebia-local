@@ -8,17 +8,24 @@ import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.Index;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.CascadeType;
+import jakarta.persistence.Version;
 import org.hibernate.annotations.BatchSize;
 import com.lms.backend.learning.content.Content;
 import java.util.List;
 
 @Entity
-@Table(name = "sub_modules")
+@Table(
+        name = "sub_modules",
+        indexes = {
+                @Index(name = "idx_submodules_module_sort", columnList = "module_id, sort_order")
+        }
+)
 public class SubModule {
 
     @Id
@@ -41,6 +48,10 @@ public class SubModule {
     @OneToMany(mappedBy = "subModule", cascade = CascadeType.ALL, fetch = FetchType.LAZY)
     @BatchSize(size = 25)
     private List<Content> contents;
+
+    @Version
+    @Column(name = "version", nullable = false, columnDefinition = "bigint default 0 not null")
+    private Long version;
 
     public SubModule() {}
 
@@ -90,5 +101,13 @@ public class SubModule {
 
     public void setContents(List<Content> contents) {
         this.contents = contents;
+    }
+
+    public Long getVersion() {
+        return version;
+    }
+
+    public void setVersion(Long version) {
+        this.version = version;
     }
 }

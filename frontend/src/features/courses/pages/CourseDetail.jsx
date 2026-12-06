@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from "react";
-import { useParams, useNavigate } from "react-router-dom";
+import { useParams, useNavigate, useLocation } from "react-router-dom";
 import {
   ArrowLeft,
   Pencil,
@@ -13,9 +13,10 @@ import {
   ChevronDown,
   ChevronRight,
   CheckCircle,
+  AlertCircle,
 } from "lucide-react";
 import AppLayout from "@/app/layouts/AppLayout";
-import { Spinner } from "@/shared/components/ui/spinner";
+import { useAuth } from "@/features/auth/context/AuthContext";
 import { Button } from "@/shared/components/ui/button";
 import { STATUS_BADGE, DIFF_BADGE, DEFAULT_THUMBNAIL } from "@/features/courses/components/courseConstants";
 import courseService from "@/features/courses/services/courseService";
@@ -24,10 +25,22 @@ import subModuleService from "@/features/courses/services/subModuleService";
 import { formatModuleCount, formatRating, formatUpdatedLabel } from "@/shared/utils/courseFormatters";
 import { subscribeDataSync } from "@/shared/utils/dataSync";
 
+import { ListItemsSkeleton, QueryErrorState } from "@/shared/components/ui/data-states";
+
 export default function CourseDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
+  const { user, refreshUser } = useAuth();
+  const isTrainerView = location.pathname.startsWith("/trainer") || user?.role === "trainer";
+  const canEditContent = isTrainerView ? Boolean(user?.canEditCourseContent) : true;
+  const curriculumPath = isTrainerView ? `/trainer/courses/${id}/curriculum` : `/courses/${id}/curriculum`;
+  const coursesListPath = isTrainerView ? "/trainer/courses" : "/courses";
   const [course, setCourse] = useState(null);
+
+  useEffect(() => {
+    refreshUser?.();
+  }, [refreshUser]);
   const [modules, setModules] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -87,9 +100,8 @@ export default function CourseDetail() {
   if (loading) {
     return (
       <AppLayout>
-        <div className="max-w-[1200px] mx-auto py-24 flex flex-col items-center justify-center text-slate-400">
-          <Spinner className="h-8 w-8 text-[#6C1D5F] mb-3" />
-          <p className="text-[13px] font-medium">Loading course details...</p>
+        <div className="max-w-[1200px] mx-auto py-8">
+          <ListItemsSkeleton count={5} />
         </div>
       </AppLayout>
     );
@@ -98,11 +110,12 @@ export default function CourseDetail() {
   if (error || !course) {
     return (
       <AppLayout>
-        <div className="max-w-[1200px] mx-auto py-20 text-center space-y-4">
-          <p className="text-sm font-semibold text-slate-600">{error || "Course not found."}</p>
-          <Button variant="outline" onClick={() => navigate("/courses")}>
-            Back to Courses
-          </Button>
+        <div className="max-w-[1200px] mx-auto py-12">
+          <QueryErrorState
+            title={error ? "Unable to load course details" : "Course not found"}
+            message={error || "The requested course could not be found."}
+            onRetry={error ? loadCourse : undefined}
+          />
         </div>
       </AppLayout>
     );
@@ -121,25 +134,27 @@ export default function CourseDetail() {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <button
             type="button"
-            onClick={() => navigate("/courses")}
+            onClick={() => navigate(coursesListPath)}
             className="flex items-center gap-1.5 text-[12.5px] font-semibold text-slate-500 hover:text-[#6C1D5F] cursor-pointer bg-transparent border-none p-0"
           >
-            <ArrowLeft size={14} /> Back to Courses
+            <ArrowLeft size={14} /> {isTrainerView ? "Back to My Courses" : "Back to Courses"}
           </button>
           <div className="flex items-center gap-2.5">
             <Button
               variant="outline"
-              onClick={() => navigate(`/courses/${course.id}/curriculum`)}
+              onClick={() => navigate(curriculumPath)}
               className="gap-1.5 text-[12.5px] cursor-pointer"
             >
-              <Layers size={14} /> Curriculum Builder
+              <Layers size={14} /> {isTrainerView ? (canEditContent ? "Manage Content" : "View Curriculum (Read-Only)") : "Curriculum Builder"}
             </Button>
-            <Button
-              onClick={() => navigate(`/courses/${course.id}/edit`)}
-              className="gap-1.5 text-[12.5px] bg-[#6C1D5F] hover:bg-[#521347] text-white cursor-pointer"
-            >
-              <Pencil size={14} /> Edit Course
-            </Button>
+            {!isTrainerView && (
+              <Button
+                onClick={() => navigate(`/courses/${course.id}/edit`)}
+                className="gap-1.5 text-[12.5px] bg-[#6C1D5F] hover:bg-[#521347] text-white cursor-pointer"
+              >
+                <Pencil size={14} /> Edit Course
+              </Button>
+            )}
           </div>
         </div>
 
@@ -176,6 +191,14 @@ export default function CourseDetail() {
                 {course.featured && (
                   <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-700 border border-amber-200">
                     <Star size={11} className="fill-amber-400 text-amber-400" /> Featured
+                  </span>
+                )}
+                {course.sharedBatchCount > 1 && (
+                  <span
+                    title={`Shared across ${(course.sharedBatchNames || []).join(", ")}`}
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200"
+                  >
+                    <AlertCircle size={11} /> Shared across {course.sharedBatchCount} batches
                   </span>
                 )}
               </div>
@@ -232,10 +255,14 @@ export default function CourseDetail() {
               </h2>
               <button
                 type="button"
-                onClick={() => navigate(`/courses/${course.id}/curriculum`)}
+                onClick={() => navigate(curriculumPath)}
                 className="text-[12px] font-semibold text-[#6C1D5F] hover:underline cursor-pointer bg-transparent border-none p-0"
               >
-                Manage in Curriculum Builder
+                {isTrainerView
+                  ? canEditContent
+                    ? "Manage Content in Curriculum Builder"
+                    : "View Full Curriculum"
+                  : "Manage in Curriculum Builder"}
               </button>
             </div>
 

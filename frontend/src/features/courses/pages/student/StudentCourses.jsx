@@ -1,5 +1,6 @@
-import React, { useEffect, useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import React, { useCallback, useMemo } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
 import {
   BookOpen,
   Search,
@@ -8,10 +9,14 @@ import {
   CheckCircle2,
   Layers,
   ChevronRight,
+  TrendingUp,
+  User,
 } from "lucide-react";
 import studentService from "@/features/student/services/studentService";
 import EmptyState from "@/shared/components/EmptyState";
 import { ProtectedImage } from "@/features/courses/components/curriculum/ProtectedMedia";
+import { useAuthScope } from "@/shared/hooks/usePortalQueries";
+import { CardGridSkeleton, QueryErrorState, RefreshingPill } from "@/shared/components/ui/data-states";
 
 const FILTER_TABS = [
   { id: "ALL", label: "All Courses" },
@@ -22,28 +27,46 @@ const FILTER_TABS = [
 
 export default function StudentCourses() {
   const navigate = useNavigate();
-  const [courses, setCourses] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [searchQuery, setSearchQuery] = useState("");
-  const [statusFilter, setStatusFilter] = useState("ALL");
+  const [searchParams, setSearchParams] = useSearchParams();
+  const scope = useAuthScope();
+  const searchQuery = searchParams.get("q") || "";
+  const rawStatus = searchParams.get("status") || "ALL";
+  const statusFilter = ["ALL", "NOT_STARTED", "IN_PROGRESS", "COMPLETED"].includes(rawStatus)
+    ? rawStatus
+    : "ALL";
 
-  useEffect(() => {
-    let active = true;
-    studentService
-      .getEnrolledCourses()
-      .then((data) => {
-        if (active) setCourses(Array.isArray(data) ? data : []);
-      })
-      .catch(() => {
-        if (active) setCourses([]);
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
+  const updateFilters = useCallback(
+    (updates, options = { replace: false }) => {
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          Object.entries(updates).forEach(([key, value]) => {
+            if (value == null || value === "" || (key === "status" && value === "ALL")) {
+              next.delete(key);
+            } else {
+              next.set(key, String(value));
+            }
+          });
+          return next;
+        },
+        options
+      );
+    },
+    [setSearchParams]
+  );
+
+  const coursesQuery = useQuery({
+    queryKey: ["lms", scope, "student-courses"],
+    queryFn: ({ signal }) => studentService.getEnrolledCourses({ signal }),
+  });
+
+  const courses = useMemo(
+    () => (Array.isArray(coursesQuery.data) ? coursesQuery.data : []),
+    [coursesQuery.data]
+  );
+  const loading = coursesQuery.isPending && coursesQuery.data === undefined;
+  const isError = coursesQuery.isError && coursesQuery.data === undefined;
+  const isRefreshing = coursesQuery.isFetching && !loading;
 
   const filteredCourses = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -83,11 +106,14 @@ export default function StudentCourses() {
 
   return (
     <div className="space-y-6 pb-10">
-      <div>
-        <h1 className="text-2xl font-extrabold text-slate-900">My Courses</h1>
-        <p className="text-xs text-slate-500 mt-0.5">
-          Only courses assigned to you through your batches or direct enrolments appear here.
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-extrabold text-slate-900">My Courses</h1>
+          <p className="text-xs text-slate-500 mt-0.5">
+            Only courses assigned to you through your batches or direct enrolments appear here.
+          </p>
+        </div>
+        <RefreshingPill refreshing={isRefreshing} />
       </div>
 
       {/* Filters Toolbar */}
@@ -97,7 +123,7 @@ export default function StudentCourses() {
             <button
               key={tab.id}
               type="button"
-              onClick={() => setStatusFilter(tab.id)}
+              onClick={() => updateFilters({ status: tab.id })}
               className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
                 statusFilter === tab.id
                   ? "bg-[#6C1D5F] text-white"
@@ -114,7 +140,7 @@ export default function StudentCourses() {
           <input
             type="text"
             value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
+            onChange={(e) => updateFilters({ q: e.target.value }, { replace: true })}
             placeholder="Search enrolled courses..."
             className="w-full h-9 pl-9 pr-3 rounded-lg border border-slate-200 bg-slate-50 text-xs text-slate-800 focus:bg-white focus:border-[#6C1D5F] outline-none"
           />
@@ -122,9 +148,13 @@ export default function StudentCourses() {
       </div>
 
       {loading ? (
-        <div className="bg-white border border-slate-200 rounded-xl p-12 text-center text-xs text-slate-400 font-semibold">
-          Loading your enrolled courses...
-        </div>
+        <CardGridSkeleton count={6} className="grid-cols-1 md:grid-cols-2 lg:grid-cols-3" hasMedia />
+      ) : isError ? (
+        <QueryErrorState
+          title="Unable to load your courses"
+          message="We couldn't fetch your enrolled courses right now. Please try again."
+          onRetry={() => coursesQuery.refetch()}
+        />
       ) : filteredCourses.length === 0 ? (
         <div className="bg-white border border-slate-200 rounded-xl p-10">
           <EmptyState
@@ -207,6 +237,24 @@ export default function StudentCourses() {
                       )}
                     </div>
 
+                    <div className="flex items-center gap-1.5 text-[11px] font-medium min-w-0">
+                      <User size={12} className={course.trainerConflict ? "text-amber-600 shrink-0" : "text-[#6C1D5F] shrink-0"} />
+                      <span className="text-slate-400 shrink-0">Trainer:</span>
+                      <span
+                        className={`truncate font-semibold ${
+                          course.trainerConflict
+                            ? "text-amber-700"
+                            : course.trainerName
+                            ? "text-slate-700"
+                            : "text-slate-400"
+                        }`}
+                      >
+                        {course.trainerConflict
+                          ? "Pending Assignment Review"
+                          : course.trainerName || "Not Assigned"}
+                      </span>
+                    </div>
+
                     <div className="space-y-1">
                       <div className="flex justify-between text-[11px] font-bold">
                         <span className="text-slate-400">Progress</span>
@@ -234,6 +282,14 @@ export default function StudentCourses() {
                           <Play size={13} className="fill-current" />
                         )}
                         <span>{meta.cta}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => navigate(`/student/progress?courseId=${encodeURIComponent(course.courseId)}`)}
+                        title="View course progress"
+                        className="p-2.5 rounded-xl border border-slate-200 hover:border-[#6C1D5F] text-slate-600 hover:text-[#6C1D5F] cursor-pointer"
+                      >
+                        <TrendingUp size={15} />
                       </button>
                       <button
                         type="button"

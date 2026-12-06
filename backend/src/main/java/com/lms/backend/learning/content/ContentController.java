@@ -1,6 +1,7 @@
 package com.lms.backend.learning.content;
 
 import java.util.List;
+import java.util.Map;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -89,6 +90,21 @@ public class ContentController {
         return ResponseEntity.ok(
                 ResponseBuilder.success(
                         "Content deleted successfully",
+                        null,
+                        HttpStatus.OK.value()));
+    }
+
+    @Operation(summary = "Reorder content blocks")
+    @PutMapping("/reorder")
+    @PreAuthorize("hasRole('ADMIN') or (hasRole('TRAINER') and hasAuthority('PERM_COURSE_CONTENT_EDIT'))")
+    public ResponseEntity<ApiResponse<Void>> reorderContents(
+            @RequestBody List<Map<String, Long>> reorderList) {
+
+        service.reorderContents(reorderList);
+
+        return ResponseEntity.ok(
+                ResponseBuilder.success(
+                        "Content blocks reordered successfully",
                         null,
                         HttpStatus.OK.value()));
     }

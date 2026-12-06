@@ -2,11 +2,15 @@ package com.lms.backend.submission;
 
 import com.lms.backend.common.ApiResponse;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.lang.NonNull;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.Map;
 import java.util.List;
 
 @RestController
@@ -17,13 +21,34 @@ public class SubmissionController {
     private SubmissionService submissionService;
 
     @GetMapping("/submissions")
-    public ApiResponse<List<Submission>> getSubmissions() {
-        return new ApiResponse<>(submissionService.getAllSubmissions());
+    public ApiResponse<?> getSubmissions(
+            @RequestParam(required = false) String assignmentId,
+            @RequestParam(required = false) String batchId,
+            @RequestParam(required = false) String courseId,
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) String q,
+            @RequestParam(required = false) Integer page,
+            @RequestParam(required = false) Integer size) {
+        if (page != null || size != null) {
+            int safePage = page != null ? Math.max(0, page) : 0;
+            int safeSize = size != null ? Math.min(100, Math.max(1, size)) : 10;
+            Pageable pageable = PageRequest.of(safePage, safeSize, Sort.by(Sort.Direction.DESC, "submittedDateRaw", "id"));
+            return new ApiResponse<>(submissionService.getSubmissionsPaginated(
+                    assignmentId, batchId, courseId, status, q, pageable));
+        }
+        return new ApiResponse<>(submissionService.getSubmissions(assignmentId, batchId, courseId, status, q));
     }
 
     @GetMapping("/submissions/stats")
-    public ApiResponse<java.util.Map<String, Object>> getGradebookStats() {
-        return new ApiResponse<>(submissionService.getGradebookStats());
+    public ApiResponse<Map<String, Object>> getGradebookStats(
+            @RequestParam(required = false) String assignmentId,
+            @RequestParam(required = false) String batchId,
+            @RequestParam(required = false) String courseId,
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) String q,
+            @RequestParam(defaultValue = "false") boolean includeSubmittedKeys) {
+        return new ApiResponse<>(submissionService.getGradebookStats(
+                assignmentId, batchId, courseId, status, q, includeSubmittedKeys));
     }
 
     @GetMapping("/submissions/{id}")

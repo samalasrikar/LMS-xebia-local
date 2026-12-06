@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import {
   BarChart,
   Bar,
@@ -8,39 +8,25 @@ import {
   Tooltip,
   ResponsiveContainer,
 } from "recharts";
-import dashboardService from "@/features/admin/services/dashboardService";
+import { useEnrollmentAnalyticsQuery } from "@/shared/hooks/usePortalQueries";
+import { ChartSkeleton, QueryErrorState, RefreshingPill } from "@/shared/components/ui/data-states";
 
 export default function EnrollmentChart() {
   const [period, setPeriod] = useState("Monthly");
-  const [chartData, setChartData] = useState([]);
-  const [loading, setLoading] = useState(true);
-
-  async function loadAnalytics() {
-    try {
-      setLoading(true);
-      const response = await dashboardService.getEnrollmentAnalytics(period);
-      setChartData(response || []);
-    } catch (error) {
-      console.error("Failed to load enrollment analytics:", error);
-      setChartData([]);
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  useEffect(() => {
-    loadAnalytics();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [period]);
+  const { data: chartData = [], isPending, isFetching, isError, refetch } = useEnrollmentAnalyticsQuery(period);
+  const loading = isPending && chartData.length === 0;
 
   return (
     <div className="lg:col-span-2 bg-white p-6 rounded-2xl border border-slate-200 flex flex-col text-left">
       {/* Header */}
       <div className="flex items-center justify-between pb-4 border-b border-slate-100">
         <div>
-          <h3 className="text-[13px] font-bold text-slate-900 tracking-tight">
-            Enrollment Analytics
-          </h3>
+          <div className="flex items-center gap-2">
+            <h3 className="text-[13px] font-bold text-slate-900 tracking-tight">
+              Enrollment Analytics
+            </h3>
+            <RefreshingPill refreshing={isFetching && !loading} />
+          </div>
           <p className="text-[11px] text-slate-400 mt-0.5">
             Tracking growth across all learning sectors
           </p>
@@ -67,11 +53,14 @@ export default function EnrollmentChart() {
       {/* Chart Section */}
       <div className="flex-1 min-h-[200px] pt-5">
         {loading ? (
-          <div className="flex items-center justify-center h-[200px]">
-            <p className="text-xs text-slate-400 font-medium">
-              Loading analytics...
-            </p>
-          </div>
+          <ChartSkeleton heightClass="h-[200px]" />
+        ) : isError && chartData.length === 0 ? (
+          <QueryErrorState
+            compact
+            title="Unable to load enrollment analytics"
+            message="Failed to retrieve enrollment chart metrics."
+            onRetry={() => refetch()}
+          />
         ) : chartData.length === 0 ? (
           <div className="flex items-center justify-center h-[200px]">
             <p className="text-xs text-slate-400 font-medium">

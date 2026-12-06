@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useMemo } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
 import AppLayout from "@/app/layouts/AppLayout";
 import {
   Users,
@@ -25,6 +26,7 @@ import {
   Trash2,
   Shield,
   Info,
+  AlertTriangle,
 } from "lucide-react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/components/ui/select";
 import {
@@ -41,12 +43,24 @@ import { Input } from "@/shared/components/ui/input";
 import { Checkbox } from "@/shared/components/ui/checkbox";
 import EmptyState from "@/shared/components/EmptyState";
 import DeleteDialog from "@/shared/components/DeleteDialog";
+import ActionMenu from "@/shared/components/ui/action-menu";
 import UnsavedChangesDialog from "@/shared/components/form/UnsavedChangesDialog";
 import ManageTrainerAssignmentsModal from "@/features/admin/components/ManageTrainerAssignmentsModal";
+import ManageBatchTrainersModal from "@/features/batches/components/ManageBatchTrainersModal";
 import { toast } from "sonner";
 import trainerService from "@/features/trainer/services/trainerService";
+import batchService from "@/features/batches/services/batchService";
 import { publishDataSync, subscribeDataSync } from "@/shared/utils/dataSync";
 import { getApiErrorMessage } from "@/shared/utils/apiError";
+import { queryKeys } from "@/shared/lib/queryClient";
+import { useAuthScope, useAssignmentConflictsQuery } from "@/shared/hooks/usePortalQueries";
+import {
+  StatsRowSkeleton,
+  TableSkeleton,
+  CardGridSkeleton,
+  QueryErrorState,
+  RefreshingPill,
+} from "@/shared/components/ui/data-states";
 import {
   normalizeMobileInput,
   isValidIndianMobile,
@@ -66,23 +80,57 @@ const EMPTY_ADD_FORM = {
 };
 
 export default function TrainersManagement() {
-  const [trainers, setTrainers] = useState([]);
-  const [stats, setStats] = useState({
-    totalTrainers: 0,
-    activeTrainers: 0,
-    inactiveTrainers: 0,
-    pendingPasswordSetup: 0,
-    totalCoursesAssigned: 0,
-  });
-  const [loading, setLoading] = useState(true);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const scope = useAuthScope();
 
-  const [search, setSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState("all");
-  const [viewMode, setViewMode] = useState("table");
-  const [page, setPage] = useState(0);
-  const [totalElements, setTotalElements] = useState(0);
-  const [totalPages, setTotalPages] = useState(0);
+  const search = searchParams.get("q") || "";
+  const statusFilter = searchParams.get("status") || "all";
+  const viewMode = searchParams.get("view") === "cards" ? "cards" : "table";
+  const parsedPage = Number.parseInt(searchParams.get("page") || "0", 10);
+  const page = Number.isNaN(parsedPage) || parsedPage < 0 ? 0 : parsedPage;
   const pageSize = 10;
+
+  const [debouncedSearch, setDebouncedSearch] = useState(search);
+  useEffect(() => {
+    if (search === "" || search === debouncedSearch) {
+      setDebouncedSearch(search);
+      return undefined;
+    }
+    const timer = setTimeout(() => setDebouncedSearch(search), 220);
+    return () => clearTimeout(timer);
+  }, [search, debouncedSearch]);
+  const effectiveSearch = search === "" ? "" : debouncedSearch;
+
+  const updateFilters = useCallback(
+    (updates, options = { replace: false }) => {
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          Object.entries(updates).forEach(([key, value]) => {
+            if (
+              value == null ||
+              value === "" ||
+              value === "all" ||
+              (key === "view" && value === "table") ||
+              (key === "page" && Number(value) <= 0)
+            ) {
+              next.delete(key);
+            } else {
+              next.set(key, String(value));
+            }
+          });
+          return next;
+        },
+        options
+      );
+    },
+    [setSearchParams]
+  );
+
+  const setViewMode = useCallback(
+    (nextView) => updateFilters({ view: nextView }),
+    [updateFilters]
+  );
 
   // Create Trainer modal
   const [addOpen, setAddOpen] = useState(false);
@@ -101,6 +149,7 @@ export default function TrainersManagement() {
 
   // Manage batch-course assignments modal
   const [assignTarget, setAssignTarget] = useState(null);
+  const [resolveBatchModalTarget, setResolveBatchModalTarget] = useState(null);
 
   // Unsaved-changes guard
   const [discardTarget, setDiscardTarget] = useState(null);
@@ -119,66 +168,92 @@ export default function TrainersManagement() {
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deletingTrainer, setDeletingTrainer] = useState(false);
 
-  const loadMetadata = useCallback(async () => {
+  const trainerStatsQuery = useQuery({
+    queryKey: queryKeys.trainerStats(scope),
+    queryFn: ({ signal }) => trainerService.getTrainerStats({ signal }),
+  });
+
+  const conflictsQuery = useAssignmentConflictsQuery();
+
+  const trainersQuery = useQuery({
+    queryKey: queryKeys.trainers(scope, {
+      q: effectiveSearch.trim(),
+      status: statusFilter,
+      page,
+      size: pageSize,
+    }),
+    queryFn: ({ signal }) =>
+      trainerService.getTrainers(
+        {
+          q: effectiveSearch.trim() || undefined,
+          status: statusFilter !== "all" ? statusFilter : undefined,
+          page,
+          size: pageSize,
+          sortBy: "name",
+          sortDir: "asc",
+        },
+        { signal }
+      ),
+    placeholderData: (prev) => prev,
+  });
+
+  const stats = useMemo(
+    () => trainerStatsQuery.data?.data ?? null,
+    [trainerStatsQuery.data]
+  );
+  const assignmentConflicts = conflictsQuery.data ?? null;
+
+  const rawPageData = trainersQuery.data?.data;
+  const trainers = useMemo(() => {
+    if (rawPageData && Array.isArray(rawPageData.content)) return rawPageData.content;
+    if (Array.isArray(rawPageData)) return rawPageData;
+    return [];
+  }, [rawPageData]);
+  const totalElements = useMemo(() => {
+    if (rawPageData && Array.isArray(rawPageData.content)) return rawPageData.totalElements || 0;
+    if (Array.isArray(rawPageData)) return rawPageData.length;
+    return 0;
+  }, [rawPageData]);
+  const totalPages = useMemo(() => {
+    if (rawPageData && Array.isArray(rawPageData.content)) return rawPageData.totalPages || 0;
+    if (Array.isArray(rawPageData)) return 1;
+    return 0;
+  }, [rawPageData]);
+
+  const loading = trainersQuery.isPending && trainersQuery.data === undefined;
+  const isError = trainersQuery.isError && trainersQuery.data === undefined;
+  const isStatsLoading = trainerStatsQuery.isPending && stats === null;
+  const isStatsError = trainerStatsQuery.isError && stats === null;
+  const isRefreshing =
+    (trainersQuery.isFetching || trainerStatsQuery.isFetching || conflictsQuery.isFetching) &&
+    !loading;
+
+  const loadMetadata = useCallback(() => {
+    trainerStatsQuery.refetch();
+    conflictsQuery.refetch();
+  }, [trainerStatsQuery, conflictsQuery]);
+
+  const loadTrainers = useCallback(() => {
+    trainersQuery.refetch();
+  }, [trainersQuery]);
+
+  const handleOpenResolveConflictBatch = async (batchId, batchName) => {
+    if (!batchId) return;
     try {
-      const statsRes = await trainerService.getTrainerStats();
-      if (statsRes?.data) {
-        setStats(statsRes.data);
-      }
-    } catch (err) {
-      toast.error(getApiErrorMessage(err, "Failed to load trainer metadata."));
+      const res = await batchService.getBatchById(batchId);
+      setResolveBatchModalTarget(res || { id: batchId, name: batchName || batchId });
+    } catch {
+      setResolveBatchModalTarget({ id: batchId, name: batchName || batchId });
     }
-  }, []);
-
-  const loadTrainers = useCallback(async () => {
-    setLoading(true);
-    try {
-      const res = await trainerService.getTrainers({
-        q: search.trim() || undefined,
-        status: statusFilter !== "all" ? statusFilter : undefined,
-        page,
-        size: pageSize,
-        sortBy: "name",
-        sortDir: "asc",
-      });
-      const pageData = res?.data;
-      if (pageData && Array.isArray(pageData.content)) {
-        setTrainers(pageData.content);
-        setTotalElements(pageData.totalElements || 0);
-        setTotalPages(pageData.totalPages || 0);
-      } else if (Array.isArray(pageData)) {
-        setTrainers(pageData);
-        setTotalElements(pageData.length);
-        setTotalPages(1);
-      } else {
-        setTrainers([]);
-        setTotalElements(0);
-        setTotalPages(0);
-      }
-    } catch (err) {
-      toast.error(getApiErrorMessage(err, "Failed to load trainers."));
-    } finally {
-      setLoading(false);
-    }
-  }, [search, statusFilter, page]);
-
-  useEffect(() => {
-    loadMetadata();
-  }, [loadMetadata]);
-
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      loadTrainers();
-    }, 200);
-    return () => clearTimeout(timer);
-  }, [loadTrainers]);
+  };
 
   useEffect(() => {
     return subscribeDataSync(["trainers", "batches"], () => {
-      loadTrainers();
-      loadMetadata();
+      trainersQuery.refetch();
+      trainerStatsQuery.refetch();
+      conflictsQuery.refetch();
     });
-  }, [loadTrainers, loadMetadata]);
+  }, [trainersQuery, trainerStatsQuery, conflictsQuery]);
 
   useEffect(() => {
     setViewTrainer((prev) => {
@@ -312,7 +387,7 @@ export default function TrainersManagement() {
         `Trainer "${res?.data?.name || payload.name}" created with 0 assigned batches/courses. Initial password is their 10-digit mobile number.`
       );
       resetAddState();
-      setPage(0);
+      updateFilters({ page: 0 });
       loadTrainers();
       loadMetadata();
       publishDataSync(["trainers", "batches"]);
@@ -423,6 +498,27 @@ export default function TrainersManagement() {
     }
   };
 
+  const handleToggleContentPermission = async (trainer) => {
+    if (!trainer?.id) return;
+    const nextCanEdit = !trainer.canEditCourseContent;
+    try {
+      const res = await trainerService.updateCourseContentPermission(trainer.id, nextCanEdit);
+      toast.success(
+        nextCanEdit
+          ? `Granted course content editing to ${trainer.name}.`
+          : `Revoked course content editing from ${trainer.name}.`
+      );
+      if (viewTrainer?.id === trainer.id && res?.data) {
+        setViewTrainer(res.data);
+      }
+      loadTrainers();
+      loadMetadata();
+      publishDataSync(["trainers"]);
+    } catch (err) {
+      toast.error(getApiErrorMessage(err, "Failed to update content editing permission."));
+    }
+  };
+
   const handleConfirmDeleteTrainer = async () => {
     if (!deleteTarget) return;
     setDeletingTrainer(true);
@@ -436,7 +532,7 @@ export default function TrainersManagement() {
       }
       setDeleteTarget(null);
       if (trainers.length <= 1 && page > 0) {
-        setPage((p) => Math.max(0, p - 1));
+        updateFilters({ page: Math.max(0, page - 1) });
       } else {
         loadTrainers();
       }
@@ -476,56 +572,117 @@ export default function TrainersManagement() {
               Onboard corporate trainers independently, assign explicit batch-course teaching pairs, and manage credentials &amp; permissions.
             </p>
           </div>
-          <Button
-            onClick={() => setAddOpen(true)}
-            className="bg-[#6C1D5F] hover:bg-[#4A1E47] text-white text-xs font-bold h-9 px-4 cursor-pointer shrink-0"
-          >
-            <UserPlus size={14} className="mr-1.5" /> Add Trainer
-          </Button>
+          <div className="flex items-center gap-2.5 shrink-0">
+            <RefreshingPill refreshing={isRefreshing} />
+            <Button
+              onClick={() => setAddOpen(true)}
+              className="bg-[#6C1D5F] hover:bg-[#4A1E47] text-white text-xs font-bold h-9 px-4 cursor-pointer shrink-0"
+            >
+              <UserPlus size={14} className="mr-1.5" /> Add Trainer
+            </Button>
+          </div>
         </div>
 
         {/* Summary KPIs */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          <div className="bg-white border border-slate-200 rounded-xl p-4 flex items-center justify-between shadow-xs min-w-0">
-            <div className="min-w-0">
-              <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Total Trainers</p>
-              <p className="text-2xl font-black text-slate-900 mt-1">{stats.totalTrainers || 0}</p>
+        {isStatsLoading ? (
+          <StatsRowSkeleton count={4} className="grid-cols-1 sm:grid-cols-2 lg:grid-cols-4" />
+        ) : !isStatsError && stats ? (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="bg-white border border-slate-200 rounded-xl p-4 flex items-center justify-between shadow-xs min-w-0">
+              <div className="min-w-0">
+                <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Total Trainers</p>
+                <p className="text-2xl font-black text-slate-900 mt-1">{stats.totalTrainers || 0}</p>
+              </div>
+              <div className="w-10 h-10 rounded-lg bg-[#6C1D5F]/10 text-[#6C1D5F] flex items-center justify-center shrink-0">
+                <Users size={18} />
+              </div>
             </div>
-            <div className="w-10 h-10 rounded-lg bg-[#6C1D5F]/10 text-[#6C1D5F] flex items-center justify-center shrink-0">
-              <Users size={18} />
-            </div>
-          </div>
 
-          <div className="bg-white border border-slate-200 rounded-xl p-4 flex items-center justify-between shadow-xs min-w-0">
-            <div className="min-w-0">
-              <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Active Accounts</p>
-              <p className="text-2xl font-black text-emerald-700 mt-1">{stats.activeTrainers || 0}</p>
+            <div className="bg-white border border-slate-200 rounded-xl p-4 flex items-center justify-between shadow-xs min-w-0">
+              <div className="min-w-0">
+                <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Active Accounts</p>
+                <p className="text-2xl font-black text-emerald-700 mt-1">{stats.activeTrainers || 0}</p>
+              </div>
+              <div className="w-10 h-10 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+                <CheckCircle2 size={18} />
+              </div>
             </div>
-            <div className="w-10 h-10 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
-              <CheckCircle2 size={18} />
-            </div>
-          </div>
 
-          <div className="bg-white border border-slate-200 rounded-xl p-4 flex items-center justify-between shadow-xs min-w-0">
-            <div className="min-w-0">
-              <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Pending Password Setup</p>
-              <p className="text-2xl font-black text-amber-700 mt-1">{stats.pendingPasswordSetup || 0}</p>
+            <div className="bg-white border border-slate-200 rounded-xl p-4 flex items-center justify-between shadow-xs min-w-0">
+              <div className="min-w-0">
+                <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Pending Password Setup</p>
+                <p className="text-2xl font-black text-amber-700 mt-1">{stats.pendingPasswordSetup || 0}</p>
+              </div>
+              <div className="w-10 h-10 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
+                <KeyRound size={18} />
+              </div>
             </div>
-            <div className="w-10 h-10 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
-              <KeyRound size={18} />
-            </div>
-          </div>
 
-          <div className="bg-white border border-slate-200 rounded-xl p-4 flex items-center justify-between shadow-xs min-w-0">
-            <div className="min-w-0">
-              <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Assigned Courses</p>
-              <p className="text-2xl font-black text-slate-900 mt-1">{stats.totalCoursesAssigned || 0}</p>
-            </div>
-            <div className="w-10 h-10 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
-              <BookOpen size={18} />
+            <div className="bg-white border border-slate-200 rounded-xl p-4 flex items-center justify-between shadow-xs min-w-0">
+              <div className="min-w-0">
+                <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Assigned Courses</p>
+                <p className="text-2xl font-black text-slate-900 mt-1">{stats.totalCoursesAssigned || 0}</p>
+              </div>
+              <div className="w-10 h-10 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
+                <BookOpen size={18} />
+              </div>
             </div>
           </div>
-        </div>
+        ) : null}
+
+        {assignmentConflicts && assignmentConflicts.totalConflictCount > 0 && (
+          <div className="rounded-xl border border-amber-300 bg-amber-50/90 p-4 space-y-2.5 shadow-xs">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="flex items-start gap-2.5 min-w-0">
+                <AlertTriangle size={18} className="text-amber-700 shrink-0 mt-0.5" />
+                <div className="min-w-0">
+                  <p className="text-xs font-bold text-amber-900">
+                    Legacy Trainer Assignment Conflicts Detected ({assignmentConflicts.totalConflictCount})
+                  </p>
+                  <p className="text-[11px] text-amber-800 mt-0.5">
+                    A student can have only one active trainer per course. Existing assignments were preserved for Administrator review—select a single trainer per conflicted batch-course below.
+                  </p>
+                </div>
+              </div>
+            </div>
+            <div className="space-y-1.5 pl-6">
+              {(assignmentConflicts.conflicts || []).map((conflict, idx) => (
+                <div
+                  key={`${conflict.conflictType}-${conflict.batchId || conflict.studentId}-${conflict.courseId}-${idx}`}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-white/80 border border-amber-200 px-3 py-2 text-[11px]"
+                >
+                  <div className="min-w-0 space-y-0.5">
+                    <p className="font-semibold text-slate-800 [overflow-wrap:anywhere]">
+                      {conflict.message}
+                    </p>
+                    {Array.isArray(conflict.conflictingTrainers) && conflict.conflictingTrainers.length > 0 && (
+                      <p className="text-[10.5px] text-slate-500">
+                        Active trainers:{" "}
+                        {conflict.conflictingTrainers
+                          .map((ct) =>
+                            ct.batchName && conflict.conflictType !== "BATCH_COURSE_MULTIPLE_TRAINERS"
+                              ? `${ct.trainerName} (${ct.batchName})`
+                              : ct.trainerName
+                          )
+                          .join(" vs ")}
+                      </p>
+                    )}
+                  </div>
+                  {conflict.batchId && (
+                    <Button
+                      type="button"
+                      size="xs"
+                      onClick={() => handleOpenResolveConflictBatch(conflict.batchId, conflict.batchName)}
+                      className="h-7 px-2.5 bg-amber-700 hover:bg-amber-800 text-white text-[11px] font-bold cursor-pointer shrink-0"
+                    >
+                      Resolve Batch Conflict
+                    </Button>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
 
         {/* Search, Filter & View Controls */}
         <div className="bg-white border border-slate-200 rounded-xl shadow-xs overflow-hidden min-w-0">
@@ -535,8 +692,7 @@ export default function TrainersManagement() {
               <Input
                 value={search}
                 onChange={(e) => {
-                  setSearch(e.target.value);
-                  setPage(0);
+                  updateFilters({ q: e.target.value, page: 0 }, { replace: true });
                 }}
                 placeholder="Search trainers by name, email, phone, specialization, or ID..."
                 className="pl-9 h-9 text-xs bg-slate-50 border-slate-200"
@@ -547,8 +703,7 @@ export default function TrainersManagement() {
               <Select
                 value={statusFilter}
                 onValueChange={(val) => {
-                  setStatusFilter(val);
-                  setPage(0);
+                  updateFilters({ status: val, page: 0 });
                 }}
               >
                 <SelectTrigger className="w-full sm:w-36 h-9 text-xs bg-slate-50 border-slate-200 font-semibold">
@@ -585,8 +740,23 @@ export default function TrainersManagement() {
           </div>
 
           {loading ? (
-            <div className="p-12 text-center text-xs text-slate-400 font-semibold">
-              Loading trainers directory...
+            <div className="p-4">
+              {viewMode === "cards" ? (
+                <CardGridSkeleton count={6} className="grid-cols-1 md:grid-cols-2 lg:grid-cols-3" />
+              ) : (
+                <TableSkeleton rows={6} columns={7} />
+              )}
+            </div>
+          ) : isError ? (
+            <div className="p-6">
+              <QueryErrorState
+                title="Unable to load trainers directory"
+                message={getApiErrorMessage(trainersQuery.error, "We couldn't fetch trainers right now.")}
+                onRetry={() => {
+                  trainersQuery.refetch();
+                  trainerStatsQuery.refetch();
+                }}
+              />
             </div>
           ) : trainers.length === 0 ? (
             <div className="p-10">
@@ -736,65 +906,52 @@ export default function TrainersManagement() {
                             </td>
 
                             <td className="px-3.5 py-3 align-top text-right">
-                              <div className="inline-flex items-center justify-end gap-1">
-                                <button
-                                  type="button"
-                                  title="View trainer details & audit log"
-                                  onClick={() => handleOpenView(trainer)}
-                                  className="p-1.5 rounded-lg text-slate-500 hover:text-[#6C1D5F] hover:bg-[#6C1D5F]/10 transition-colors cursor-pointer"
-                                >
-                                  <Eye size={14} />
-                                </button>
-                                <button
-                                  type="button"
-                                  title="Edit trainer details"
-                                  onClick={() => handleOpenEdit(trainer)}
-                                  className="p-1.5 rounded-lg text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 transition-colors cursor-pointer"
-                                >
-                                  <Edit2 size={14} />
-                                </button>
-                                <button
-                                  type="button"
-                                  title="Manage batch & course assignments"
-                                  onClick={() => handleOpenAssign(trainer)}
-                                  className="p-1.5 rounded-lg text-slate-500 hover:text-emerald-600 hover:bg-emerald-50 transition-colors cursor-pointer"
-                                >
-                                  <Layers size={14} />
-                                </button>
-                                <button
-                                  type="button"
-                                  title={
-                                    trainer.passwordSetupStatus === "NO_LOGIN"
-                                      ? "Provision login & temporary password"
-                                      : "Reset temporary password"
-                                  }
-                                  onClick={() => setResetConfirmTarget(trainer)}
-                                  className="p-1.5 rounded-lg text-slate-500 hover:text-amber-600 hover:bg-amber-50 transition-colors cursor-pointer"
-                                >
-                                  <KeyRound size={14} />
-                                </button>
-                                <button
-                                  type="button"
-                                  title={trainer.active ? "Deactivate trainer" : "Activate trainer"}
-                                  onClick={() => setStatusTarget(trainer)}
-                                  className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
-                                    trainer.active
-                                      ? "text-slate-500 hover:text-rose-600 hover:bg-rose-50"
-                                      : "text-rose-500 hover:text-emerald-600 hover:bg-emerald-50"
-                                  }`}
-                                >
-                                  <Power size={14} />
-                                </button>
-                                <button
-                                  type="button"
-                                  title="Delete trainer"
-                                  aria-label={`Delete ${trainer.name}`}
-                                  onClick={() => setDeleteTarget(trainer)}
-                                  className="p-1.5 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
-                                >
-                                  <Trash2 size={14} />
-                                </button>
-                              </div>
+                              <ActionMenu
+                                label={`Actions for ${trainer.name}`}
+                                items={[
+                                  {
+                                    label: "View Details",
+                                    icon: Eye,
+                                    onSelect: () => handleOpenView(trainer),
+                                  },
+                                  {
+                                    label: "Edit",
+                                    icon: Edit2,
+                                    onSelect: () => handleOpenEdit(trainer),
+                                  },
+                                  {
+                                    label: "Manage Assignments",
+                                    icon: Layers,
+                                    onSelect: () => handleOpenAssign(trainer),
+                                  },
+                                  {
+                                    label: trainer.canEditCourseContent
+                                      ? "Revoke Content Editing"
+                                      : "Allow Content Editing",
+                                    icon: Shield,
+                                    onSelect: () => handleToggleContentPermission(trainer),
+                                  },
+                                  {
+                                    label:
+                                      trainer.passwordSetupStatus === "NO_LOGIN"
+                                        ? "Provision Login & Password"
+                                        : "Reset Password",
+                                    icon: KeyRound,
+                                    onSelect: () => setResetConfirmTarget(trainer),
+                                  },
+                                  {
+                                    label: trainer.active ? "Deactivate" : "Activate",
+                                    icon: Power,
+                                    onSelect: () => setStatusTarget(trainer),
+                                  },
+                                  {
+                                    label: "Delete",
+                                    icon: Trash2,
+                                    destructive: true,
+                                    onSelect: () => setDeleteTarget(trainer),
+                                  },
+                                ]}
+                              />
                             </td>
                           </tr>
                         );
@@ -906,6 +1063,14 @@ export default function TrainersManagement() {
                             <Button
                               size="xs"
                               variant="outline"
+                              onClick={() => handleToggleContentPermission(trainer)}
+                              className="cursor-pointer text-[11px]"
+                            >
+                              {trainer.canEditCourseContent ? "Revoke Edit" : "Allow Edit"}
+                            </Button>
+                            <Button
+                              size="xs"
+                              variant="outline"
                               onClick={() => setResetConfirmTarget(trainer)}
                               className="cursor-pointer text-[11px]"
                             >
@@ -941,7 +1106,7 @@ export default function TrainersManagement() {
                       variant="outline"
                       size="xs"
                       disabled={page === 0}
-                      onClick={() => setPage((p) => Math.max(0, p - 1))}
+                      onClick={() => updateFilters({ page: Math.max(0, page - 1) })}
                       className="cursor-pointer"
                     >
                       Previous
@@ -953,7 +1118,7 @@ export default function TrainersManagement() {
                       variant="outline"
                       size="xs"
                       disabled={page + 1 >= totalPages}
-                      onClick={() => setPage((p) => p + 1)}
+                      onClick={() => updateFilters({ page: page + 1 })}
                       className="cursor-pointer"
                     >
                       Next
@@ -1692,6 +1857,18 @@ export default function TrainersManagement() {
         open={Boolean(discardTarget)}
         onKeepEditing={() => setDiscardTarget(null)}
         onDiscard={handleConfirmDiscard}
+      />
+
+      <ManageBatchTrainersModal
+        batch={resolveBatchModalTarget}
+        open={Boolean(resolveBatchModalTarget)}
+        onOpenChange={(isOpen) => {
+          if (!isOpen) setResolveBatchModalTarget(null);
+        }}
+        onSaved={() => {
+          loadTrainers();
+          loadMetadata();
+        }}
       />
     </AppLayout>
   );

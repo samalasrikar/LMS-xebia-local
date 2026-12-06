@@ -3,6 +3,9 @@ import { UploadCloud } from "lucide-react";
 import FileCard from "../shared/FileCard";
 
 const SubmissionUploadForm = React.memo(function SubmissionUploadForm({
+  title = "Your Submission",
+  submitLabel = "Submit",
+  submitting = false,
   dragActive,
   uploadedFiles,
   notes,
@@ -16,7 +19,7 @@ const SubmissionUploadForm = React.memo(function SubmissionUploadForm({
 }) {
   return (
     <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-sm flex flex-col flex-1">
-      <h2 className="text-[15px] font-bold text-slate-800 mb-4">Your Submission</h2>
+      <h2 className="text-[15px] font-bold text-slate-800 mb-4">{title}</h2>
       
       {/* Drag Zone */}
       <div
@@ -78,16 +81,18 @@ const SubmissionUploadForm = React.memo(function SubmissionUploadForm({
         <button
           type="button"
           onClick={onCancel}
-          className="py-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 font-bold text-[12.5px] transition-colors text-center cursor-pointer"
+          disabled={submitting}
+          className="py-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 font-bold text-[12.5px] transition-colors text-center cursor-pointer disabled:opacity-50"
         >
           Cancel
         </button>
         <button
           type="button"
           onClick={onSubmit}
-          className="py-1.5 rounded-lg bg-[#6C1D5F] hover:bg-[#4A1E47] text-white font-bold text-[12.5px] transition-colors text-center cursor-pointer shadow-sm shadow-[#6C1D5F]/10"
+          disabled={submitting}
+          className="py-1.5 rounded-lg bg-[#6C1D5F] hover:bg-[#4A1E47] text-white font-bold text-[12.5px] transition-colors text-center cursor-pointer shadow-sm shadow-[#6C1D5F]/10 disabled:opacity-50"
         >
-          Submit
+          {submitting ? "Submitting..." : submitLabel}
         </button>
       </div>
     </div>

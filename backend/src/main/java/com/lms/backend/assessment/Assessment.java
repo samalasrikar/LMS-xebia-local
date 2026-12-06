@@ -5,10 +5,18 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.Index;
 import jakarta.persistence.Table;
 
 @Entity
-@Table(name = "assessments")
+@Table(
+        name = "assessments",
+        indexes = {
+                @Index(name = "idx_assessments_status", columnList = "status"),
+                @Index(name = "idx_assessments_course", columnList = "course"),
+                @Index(name = "idx_assessments_created_by", columnList = "created_by")
+        }
+)
 public class Assessment {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

@@ -1,16 +1,23 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useMemo } from "react";
 import { useParams, useNavigate } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, Download, UserPlus, MapPin, Calendar, Check, Info, Users } from "lucide-react";
 import AppLayout from "@/app/layouts/AppLayout";
 import eventService from "../services/eventService";
 import EmptyState from "@/shared/components/EmptyState";
+import { queryKeys } from "@/shared/lib/queryClient";
+import { useAuthScope } from "@/shared/hooks/usePortalQueries";
+import {
+  StatsRowSkeleton,
+  TableSkeleton,
+  QueryErrorState,
+  RefreshingPill,
+} from "@/shared/components/ui/data-states";
 
 export default function EventRegistrations() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const [event, setEvent] = useState(null);
-  const [registrations, setRegistrations] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const scope = useAuthScope();
   const [filterStatus, setFilterStatus] = useState("All Students");
   const [toast, setToast] = useState(null);
 
@@ -19,24 +26,29 @@ export default function EventRegistrations() {
     setTimeout(() => setToast(null), 3000);
   };
 
-  useEffect(() => {
-    const fetchData = async () => {
-      setLoading(true);
-      try {
-        const [eventData, registrationsData] = await Promise.all([
-          eventService.getEventById(id),
-          eventService.getRegistrations(id)
-        ]);
-        setEvent(eventData);
-        setRegistrations(registrationsData || []);
-      } catch (err) {
-        showToast("Failed to load registrations details", "error");
-      } finally {
-        setLoading(false);
-      }
-    };
-    fetchData();
-  }, [id]);
+  const registrationsQuery = useQuery({
+    queryKey: queryKeys.eventRegistrations(scope, id),
+    queryFn: async ({ signal }) => {
+      const [eventData, registrationsData] = await Promise.all([
+        eventService.getEventById(id, { signal }),
+        eventService.getRegistrations(id, { signal }),
+      ]);
+      return {
+        event: eventData,
+        registrations: Array.isArray(registrationsData) ? registrationsData : [],
+      };
+    },
+    enabled: Boolean(id),
+  });
+
+  const event = registrationsQuery.data?.event ?? null;
+  const registrations = useMemo(
+    () => registrationsQuery.data?.registrations || [],
+    [registrationsQuery.data]
+  );
+  const loading = registrationsQuery.isPending && registrationsQuery.data === undefined;
+  const isError = registrationsQuery.isError && registrationsQuery.data === undefined;
+  const isRefreshing = registrationsQuery.isFetching && !loading;
 
   const formatDateShort = (dateStr) => {
     if (!dateStr) return "-";
@@ -105,16 +117,28 @@ export default function EventRegistrations() {
     <AppLayout>
       <div className="pt-4 pb-12 px-4 sm:px-6 lg:px-8 max-w-[1000px] mx-auto space-y-6 animate-fadeIn">
         {/* Back navigation */}
-        <button
-          onClick={() => navigate("/admin/events")}
-          className="flex items-center gap-2 text-slate-500 hover:text-[#6C1D5F] transition-colors text-sm font-medium w-fit border-none bg-transparent cursor-pointer"
-        >
-          <ArrowLeft size={16} />
-          Back to Events
-        </button>
+        <div className="flex items-center justify-between gap-3">
+          <button
+            onClick={() => navigate("/admin/events")}
+            className="flex items-center gap-2 text-slate-500 hover:text-[#6C1D5F] transition-colors text-sm font-medium w-fit border-none bg-transparent cursor-pointer"
+          >
+            <ArrowLeft size={16} />
+            Back to Events
+          </button>
+          <RefreshingPill refreshing={isRefreshing} />
+        </div>
 
         {loading ? (
-          <div className="py-12 text-center text-slate-400 text-xs">Loading registration details...</div>
+          <div className="space-y-6">
+            <StatsRowSkeleton count={3} className="grid-cols-1 sm:grid-cols-3" />
+            <TableSkeleton rows={5} columns={4} />
+          </div>
+        ) : isError ? (
+          <QueryErrorState
+            title="Unable to load event registrations"
+            message="We couldn't fetch participant registrations right now. Please try again."
+            onRetry={() => registrationsQuery.refetch()}
+          />
         ) : !event ? (
           <div className="py-12 text-center text-slate-400 text-xs">Event not found.</div>
         ) : (
@@ -127,7 +151,14 @@ export default function EventRegistrations() {
                 </div>
                 <div>
                   <span className="bg-[#6C1D5F]/10 text-[#6C1D5F] text-[10px] font-bold px-2 py-0.5 rounded border border-[#6C1D5F]/10 uppercase">
-                    Workshop
+                    {(() => {
+                      const now = new Date();
+                      const start = event.timelineStart ? new Date(event.timelineStart) : null;
+                      const end = event.timelineEnd ? new Date(event.timelineEnd) : null;
+                      if (start && end && now >= start && now <= end) return "Live Event";
+                      if (end && now > end) return "Completed Event";
+                      return "Scheduled Event";
+                    })()}
                   </span>
                   <h1 className="text-2xl font-black text-slate-800 mt-1 leading-snug">{event.title}</h1>
                   <div className="flex flex-col sm:flex-row gap-x-4 gap-y-1 mt-2">
@@ -171,9 +202,15 @@ export default function EventRegistrations() {
                 <span className="text-[10px] text-emerald-600 font-bold mt-1">100% of registrations</span>
               </div>
               <div className="bg-white border border-slate-200 rounded-xl p-5 flex flex-col shadow-sm">
-                <span className="text-slate-400 text-[10px] font-bold uppercase tracking-wider">Waitlisted</span>
-                <span className="text-2xl font-black text-slate-750 mt-1">0</span>
-                <span className="text-[10px] text-slate-400 mt-1">No pending backlog</span>
+                <span className="text-slate-400 text-[10px] font-bold uppercase tracking-wider">Registration Deadline</span>
+                <span className="text-lg font-black text-slate-800 mt-1">
+                  {event.registrationDeadline ? formatDateShort(event.registrationDeadline) : "Not specified"}
+                </span>
+                <span className="text-[10px] text-slate-400 mt-1">
+                  {event.registrationDeadline && new Date() > new Date(event.registrationDeadline)
+                    ? "Registration closed"
+                    : "Accepting registrations"}
+                </span>
               </div>
             </div>
 

@@ -2,17 +2,31 @@ package com.lms.backend.learning.submodule;
 
 import java.util.Collection;
 import java.util.List;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.lang.NonNull;
 
 public interface SubModuleRepository extends JpaRepository<SubModule, Long> {
 
     boolean existsByTitleAndModule_Id(String title, Long moduleId);
 
+    @EntityGraph(attributePaths = {"module", "module.course"})
+    @NonNull
     List<SubModule> findByModule_IdOrderBySortOrderAsc(Long moduleId);
 
+    @EntityGraph(attributePaths = {"module", "module.course"})
+    @NonNull
     List<SubModule> findByModule_IdInOrderBySortOrderAsc(Collection<Long> moduleIds);
+
+    @NonNull
+    @Query("SELECT sm FROM SubModule sm LEFT JOIN FETCH sm.module m LEFT JOIN FETCH m.course")
+    List<SubModule> findAllWithHierarchy();
+
+    @EntityGraph(attributePaths = {"module", "module.course"})
+    @NonNull
+    List<SubModule> findWithHierarchyByIdIn(@NonNull Collection<Long> ids);
 
     @Query("SELECT COUNT(sm) FROM SubModule sm WHERE sm.module.course.id = :courseId")
     long countByCourseId(@Param("courseId") Long courseId);

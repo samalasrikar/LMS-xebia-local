@@ -1,5 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import { NavLink, useLocation } from "react-router-dom";
+import { useAuth } from "@/features/auth/context/AuthContext";
+import { prefetchForRoute } from "@/shared/hooks/usePortalQueries";
 import {
   GraduationCap,
   LayoutDashboard,
@@ -64,6 +66,7 @@ function NavTooltip({ label, children }) {
 
 export default function StudentSidebar({ collapsed, setCollapsed, mobileOpen = false, setMobileOpen }) {
   const location = useLocation();
+  const { user } = useAuth();
 
   /* ─── Auto-collapse on tablet screens without locking desktop state ─── */
   useEffect(() => {
@@ -151,6 +154,7 @@ export default function StudentSidebar({ collapsed, setCollapsed, mobileOpen = f
                   <div className="py-0.5">
                     <NavLink
                       to={item.path}
+                      onMouseEnter={() => prefetchForRoute(user, item.path)}
                       aria-label={item.title}
                       aria-current={active ? "page" : undefined}
                       className={`flex items-center justify-center w-9 h-9 mx-auto rounded-xl transition-all duration-200 ${
@@ -170,6 +174,7 @@ export default function StudentSidebar({ collapsed, setCollapsed, mobileOpen = f
               <div key={item.path}>
                 <NavLink
                   to={item.path}
+                  onMouseEnter={() => prefetchForRoute(user, item.path)}
                   aria-current={active ? "page" : undefined}
                   className={`group flex items-center gap-3 mx-2 rounded-xl text-[13px] font-medium transition-all duration-200 relative px-3.5 py-2 ${
                     active

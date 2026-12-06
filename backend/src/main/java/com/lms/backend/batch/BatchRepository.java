@@ -65,4 +65,12 @@ public interface BatchRepository extends JpaRepository<Batch, String>, JpaSpecif
     @NonNull
     @Query("SELECT b.id, sid FROM Batch b JOIN b.studentIds sid WHERE b.id IN :batchIds")
     List<Object[]> findBatchStudentPairsByBatchIdIn(@Param("batchIds") @NonNull Collection<String> batchIds);
+
+    @NonNull
+    @Query("SELECT b.id, b.name, b.title FROM Batch b WHERE b.id IN :ids")
+    List<Object[]> findBatchIdNameTitleByIdIn(@Param("ids") @NonNull Collection<String> ids);
+
+    @NonNull
+    @Query("SELECT COUNT(b), SUM(CASE WHEN LOWER(b.status) = 'active' THEN 1 ELSE 0 END), SUM(CASE WHEN LOWER(b.status) = 'completed' THEN 1 ELSE 0 END), SUM(CASE WHEN LOWER(b.status) = 'upcoming' THEN 1 ELSE 0 END) FROM Batch b")
+    List<Object[]> findBatchStatusAggregates();
 }

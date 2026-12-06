@@ -1,43 +1,36 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useMemo } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
 import { Search, Filter, Calendar, MapPin, ArrowRight } from "lucide-react";
 import AppLayout from "@/app/layouts/AppLayout";
 import eventService from "../services/eventService";
 import EmptyState from "@/shared/components/EmptyState";
 import { ProtectedImage } from "@/features/courses/components/curriculum/ProtectedMedia";
+import { queryKeys } from "@/shared/lib/queryClient";
+import { useAuthScope } from "@/shared/hooks/usePortalQueries";
+import { CardGridSkeleton, QueryErrorState, RefreshingPill } from "@/shared/components/ui/data-states";
 
 export default function EventsCatalog() {
   const navigate = useNavigate();
   const location = useLocation();
+  const scope = useAuthScope();
   const isTrainer = location.pathname.startsWith("/trainer");
-  
-  const [events, setEvents] = useState([]);
-  const [loading, setLoading] = useState(true);
+
   const [searchQuery, setSearchQuery] = useState("");
   const [activeCategory, setActiveCategory] = useState("All Events");
-  const [toast, setToast] = useState(null);
 
-  const showToast = (message, type = "success") => {
-    setToast({ message, type });
-    setTimeout(() => setToast(null), 3000);
-  };
+  const eventsQuery = useQuery({
+    queryKey: queryKeys.studentEvents(scope),
+    queryFn: ({ signal }) => eventService.getEventsPaginated(0, 100, { signal }),
+  });
 
-  useEffect(() => {
-    fetchEvents();
-  }, []);
-
-  const fetchEvents = async () => {
-    setLoading(true);
-    try {
-      // Get all events by specifying a large size
-      const response = await eventService.getEventsPaginated(0, 100);
-      setEvents(response.data?.content || []);
-    } catch (err) {
-      showToast("Failed to load events catalog", "error");
-    } finally {
-      setLoading(false);
-    }
-  };
+  const events = useMemo(
+    () => (Array.isArray(eventsQuery.data?.data?.content) ? eventsQuery.data.data.content : []),
+    [eventsQuery.data]
+  );
+  const loading = eventsQuery.isPending && eventsQuery.data === undefined;
+  const isError = eventsQuery.isError && eventsQuery.data === undefined;
+  const isRefreshing = eventsQuery.isFetching && !loading;
 
   const formatDateShort = (dateStr) => {
     if (!dateStr) return "";
@@ -103,6 +96,7 @@ export default function EventsCatalog() {
           <h1 className="text-3xl font-black text-slate-800 tracking-tight">Upcoming Events</h1>
           <p className="text-slate-500 text-sm mt-1">Discover workshops, certification bootcamps, and live seminars curated for your learning path.</p>
         </div>
+        <RefreshingPill refreshing={isRefreshing} />
       </div>
 
       {/* Filters & Search Toolbar */}
@@ -137,7 +131,13 @@ export default function EventsCatalog() {
 
       {/* Event Grid list */}
       {loading ? (
-        <div className="py-12 text-center text-slate-400 text-xs">Loading events catalog...</div>
+        <CardGridSkeleton count={6} className="grid-cols-1 md:grid-cols-2 lg:grid-cols-3" hasMedia />
+      ) : isError ? (
+        <QueryErrorState
+          title="Unable to load events catalog"
+          message="We couldn't fetch upcoming events right now. Please try again."
+          onRetry={() => eventsQuery.refetch()}
+        />
       ) : filteredEvents.length === 0 ? (
         <EmptyState
           icon={Calendar}
@@ -209,15 +209,7 @@ export default function EventsCatalog() {
         </div>
       )}
 
-      {/* Toast Notification */}
-      {toast && (
-        <div className={`fixed bottom-5 right-5 z-50 flex items-center gap-2.5 px-4 py-3 rounded-lg shadow-lg border animate-[slideIn_0.3s_ease-out] ${
-          toast.type === "error" ? "bg-red-50 border-red-200 text-red-700" : "bg-emerald-50 border-emerald-200 text-emerald-700"
-        }`}>
-          <span className={`w-2 h-2 rounded-full ${toast.type === "error" ? "bg-red-500" : "bg-emerald-500"} flex-shrink-0 animate-pulse`} />
-          <span className="text-[13px] font-semibold">{toast.message}</span>
-        </div>
-      )}
+      {/* Toast Notification omitted cleanly (errors handled via QueryErrorState) */}
     </div>
   );
 

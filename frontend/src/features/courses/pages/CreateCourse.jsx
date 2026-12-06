@@ -74,6 +74,10 @@ export default function CreateCourse() {
     handleSaveDraft,
     handlePublishNow,
     handleCancel,
+    isFirstStep,
+    isLastStep,
+    goPrevious,
+    goNext,
     activeCategoryName,
     getCombinedDuration,
   } = useCreateCourse();
@@ -185,6 +189,10 @@ export default function CreateCourse() {
               handleSaveDraft={handleSaveDraft}
               handlePublishNow={handlePublishNow}
               handleCancel={handleCancel}
+              isFirstStep={isFirstStep}
+              isLastStep={isLastStep}
+              goPrevious={goPrevious}
+              goNext={goNext}
             />
 
             <CoursePreview

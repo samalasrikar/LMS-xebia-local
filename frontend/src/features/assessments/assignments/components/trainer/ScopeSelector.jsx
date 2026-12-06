@@ -9,16 +9,27 @@ const ScopeSelector = React.memo(function ScopeSelector({
   onChange,
   selectedBatches = [],
   selectedStudents = [],
-  autoAssign = false,
+  batches = [],
   onOpenBatchesModal,
   onOpenStudentsModal,
-  onOpenCourseModal
 }) {
   const options = [
-    { value: "Entire Course", label: "Entire Course", description: null },
+    {
+      value: "Entire Course",
+      label: "Entire Course",
+      description: "Visible to all students enrolled in this course",
+    },
     { value: "Specific Batches", label: "Specific Batches", description: "Select specific cohorts" },
     { value: "Individual Students", label: "Individual Students", description: "Custom selection" },
   ];
+
+  const batchNameById = React.useMemo(() => {
+    const map = new Map();
+    (Array.isArray(batches) ? batches : []).forEach((b) => {
+      if (b?.id) map.set(String(b.id), b.name || b.title || b.id);
+    });
+    return map;
+  }, [batches]);
 
   return (
     <div className="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-sm relative overflow-hidden">
@@ -37,7 +48,10 @@ const ScopeSelector = React.memo(function ScopeSelector({
                 isSelected ? "border-[#6C1D5F] bg-[#6C1D5F]/5" : "border-slate-200 hover:border-[#6C1D5F]/30"
               }`}
             >
-              <label className="flex items-center gap-3 cursor-pointer select-none">
+              <label
+                onClick={(e) => e.stopPropagation()}
+                className="flex items-center gap-3 cursor-pointer select-none"
+              >
                 <input
                   checked={isSelected}
                   onChange={() => onChange("scope", opt.value)}
@@ -55,21 +69,8 @@ const ScopeSelector = React.memo(function ScopeSelector({
 
               {/* Entire Course details */}
               {isSelected && opt.value === "Entire Course" && (
-                <div className="mt-3 pl-7 pt-2 border-t border-slate-100 flex flex-col gap-2">
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onOpenCourseModal();
-                    }}
-                    className="self-start px-3 py-1.5 text-[11px] font-bold rounded-lg bg-[#6C1D5F] text-white hover:bg-[#4A1E47] transition-all flex items-center gap-1 cursor-pointer shadow-sm"
-                  >
-                    <Settings size={12} />
-                    Configure Course Scope
-                  </button>
-                  <div className="text-[11px] text-slate-500 font-medium">
-                    Auto-assign: <span className="font-bold text-slate-700">{autoAssign ? "Enabled" : "Disabled"}</span>
-                  </div>
+                <div className="mt-2.5 pl-7 pt-2 border-t border-slate-100 text-[11px] text-slate-500 font-medium">
+                  Applies to all learners actively enrolled in the selected course within your teaching scope.
                 </div>
               )}
 
@@ -88,8 +89,17 @@ const ScopeSelector = React.memo(function ScopeSelector({
                     Configure Batches ({selectedBatches.length})
                   </button>
                   {selectedBatches.length > 0 && (
-                    <div className="text-[11px] text-slate-500 font-medium">
-                      Selected: <span className="font-bold text-slate-700">{selectedBatches.join(", ")}</span>
+                    <div className="flex flex-wrap gap-1 mt-1">
+                      {selectedBatches.map((batchToken) => (
+                        <span
+                          key={batchToken}
+                          className="px-2 py-0.5 bg-[#6C1D5F]/10 text-[#6C1D5F] text-[10px] font-bold rounded-full"
+                        >
+                          {batchNameById.get(String(batchToken))
+                            ? `${batchNameById.get(String(batchToken))} (${batchToken})`
+                            : batchToken}
+                        </span>
+                      ))}
                     </div>
                   )}
                 </div>

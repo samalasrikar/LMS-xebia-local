@@ -12,6 +12,7 @@ import com.lms.backend.security.LmsUserDetails;
 import com.lms.backend.student.Student;
 import com.lms.backend.student.StudentAccessResolver;
 import com.lms.backend.student.StudentRepository;
+import com.lms.backend.trainer.TrainerAssignmentService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.lang.NonNull;
@@ -46,6 +47,7 @@ public class EnrolmentService {
     private final CourseRepository courseRepository;
     private final StudentRepository studentRepository;
     private final StudentAccessResolver studentAccessResolver;
+    private final TrainerAssignmentService trainerAssignmentService;
 
     public EnrolmentService(
             CourseEnrolmentRepository courseEnrolmentRepository,
@@ -53,13 +55,15 @@ public class EnrolmentService {
             BatchRepository batchRepository,
             CourseRepository courseRepository,
             StudentRepository studentRepository,
-            StudentAccessResolver studentAccessResolver) {
+            StudentAccessResolver studentAccessResolver,
+            TrainerAssignmentService trainerAssignmentService) {
         this.courseEnrolmentRepository = courseEnrolmentRepository;
         this.batchCourseRepository = batchCourseRepository;
         this.batchRepository = batchRepository;
         this.courseRepository = courseRepository;
         this.studentRepository = studentRepository;
         this.studentAccessResolver = studentAccessResolver;
+        this.trainerAssignmentService = trainerAssignmentService;
     }
 
     @Transactional
@@ -167,6 +171,12 @@ public class EnrolmentService {
         List<String> learnerList = new ArrayList<>(1);
         learnerList.add(learnerId);
         List<Batch> currentBatches = batchRepository.findBatchesContainingAnyStudent(learnerList);
+        Set<String> currentBatchIds = new LinkedHashSet<>();
+        for (Batch batch : currentBatches) {
+            if (batch != null && batch.getId() != null) {
+                currentBatchIds.add(batch.getId());
+            }
+        }
         Map<String, Batch> targetBatchMap = new HashMap<>();
         if (!desiredBatchIds.isEmpty()) {
             List<Batch> foundTargets = batchRepository.findAllById(desiredBatchIds);
@@ -183,6 +193,9 @@ public class EnrolmentService {
                 }
             }
         }
+
+        trainerAssignmentService.validateStudentBatchAssignmentsForTrainerConflicts(
+                learnerId, currentBatchIds, desiredBatchIds);
 
         Map<String, Batch> modifiedBatches = new HashMap<>();
 

@@ -18,6 +18,8 @@ public class ModuleRequest {
 
     private Integer sortOrder;
 
+    private Long version;
+
     public ModuleRequest() {}
 
     public String getTitle() {
@@ -50,5 +52,13 @@ public class ModuleRequest {
 
     public void setSortOrder(Integer sortOrder) {
         this.sortOrder = sortOrder;
+    }
+
+    public Long getVersion() {
+        return version;
+    }
+
+    public void setVersion(Long version) {
+        this.version = version;
     }
 }

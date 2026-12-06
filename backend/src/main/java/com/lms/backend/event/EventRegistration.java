@@ -3,6 +3,7 @@ package com.lms.backend.event;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
+import jakarta.persistence.Index;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import java.time.LocalDateTime;
@@ -12,6 +13,9 @@ import java.time.LocalDateTime;
     name = "event_registrations",
     uniqueConstraints = {
         @UniqueConstraint(columnNames = {"event_id", "student_id"})
+    },
+    indexes = {
+        @Index(name = "idx_event_reg_student_id", columnList = "student_id")
     }
 )
 public class EventRegistration {

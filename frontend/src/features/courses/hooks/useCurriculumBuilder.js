@@ -1,16 +1,28 @@
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { useParams, useNavigate, useLocation } from "react-router-dom";
 import courseService from "@/features/courses/services/courseService";
 import moduleService from "@/features/courses/services/moduleService";
 import subModuleService from "@/features/courses/services/subModuleService";
 import contentService from "@/features/content-library/services/contentService";
 import categoryService from "@/features/categories/services/categoryService";
+import { useAuth } from "@/features/auth/context/AuthContext";
 import { publishDataSync, subscribeDataSync } from "@/shared/utils/dataSync";
 
 export default function useCurriculumBuilder() {
   const { id } = useParams();
   const navigate = useNavigate();
   const location = useLocation();
+  const { user, refreshUser } = useAuth();
+  const isTrainerMode = location.pathname.startsWith("/trainer") || user?.role === "trainer";
+  const isAdmin = user?.role === "admin" && !location.pathname.startsWith("/trainer");
+  const canEdit = isAdmin || Boolean(user?.canEditCourseContent);
+  const storageSuffix = useMemo(() => {
+    const uid = user?.userId || user?.id || "anon";
+    const role = user?.role || (isTrainerMode ? "trainer" : "admin");
+    return `${role}_${uid}`;
+  }, [user?.userId, user?.id, user?.role, isTrainerMode]);
+  const loadedStorageKey = `curriculum_builder_loaded_course_ids_${storageSuffix}`;
+  const activeStorageKey = `curriculum_builder_active_course_id_${storageSuffix}`;
 
   /* ── Navigation state from Module Management ── */
   const navState = location.state ?? {};
@@ -19,35 +31,36 @@ export default function useCurriculumBuilder() {
   /* ── Course & Curriculum ── */
   const [loadingCourse, setLoadingCourse] = useState(!!id);
   const [loadingCurriculum, setLoadingCurriculum] = useState(!!id);
+  const [accessDenied, setAccessDenied] = useState(false);
 
   /* ── Multi-Course State ── */
   const [loadedCourses, setLoadedCourses] = useState([]);
   const [activeCourseId, setActiveCourseId] = useState(null);
 
-  const changeLoadedCourses = (val) => {
+  const changeLoadedCourses = useCallback((val) => {
     setLoadedCourses(prev => {
       const nextCourses = typeof val === "function" ? val(prev) : val;
       if (nextCourses && nextCourses.length > 0) {
         const ids = nextCourses.map(c => c.id);
-        localStorage.setItem("curriculum_builder_loaded_course_ids", JSON.stringify(ids));
+        localStorage.setItem(loadedStorageKey, JSON.stringify(ids));
       } else {
-        localStorage.removeItem("curriculum_builder_loaded_course_ids");
+        localStorage.removeItem(loadedStorageKey);
       }
       return nextCourses;
     });
-  };
+  }, [loadedStorageKey]);
 
-  const changeActiveCourseId = (val) => {
+  const changeActiveCourseId = useCallback((val) => {
     setActiveCourseId(prev => {
       const nextId = typeof val === "function" ? val(prev) : val;
       if (nextId !== null && nextId !== undefined) {
-        localStorage.setItem("curriculum_builder_active_course_id", String(nextId));
+        localStorage.setItem(activeStorageKey, String(nextId));
       } else {
-        localStorage.removeItem("curriculum_builder_active_course_id");
+        localStorage.removeItem(activeStorageKey);
       }
       return nextId;
     });
-  };
+  }, [activeStorageKey]);
 
   const course = loadedCourses.find(c => c.id === activeCourseId) || null;
   const modules = course?.modules || [];
@@ -98,6 +111,19 @@ export default function useCurriculumBuilder() {
   const [downloadDisplayName, setDownloadDisplayName] = useState("");
   const [linkUrl, setLinkUrl] = useState("");
   const [linkText, setLinkText] = useState("");
+  const [tableData, setTableData] = useState({
+    headers: ["Column 1", "Column 2"],
+    rows: [["", ""]],
+  });
+
+  /* ── Shared Course Warning State ── */
+  const [sharedConfirm, setSharedConfirm] = useState({
+    open: false,
+    title: "",
+    description: "",
+    confirming: false,
+  });
+  const pendingSharedActionRef = useRef(null);
 
   /* ── Notification ── */
   const [toast, setToast] = useState(null);
@@ -161,12 +187,13 @@ export default function useCurriculumBuilder() {
 
   const openCourseDialog = (tab = "select") => {
     if (tab === "create") {
+      if (!isAdmin) return;
       setCourseDialogOpen(false);
       navigate("/courses/create");
       return;
     }
     setCourseSearch("");
-    setCourseDialogTab(tab);
+    setCourseDialogTab("select");
     setNewCourseTitle("");
     setNewCourseDescription("");
     setNewCourseCategory("");
@@ -292,7 +319,9 @@ export default function useCurriculumBuilder() {
       
       const mappedSubModules = await Promise.all(sortedSubModules.map(async (sm) => {
         const blocks = await contentService.getContentsBySubModuleId(sm.id);
-        const sortedBlocks = [...(blocks || [])].sort((a, b) => a.id - b.id);
+        const sortedBlocks = [...(blocks || [])].sort(
+          (a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0) || (a.id ?? 0) - (b.id ?? 0)
+        );
         return {
           ...sm,
           blocks: sortedBlocks,
@@ -359,29 +388,42 @@ export default function useCurriculumBuilder() {
 
   /* ── Data Loading & Persistence ── */
   useEffect(() => {
+    refreshUser?.();
+  }, [refreshUser]);
+
+  useEffect(() => {
+    let active = true;
     const initLoad = async () => {
       setLoadingCourse(true);
       setLoadingCurriculum(true);
+      setAccessDenied(false);
       try {
         let savedIds = [];
-        try {
-          const savedIdsStr = localStorage.getItem("curriculum_builder_loaded_course_ids");
-          if (savedIdsStr) {
-            savedIds = JSON.parse(savedIdsStr);
+        if (isTrainerMode && id) {
+          savedIds = [Number(id)];
+        } else {
+          try {
+            const savedIdsStr = localStorage.getItem(loadedStorageKey);
+            if (savedIdsStr) {
+              const parsed = JSON.parse(savedIdsStr);
+              if (Array.isArray(parsed)) {
+                savedIds = parsed;
+              }
+            }
+          } catch (err) {
+            console.error("Failed to parse saved loaded course IDs:", err);
           }
-        } catch (err) {
-          console.error("Failed to parse saved loaded course IDs:", err);
-        }
 
-        // If id is in useParams(), ensure it is in the loaded list
-        if (id) {
-          const numericId = Number(id);
-          if (!savedIds.includes(numericId)) {
-            savedIds = [...savedIds, numericId];
+          if (id) {
+            const numericId = Number(id);
+            if (!savedIds.includes(numericId)) {
+              savedIds = [...savedIds, numericId];
+            }
           }
         }
 
         if (savedIds.length === 0) {
+          if (!active) return;
           changeLoadedCourses([]);
           changeActiveCourseId(null);
           setLoadingCourse(false);
@@ -389,6 +431,7 @@ export default function useCurriculumBuilder() {
           return;
         }
 
+        let requestedDenied = false;
         const coursesData = await Promise.all(
           savedIds.map(async (courseId) => {
             try {
@@ -399,11 +442,24 @@ export default function useCurriculumBuilder() {
                 modules: courseModules,
               };
             } catch (err) {
+              const status = err?.response?.status;
+              if (id && Number(id) === Number(courseId) && (status === 403 || (status === 404 && !isAdmin))) {
+                requestedDenied = true;
+              }
               console.error(`Failed to load course ${courseId}:`, err);
               return null;
             }
           })
         );
+        if (!active) return;
+        if (requestedDenied) {
+          setAccessDenied(true);
+          changeLoadedCourses([]);
+          changeActiveCourseId(null);
+          setLoadingCourse(false);
+          setLoadingCurriculum(false);
+          return;
+        }
 
         const validCourses = coursesData.filter(Boolean);
         changeLoadedCourses(validCourses);
@@ -419,9 +475,9 @@ export default function useCurriculumBuilder() {
         // Resolve active course ID
         let resolvedActiveId = null;
         if (id) {
-          resolvedActiveId = Number(id);
+          resolvedActiveId = validCourses.some(c => c.id === Number(id)) ? Number(id) : null;
         } else {
-          const savedActiveIdStr = localStorage.getItem("curriculum_builder_active_course_id");
+          const savedActiveIdStr = localStorage.getItem(activeStorageKey);
           if (savedActiveIdStr) {
             const savedActiveId = Number(savedActiveIdStr);
             if (validCourses.some(c => c.id === savedActiveId)) {
@@ -441,7 +497,6 @@ export default function useCurriculumBuilder() {
           if (activeCourseObj) {
             const activeCourseModules = activeCourseObj.modules || [];
 
-            // Only perform pre-selection if id was matched in useParams()
             if (id) {
               if (preselectedSubModuleId) {
                 const flat = activeCourseModules.flatMap(m => m.subModules || []);
@@ -465,13 +520,18 @@ export default function useCurriculumBuilder() {
         console.error(err);
         showToast("Could not load course and curriculum.", "error");
       } finally {
-        setLoadingCourse(false);
-        setLoadingCurriculum(false);
+        if (active) {
+          setLoadingCourse(false);
+          setLoadingCurriculum(false);
+        }
       }
     };
 
     initLoad();
-  }, [id, preselectedModuleId, preselectedSubModuleId, showToast]);
+    return () => {
+      active = false;
+    };
+  }, [id, preselectedModuleId, preselectedSubModuleId, showToast, loadedStorageKey, activeStorageKey, isTrainerMode, changeLoadedCourses, changeActiveCourseId]);
 
   useEffect(() => {
     return subscribeDataSync(["courses", "curriculum"], () => {
@@ -484,8 +544,89 @@ export default function useCurriculumBuilder() {
 
 
 
+  const [pendingSharedConfirm, setPendingSharedConfirm] = useState(false);
+
+  const isCourseSharedAcrossBatches = useCallback((targetCourseObj = course) => {
+    if (!targetCourseObj) return false;
+    return (
+      Number(targetCourseObj.sharedBatchCount || 0) > 1 ||
+      (Array.isArray(targetCourseObj.sharedBatchNames) && targetCourseObj.sharedBatchNames.length > 1) ||
+      Number(targetCourseObj.sharedTrainerCount || 0) > 1
+    );
+  }, [course]);
+
+  const describeSharedImpact = useCallback((targetCourseObj = course) => {
+    if (!targetCourseObj) return "";
+    const batches = Array.isArray(targetCourseObj.sharedBatchNames) ? targetCourseObj.sharedBatchNames : [];
+    const batchText = batches.length > 0
+      ? batches.join(", ")
+      : `${targetCourseObj.sharedBatchCount || 1} batch(es)`;
+    const learnerCount = Number(targetCourseObj.learners || 0);
+    return `Shared across ${batchText} (${learnerCount} enrolled ${learnerCount === 1 ? "learner" : "learners"}). Existing learner progress and assessment records remain intact.`;
+  }, [course]);
+
+  const runWithSharedCourseGuard = useCallback((actionLabel, actionFn, targetCourseObj = course) => {
+    if (!isCourseSharedAcrossBatches(targetCourseObj)) {
+      return actionFn();
+    }
+    pendingSharedActionRef.current = actionFn;
+    setSharedConfirm({
+      open: true,
+      title: `Confirm ${actionLabel} on Shared Course`,
+      description: describeSharedImpact(targetCourseObj),
+      confirming: false,
+    });
+    return undefined;
+  }, [course, isCourseSharedAcrossBatches, describeSharedImpact]);
+
+  const handleConfirmSharedAction = useCallback(async () => {
+    const fn = pendingSharedActionRef.current;
+    if (!fn) {
+      setSharedConfirm((prev) => ({ ...prev, open: false }));
+      return;
+    }
+    setSharedConfirm((prev) => ({ ...prev, confirming: true }));
+    try {
+      await fn();
+    } finally {
+      pendingSharedActionRef.current = null;
+      setSharedConfirm({ open: false, title: "", description: "", confirming: false });
+    }
+  }, []);
+
+  const handleCancelSharedAction = useCallback(() => {
+    pendingSharedActionRef.current = null;
+    setSharedConfirm({ open: false, title: "", description: "", confirming: false });
+  }, []);
+
+  const handleMutationError = useCallback(async (err, fallbackMsg) => {
+    console.error(err);
+    const status = err?.response?.status;
+    if (status === 409) {
+      showToast(
+        err.response?.data?.message || "Modified concurrently by another user. Refreshing curriculum...",
+        "error"
+      );
+      await reloadAllLoadedCourses();
+      return;
+    }
+    if (status === 403) {
+      await refreshUser?.();
+      showToast(
+        err.response?.data?.message || "Permission denied: you do not have content editing access for this course.",
+        "error"
+      );
+      return;
+    }
+    showToast(err?.response?.data?.message || fallbackMsg, "error");
+  }, [showToast, reloadAllLoadedCourses, refreshUser]);
+
   /* ── Module Actions ── */
   const openAddModuleModal = (courseId) => {
+    if (!canEdit) {
+      showToast("Read-only access: content editing permission required.", "error");
+      return;
+    }
     const resolvedId = (courseId && !isNaN(Number(courseId)) && typeof courseId !== "object")
       ? Number(courseId)
       : (activeCourseId || Number(id));
@@ -493,21 +634,42 @@ export default function useCurriculumBuilder() {
     setEditingModule(null);
     setModuleTitle("");
     setModuleDescription("");
+    setPendingSharedConfirm(false);
     setIsModuleModalOpen(true);
   };
   const openEditModuleModal = (mod) => {
-    setEditingModule(mod); setModuleTitle(mod.title); setModuleDescription(mod.description || ""); setIsModuleModalOpen(true);
+    if (!canEdit) {
+      showToast("Read-only access: content editing permission required.", "error");
+      return;
+    }
+    setEditingModule(mod);
+    setModuleTitle(mod.title);
+    setModuleDescription(mod.description || "");
+    setPendingSharedConfirm(false);
+    setIsModuleModalOpen(true);
   };
   const handleSaveModule = async (e) => {
     e.preventDefault();
+    if (!canEdit) {
+      showToast("Read-only access: content editing permission required.", "error");
+      return;
+    }
     if (!moduleTitle.trim()) { showToast("Module title is required.", "error"); return; }
+    const targetCourseObj = loadedCourses.find(
+      (c) => Number(c.id) === Number(editingModule ? editingModule.courseId : (targetCourseId || activeCourseId || id))
+    ) || course;
+    if (isCourseSharedAcrossBatches(targetCourseObj) && !pendingSharedConfirm) {
+      setPendingSharedConfirm(true);
+      return;
+    }
     setSubmittingModule(true);
     try {
       if (editingModule) {
         await moduleService.updateModule(editingModule.id, {
           title: moduleTitle.trim(),
           description: moduleDescription.trim(),
-          courseId: editingModule.courseId
+          courseId: editingModule.courseId,
+          version: editingModule.version,
         });
         showToast("Module updated!");
       } else {
@@ -524,35 +686,54 @@ export default function useCurriculumBuilder() {
         });
         showToast("Module created!");
       }
+      setPendingSharedConfirm(false);
       setIsModuleModalOpen(false);
       await reloadAllLoadedCourses();
       publishDataSync(["courses", "curriculum"]);
     } catch (err) {
-      console.error(err);
-      showToast(err.response?.data?.message || "Failed to save module.", "error");
+      setPendingSharedConfirm(false);
+      await handleMutationError(err, "Failed to save module.");
     } finally { setSubmittingModule(false); }
   };
 
   /* ── SubModule Actions ── */
   const openAddSubModuleDrawer = (moduleId) => {
+    if (!canEdit) {
+      showToast("Read-only access: content editing permission required.", "error");
+      return;
+    }
     setEditingSubModule(null);
     setParentModuleId(moduleId);
     setSubModuleTitle("");
     setSubModuleDescription("");
+    setPendingSharedConfirm(false);
     setIsDrawerOpen(true);
   };
 
   const openEditSubModuleDrawer = (subMod) => {
+    if (!canEdit) {
+      showToast("Read-only access: content editing permission required.", "error");
+      return;
+    }
     setEditingSubModule(subMod);
     setParentModuleId(subMod.moduleId);
     setSubModuleTitle(subMod.title);
     setSubModuleDescription(subMod.description || "");
+    setPendingSharedConfirm(false);
     setIsDrawerOpen(true);
   };
 
   const handleSaveSubModule = async (e) => {
     if (e) e.preventDefault();
+    if (!canEdit) {
+      showToast("Read-only access: content editing permission required.", "error");
+      return;
+    }
     if (!subModuleTitle.trim()) { showToast("Sub-module title is required.", "error"); return; }
+    if (isCourseSharedAcrossBatches(course) && !pendingSharedConfirm) {
+      setPendingSharedConfirm(true);
+      return;
+    }
     setSubmittingSubModule(true);
     setSaveStatus("saving");
     try {
@@ -560,7 +741,8 @@ export default function useCurriculumBuilder() {
         await subModuleService.updateSubModule(editingSubModule.id, {
           title: subModuleTitle.trim(),
           description: subModuleDescription.trim(),
-          moduleId: parentModuleId
+          moduleId: parentModuleId,
+          version: editingSubModule.version,
         });
         showToast("Sub-module updated!");
       } else {
@@ -571,46 +753,55 @@ export default function useCurriculumBuilder() {
         });
         showToast("Sub-module created!");
       }
+      setPendingSharedConfirm(false);
       setIsDrawerOpen(false);
       await reloadAllLoadedCourses();
       publishDataSync(["courses", "curriculum"]);
       setSaveStatus("saved");
     } catch (err) {
-      console.error(err);
-      showToast(err.response?.data?.message || "Failed to save sub-module.", "error");
+      setPendingSharedConfirm(false);
+      await handleMutationError(err, "Failed to save sub-module.");
       setSaveStatus("unsaved");
     } finally { setSubmittingSubModule(false); }
   };
 
   /* ── Move Up / Move Down Handlers ── */
   const handleMoveModule = async (mod, direction) => {
-    const activeCourse = loadedCourses.find(c => c.id === activeCourseId);
-    if (!activeCourse) return;
-    const mods = [...activeCourse.modules].sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
+    if (!canEdit) {
+      showToast("Read-only access: content editing permission required.", "error");
+      return;
+    }
+    const activeCourseObj = loadedCourses.find(c => c.id === activeCourseId);
+    if (!activeCourseObj) return;
+    const mods = [...activeCourseObj.modules].sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
     const idx = mods.findIndex(m => m.id === mod.id);
     const targetIdx = direction === "up" ? idx - 1 : idx + 1;
     if (targetIdx < 0 || targetIdx >= mods.length) return;
-    // Swap sort orders
     const reorderList = mods.map((m, i) => {
       if (i === idx) return { id: m.id, sortOrder: targetIdx };
       if (i === targetIdx) return { id: m.id, sortOrder: idx };
       return { id: m.id, sortOrder: i };
     });
-    try {
-      await moduleService.reorderModules(reorderList);
-      showToast(`Module moved ${direction}!`);
-      await reloadAllLoadedCourses();
-      publishDataSync(["courses", "curriculum"]);
-    } catch (err) {
-      console.error(err);
-      showToast("Failed to reorder modules.", "error");
-    }
+    runWithSharedCourseGuard(`Move Module ${direction}`, async () => {
+      try {
+        await moduleService.reorderModules(reorderList);
+        showToast(`Module moved ${direction}!`);
+        await reloadAllLoadedCourses();
+        publishDataSync(["courses", "curriculum"]);
+      } catch (err) {
+        await handleMutationError(err, "Failed to reorder modules.");
+      }
+    }, activeCourseObj);
   };
 
   const handleMoveSubModule = async (sub, direction) => {
-    const activeCourse = loadedCourses.find(c => c.id === activeCourseId);
-    if (!activeCourse) return;
-    const parentMod = activeCourse.modules.find(m => m.subModules?.some(s => s.id === sub.id));
+    if (!canEdit) {
+      showToast("Read-only access: content editing permission required.", "error");
+      return;
+    }
+    const activeCourseObj = loadedCourses.find(c => c.id === activeCourseId);
+    if (!activeCourseObj) return;
+    const parentMod = activeCourseObj.modules.find(m => m.subModules?.some(s => s.id === sub.id));
     if (!parentMod) return;
     const subs = [...parentMod.subModules].sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
     const idx = subs.findIndex(s => s.id === sub.id);
@@ -621,15 +812,45 @@ export default function useCurriculumBuilder() {
       if (i === targetIdx) return { id: s.id, sortOrder: idx };
       return { id: s.id, sortOrder: i };
     });
-    try {
-      await subModuleService.reorderSubModules(reorderList);
-      showToast(`Block moved ${direction}!`);
-      await reloadAllLoadedCourses();
-      publishDataSync(["courses", "curriculum"]);
-    } catch (err) {
-      console.error(err);
-      showToast("Failed to reorder blocks.", "error");
+    runWithSharedCourseGuard(`Move Sub-module ${direction}`, async () => {
+      try {
+        await subModuleService.reorderSubModules(reorderList);
+        showToast(`Sub-module moved ${direction}!`);
+        await reloadAllLoadedCourses();
+        publishDataSync(["courses", "curriculum"]);
+      } catch (err) {
+        await handleMutationError(err, "Failed to reorder sub-modules.");
+      }
+    }, activeCourseObj);
+  };
+
+  const handleMoveBlock = async (sub, block, direction) => {
+    if (!canEdit) {
+      showToast("Read-only access: content editing permission required.", "error");
+      return;
     }
+    if (!sub || !block) return;
+    const blocks = [...(sub.blocks || [])].sort(
+      (a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0) || (a.id ?? 0) - (b.id ?? 0)
+    );
+    const idx = blocks.findIndex((b) => b.id === block.id);
+    const targetIdx = direction === "up" ? idx - 1 : idx + 1;
+    if (idx < 0 || targetIdx < 0 || targetIdx >= blocks.length) return;
+    const reorderList = blocks.map((b, i) => {
+      if (i === idx) return { id: b.id, sortOrder: targetIdx };
+      if (i === targetIdx) return { id: b.id, sortOrder: idx };
+      return { id: b.id, sortOrder: i };
+    });
+    runWithSharedCourseGuard(`Move Content Block ${direction}`, async () => {
+      try {
+        await contentService.reorderContents(reorderList);
+        showToast(`Content block moved ${direction}!`);
+        await reloadAllLoadedCourses();
+        publishDataSync(["courses", "curriculum"]);
+      } catch (err) {
+        await handleMutationError(err, "Failed to reorder content blocks.");
+      }
+    }, course);
   };
 
   /* ── Block Actions ── */
@@ -651,6 +872,8 @@ export default function useCurriculumBuilder() {
     setDownloadDisplayName("");
     setLinkUrl("");
     setLinkText("");
+    setTableData({ headers: ["Column 1", "Column 2"], rows: [["", ""]] });
+    setPendingSharedConfirm(false);
     setQuizQuestions([]);
     setAssignmentInstructions("");
     setAssignmentDueDate("");
@@ -659,6 +882,10 @@ export default function useCurriculumBuilder() {
   };
 
   const openEditBlockDialog = (subMod, block = null) => {
+    if (!canEdit) {
+      showToast("Read-only access: content editing permission required.", "error");
+      return;
+    }
     setActiveSubModule(subMod);
     setEditingBlock(block);
     resetAllBlockFields();
@@ -678,8 +905,10 @@ export default function useCurriculumBuilder() {
         setDividerStyle(c.content || "solid");
       } else if (bt === "image") {
         setBlockConfigType("image");
-        // imageUrl stored in c.imageUrl; alt & caption stored as JSON in content
-        if (c.imageUrl) setUploadedFileName(c.imageUrl.split("/").pop());
+        if (c.imageUrl) {
+          setDownloadUrl(c.imageUrl);
+          setUploadedFileName(c.imageUrl.split("/").pop());
+        }
         try {
           const meta = JSON.parse(c.content || "{}");
           setImageAlt(meta.alt || "");
@@ -692,6 +921,17 @@ export default function useCurriculumBuilder() {
           setCodeContent(meta.code || "");
           setCodeLanguage(meta.language || "javascript");
         } catch { setCodeContent(c.content || ""); setCodeLanguage("javascript"); }
+      } else if (bt === "table") {
+        setBlockConfigType("table");
+        try {
+          const parsed = JSON.parse(c.content || "{}");
+          setTableData({
+            headers: Array.isArray(parsed.headers) && parsed.headers.length > 0 ? parsed.headers : ["Column 1", "Column 2"],
+            rows: Array.isArray(parsed.rows) && parsed.rows.length > 0 ? parsed.rows : [["", ""]],
+          });
+        } catch {
+          setTableData({ headers: ["Column 1", "Column 2"], rows: [["", ""]] });
+        }
       } else if (bt === "download" || bt === "file") {
         setBlockConfigType(bt);
         setDownloadUrl(c.pdfUrl || c.imageUrl || "");
@@ -797,6 +1037,12 @@ export default function useCurriculumBuilder() {
       case "code":
         base.content = JSON.stringify({ code: codeContent.trim(), language: codeLanguage || "javascript" });
         break;
+      case "table":
+        base.content = JSON.stringify({
+          headers: (tableData?.headers || []).map((h, i) => String(h ?? "").trim() || `Column ${i + 1}`),
+          rows: (tableData?.rows || []).map((row) => (Array.isArray(row) ? row.map((cell) => String(cell ?? "")) : [])),
+        });
+        break;
       case "download":
       case "file":
         base.pdfUrl = downloadUrl.trim();
@@ -833,40 +1079,55 @@ export default function useCurriculumBuilder() {
   };
 
   const handleSaveBlock = async (e) => {
-    console.log("handleSaveBlock called");
-    console.log(activeSubModule);
-    console.log(blockConfigType);
     if (e) e.preventDefault();
+    if (!canEdit) {
+      showToast("Read-only access: content editing permission required.", "error");
+      return;
+    }
     if (!activeSubModule) return;
+    if (isCourseSharedAcrossBatches(course) && !pendingSharedConfirm) {
+      setPendingSharedConfirm(true);
+      return;
+    }
     setSubmittingSubModule(true);
     setSaveStatus("saving");
     try {
       const payload = buildBlockPayload();
 
       if (editingBlock) {
-        await contentService.updateContent(editingBlock.id, payload);
+        await contentService.updateContent(editingBlock.id, {
+          ...payload,
+          sortOrder: editingBlock.sortOrder,
+          version: editingBlock.version,
+        });
         showToast("Block updated!");
       } else {
-        console.log("Creating content...");
         await contentService.createContent(payload);
         showToast("Block created!");
       }
+      setPendingSharedConfirm(false);
       setBlockConfigOpen(false);
       setEditingBlock(null);
       await reloadAllLoadedCourses();
       publishDataSync(["courses", "curriculum"]);
       setSaveStatus("saved");
     } catch (err) {
-      console.error(err);
-      showToast(err.response?.data?.message || "Failed to save block.", "error");
+      setPendingSharedConfirm(false);
+      await handleMutationError(err, "Failed to save block.");
       setSaveStatus("unsaved");
     } finally { setSubmittingSubModule(false); }
   };
 
 
-  const requestDelete = (type, target) => setDeleteTarget({ type, id: target.id, title: target.title || target.content || target.blockType || "Block" });
+  const requestDelete = (type, target) => {
+    if (!canEdit) {
+      showToast("Read-only access: content editing permission required.", "error");
+      return;
+    }
+    setDeleteTarget({ type, id: target.id, title: target.title || target.content || target.blockType || "Block" });
+  };
   const confirmDelete = async () => {
-    if (!deleteTarget) return;
+    if (!deleteTarget || !canEdit) return;
     try {
       if (deleteTarget.type === "module") {
         await moduleService.deleteModule(deleteTarget.id);
@@ -882,7 +1143,9 @@ export default function useCurriculumBuilder() {
       }
       await reloadAllLoadedCourses();
       publishDataSync(["courses", "curriculum"]);
-    } catch (err) { console.error(err); showToast("Deletion failed.", "error"); }
+    } catch (err) {
+      await handleMutationError(err, "Deletion failed.");
+    }
     finally { setDeleteTarget(null); }
   };
 
@@ -910,38 +1173,52 @@ export default function useCurriculumBuilder() {
   });
 
   const handlePublishCourse = async () => {
-    if (!course) return;
+    if (!course || !isAdmin) {
+      showToast("Only administrators can publish courses.", "error");
+      return;
+    }
     setSaveStatus("saving");
     try {
-      await courseService.updateCourse(course.id, buildCourseStatusPayload(course, "Published"));
+      await courseService.updateCourse(course.id, {
+        ...buildCourseStatusPayload(course, "Published"),
+        version: course.version,
+      });
       showToast("Course published!");
       await reloadAllLoadedCourses();
       publishDataSync(["courses", "curriculum", "categories"]);
       setSaveStatus("saved");
     } catch (err) {
-      console.error(err);
-      showToast("Failed to publish course.", "error");
+      await handleMutationError(err, "Failed to publish course.");
       setSaveStatus("unsaved");
     }
   };
 
   const handleSaveDraft = async () => {
-    if (!course) return;
+    if (!course || !isAdmin) {
+      showToast("Only administrators can change course publication status.", "error");
+      return;
+    }
     setSaveStatus("saving");
     try {
-      await courseService.updateCourse(course.id, buildCourseStatusPayload(course, "Draft"));
+      await courseService.updateCourse(course.id, {
+        ...buildCourseStatusPayload(course, "Draft"),
+        version: course.version,
+      });
       showToast("Draft saved successfully!");
       await reloadAllLoadedCourses();
       publishDataSync(["courses", "curriculum", "categories"]);
       setSaveStatus("saved");
     } catch (err) {
-      console.error(err);
-      showToast("Failed to save draft.", "error");
+      await handleMutationError(err, "Failed to save draft.");
       setSaveStatus("unsaved");
     }
   };
 
   const handleDuplicateCourse = async (c) => {
+    if (!isAdmin) {
+      showToast("Only administrators can duplicate entire courses.", "error");
+      return;
+    }
     try {
       showToast("Duplicating course...");
       const duplicatedCourse = await courseService.duplicateCourse(c.id);
@@ -950,34 +1227,71 @@ export default function useCurriculumBuilder() {
       publishDataSync(["courses", "curriculum", "categories"]);
       await handleSelectCourse(duplicatedCourse);
     } catch (err) {
-      console.error(err);
-      showToast(err.response?.data?.message || "Failed to duplicate course.", "error");
+      await handleMutationError(err, "Failed to duplicate course.");
     }
   };
 
   const handleDuplicateModule = async (mod) => {
-    try {
-      showToast("Duplicating module...");
-      const duplicatedMod = await moduleService.createModule({
-        courseId: mod.courseId,
-        title: `${mod.title} (Copy)`,
-        description: mod.description || "",
-      });
+    if (!canEdit) {
+      showToast("Read-only access: content editing permission required.", "error");
+      return;
+    }
+    runWithSharedCourseGuard("Duplicate Module", async () => {
+      try {
+        showToast("Duplicating module...");
+        const duplicatedMod = await moduleService.createModule({
+          courseId: mod.courseId,
+          title: `${mod.title} (Copy)`,
+          description: mod.description || "",
+        });
 
-      const [allSubModules, allContents] = await Promise.all([
-        subModuleService.getAllSubModules(),
-        contentService.getAllContents(),
-      ]);
+        const modSubModules = await subModuleService.getSubModulesByModuleId(mod.id);
+        for (const sub of modSubModules) {
+          const duplicatedSub = await subModuleService.createSubModule({
+            moduleId: duplicatedMod.id,
+            title: sub.title,
+            description: sub.description || "",
+          });
 
-      const modSubModules = allSubModules.filter(sm => sm.moduleId === mod.id);
-      for (const sub of modSubModules) {
+          const subContents = await contentService.getContentsBySubModuleId(sub.id);
+          for (const subContent of subContents) {
+            await contentService.createContent({
+              subModuleId: duplicatedSub.id,
+              blockType: subContent.blockType,
+              content: subContent.content || "",
+              videoUrl: subContent.videoUrl || "",
+              pdfUrl: subContent.pdfUrl || "",
+              imageUrl: subContent.imageUrl || "",
+              sortOrder: subContent.sortOrder,
+              title: subContent.title || `${sub.title} Content`
+            });
+          }
+        }
+
+        showToast("Module duplicated successfully!");
+        await reloadAllLoadedCourses();
+        publishDataSync(["courses", "curriculum"]);
+      } catch (err) {
+        await handleMutationError(err, "Failed to duplicate module.");
+      }
+    });
+  };
+
+  const handleDuplicateSubModule = async (sub) => {
+    if (!canEdit) {
+      showToast("Read-only access: content editing permission required.", "error");
+      return;
+    }
+    runWithSharedCourseGuard("Duplicate Sub-module", async () => {
+      try {
+        showToast("Duplicating sub-module...");
         const duplicatedSub = await subModuleService.createSubModule({
-          moduleId: duplicatedMod.id,
-          title: sub.title,
+          moduleId: sub.moduleId,
+          title: `${sub.title} (Copy)`,
           description: sub.description || "",
         });
 
-        const subContents = allContents.filter(cont => cont.subModuleId === sub.id);
+        const subContents = await contentService.getContentsBySubModuleId(sub.id);
         for (const subContent of subContents) {
           await contentService.createContent({
             subModuleId: duplicatedSub.id,
@@ -986,71 +1300,44 @@ export default function useCurriculumBuilder() {
             videoUrl: subContent.videoUrl || "",
             pdfUrl: subContent.pdfUrl || "",
             imageUrl: subContent.imageUrl || "",
+            sortOrder: subContent.sortOrder,
             title: subContent.title || `${sub.title} Content`
           });
         }
+
+        showToast("Sub-module duplicated successfully!");
+        await reloadAllLoadedCourses();
+        publishDataSync(["courses", "curriculum"]);
+      } catch (err) {
+        await handleMutationError(err, "Failed to duplicate sub-module.");
       }
-
-      showToast("Module duplicated successfully!");
-      await reloadAllLoadedCourses();
-      publishDataSync(["courses", "curriculum"]);
-    } catch (err) {
-      console.error(err);
-      showToast("Failed to duplicate module.", "error");
-    }
-  };
-
-  const handleDuplicateSubModule = async (sub) => {
-    try {
-      showToast("Duplicating sub-module...");
-      const duplicatedSub = await subModuleService.createSubModule({
-        moduleId: sub.moduleId,
-        title: `${sub.title} (Copy)`,
-        description: sub.description || "",
-      });
-
-      const allContents = await contentService.getAllContents();
-      const subContents = allContents.filter(cont => cont.subModuleId === sub.id);
-      for (const subContent of subContents) {
-        await contentService.createContent({
-          subModuleId: duplicatedSub.id,
-          blockType: subContent.blockType,
-          content: subContent.content || "",
-          videoUrl: subContent.videoUrl || "",
-          pdfUrl: subContent.pdfUrl || "",
-          imageUrl: subContent.imageUrl || "",
-          title: subContent.title || `${sub.title} Content`
-        });
-      }
-
-      showToast("Sub-module duplicated successfully!");
-      await reloadAllLoadedCourses();
-      publishDataSync(["courses", "curriculum"]);
-    } catch (err) {
-      console.error(err);
-      showToast("Failed to duplicate sub-module.", "error");
-    }
+    });
   };
 
   const handleDuplicateBlock = async (block) => {
-    try {
-      showToast("Duplicating block...");
-      await contentService.createContent({
-        subModuleId: block.subModuleId,
-        blockType: block.blockType,
-        content: block.content || "",
-        videoUrl: block.videoUrl || "",
-        pdfUrl: block.pdfUrl || "",
-        imageUrl: block.imageUrl || "",
-        title: block.title || "Block Content"
-      });
-      showToast("Block duplicated successfully!");
-      await reloadAllLoadedCourses();
-      publishDataSync(["courses", "curriculum"]);
-    } catch (err) {
-      console.error(err);
-      showToast("Failed to duplicate block.", "error");
+    if (!canEdit) {
+      showToast("Read-only access: content editing permission required.", "error");
+      return;
     }
+    runWithSharedCourseGuard("Duplicate Content Block", async () => {
+      try {
+        showToast("Duplicating block...");
+        await contentService.createContent({
+          subModuleId: block.subModuleId,
+          blockType: block.blockType,
+          content: block.content || "",
+          videoUrl: block.videoUrl || "",
+          pdfUrl: block.pdfUrl || "",
+          imageUrl: block.imageUrl || "",
+          title: block.title || "Block Content"
+        });
+        showToast("Block duplicated successfully!");
+        await reloadAllLoadedCourses();
+        publishDataSync(["courses", "curriculum"]);
+      } catch (err) {
+        await handleMutationError(err, "Failed to duplicate block.");
+      }
+    });
   };
 
   /* ── Video helpers ── */
@@ -1240,5 +1527,20 @@ export default function useCurriculumBuilder() {
     subModuleStatuses,
     toggleSubModuleStatus,
     handleSaveDraft,
+    // LMS-08 role/permission/shared-course/table/block-reorder controls
+    isTrainerMode,
+    isAdmin,
+    canEdit,
+    accessDenied,
+    tableData,
+    setTableData,
+    handleMoveBlock,
+    sharedConfirm,
+    handleConfirmSharedAction,
+    handleCancelSharedAction,
+    pendingSharedConfirm,
+    setPendingSharedConfirm,
+    isSharedAcrossBatches: isCourseSharedAcrossBatches(course),
+    sharedImpactText: describeSharedImpact(course),
   };
 }

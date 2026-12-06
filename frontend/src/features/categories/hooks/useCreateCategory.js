@@ -5,6 +5,7 @@ import categoryService from "@/features/categories/services/categoryService";
 import { publishDataSync } from "@/shared/utils/dataSync";
 import { getApiErrorMessage } from "@/shared/utils/apiError";
 import useUnsavedChanges from "@/shared/hooks/useUnsavedChanges";
+import useTabStepNavigation from "@/shared/hooks/useTabStepNavigation";
 
 export const CATEGORY_TABS = [
   { id: "basic", label: "Basic Info" },
@@ -248,6 +249,16 @@ export default function useCreateCategory() {
     return counts;
   }, [fieldErrors]);
 
+  const { isFirstStep, isLastStep, goPrevious, goNext } = useTabStepNavigation({
+    tabs: CATEGORY_TABS,
+    activeTab,
+    setActiveTab,
+    validateAll,
+    getTabForField: (field) => FIELD_TO_TAB[field] || "basic",
+    setFieldErrors,
+    submitting,
+  });
+
   const handleSubmit = async (publishStateOverride) => {
     if (submittingRef.current) return;
 
@@ -366,5 +377,9 @@ export default function useCreateCategory() {
     removeTag,
     handleSubmit,
     handleCancel,
+    isFirstStep,
+    isLastStep,
+    goPrevious,
+    goNext,
   };
 }

@@ -32,9 +32,9 @@ const SHOW_DEMO_QUICK_ACCESS =
   import.meta.env.DEV || import.meta.env.VITE_ENABLE_DEMO_LOGIN === "true";
 
 const DEMO_CREDS = {
-  admin:   { email: "admin@xebia.com",   password: "Xebia@2024", role: "admin",   label: "Admin Console",     route: "/admin" },
-  trainer: { email: "trainer@xebia.com", password: "Xebia@2024", role: "trainer", label: "Trainer Workspace",  route: "/trainer" },
-  student: { email: "student@xebia.com", password: "Xebia@2024", role: "student", label: "Student Portal",     route: "/student" },
+  admin:   { email: "admin@xebia.com",           password: "Xebia@2024",   role: "admin",   label: "Admin Console", route: "/admin" },
+  trainer: { email: "srikarsamala1@gmail.com",   password: "Xebia@123456", role: "trainer", label: "Srikar Samala", route: "/trainer" },
+  student: { email: "vikram.patel@xebia.com",    password: "Xebia@123456", role: "student", label: "Vikram Patel",  route: "/student" },
 };
 
 const ROLE_HOME_ROUTES = {
@@ -216,18 +216,26 @@ export default function Login() {
                         key={key}
                         type="button"
                         disabled={loading}
+                        title={`${cred.label} (${cred.email})`}
                         onClick={() => handleQuickLogin(key)}
-                        className={`p-3 rounded-xl border text-left transition-all cursor-pointer disabled:opacity-60 ${
+                        className={`min-w-0 p-3 rounded-xl border text-left transition-all cursor-pointer disabled:opacity-60 ${
                           isActive
                             ? activeClass
                             : "bg-slate-50/80 border-slate-200 hover:bg-white hover:border-[#6C1D5F]/30 hover:shadow-sm"
                         }`}
                       >
-                        <div className={`w-8 h-8 rounded-lg border flex items-center justify-center mb-2.5 ${accentClass}`}>
-                          <Icon size={15} />
+                        <div className="flex items-center justify-between gap-1.5 mb-2.5">
+                          <div className={`w-8 h-8 rounded-lg border flex items-center justify-center shrink-0 ${accentClass}`}>
+                            <Icon size={15} />
+                          </div>
+                          <span className={`text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-md border shrink-0 ${accentClass}`}>
+                            {cred.role}
+                          </span>
                         </div>
                         <div className="text-[12px] font-bold text-slate-900 truncate">{cred.label}</div>
-                        <div className="text-[11px] text-slate-500 truncate mt-0.5">{cred.email}</div>
+                        <div className="text-[11px] text-slate-500 truncate mt-0.5" title={cred.email}>
+                          {cred.email}
+                        </div>
                       </button>
                     );
                   })}

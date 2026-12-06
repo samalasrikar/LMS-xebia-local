@@ -72,7 +72,7 @@ export default function Dashboard() {
                   <Calendar size={14} className="text-[#6C1D5F]" />
                   Create Event
                 </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => navigate("/learners")} className="flex items-center gap-2 px-3 py-2 text-[12.5px] font-medium text-slate-700 hover:bg-[#6C1D5F]/5 hover:text-[#6C1D5F] rounded-lg cursor-pointer transition-colors">
+                <DropdownMenuItem onClick={() => navigate("/learners?action=add")} className="flex items-center gap-2 px-3 py-2 text-[12.5px] font-medium text-slate-700 hover:bg-[#6C1D5F]/5 hover:text-[#6C1D5F] rounded-lg cursor-pointer transition-colors">
                   <UserPlus size={14} className="text-[#6C1D5F]" />
                   Add Learner
                 </DropdownMenuItem>
@@ -172,28 +172,20 @@ export default function Dashboard() {
             </DialogHeader>
             <div className="space-y-3.5 my-4 min-w-0 [overflow-wrap:anywhere]">
               <div className="flex justify-between items-center text-[12.5px] border-b border-slate-50 pb-2">
-                <span className="text-slate-500 font-medium">Firewall Status</span>
-                <span className="font-semibold text-emerald-600">Active & Shielded</span>
+                <span className="text-slate-500 font-medium">Authentication</span>
+                <span className="font-semibold text-emerald-600">JWT Role-Based Access Control</span>
               </div>
               <div className="flex justify-between items-center text-[12.5px] border-b border-slate-50 pb-2">
-                <span className="text-slate-500 font-medium">SSL/TLS Certificate</span>
-                <span className="font-semibold text-emerald-600">Valid (SHA-256)</span>
+                <span className="text-slate-500 font-medium">Password Storage</span>
+                <span className="font-semibold text-emerald-600">BCrypt Hashed</span>
               </div>
               <div className="flex justify-between items-center text-[12.5px] border-b border-slate-50 pb-2">
-                <span className="text-slate-500 font-medium">MFA Enforcement</span>
-                <span className="font-semibold text-emerald-600">100% Enforced</span>
-              </div>
-              <div className="flex justify-between items-center text-[12.5px] border-b border-slate-50 pb-2">
-                <span className="text-slate-500 font-medium">Daily Cloud Backup</span>
-                <span className="font-semibold text-slate-700">Completed (04:00 AM)</span>
-              </div>
-              <div className="flex justify-between items-center text-[12.5px] border-b border-slate-50 pb-2">
-                <span className="text-slate-500 font-medium">Open Security Incidents</span>
-                <span className="font-semibold text-emerald-600">0 Alerts</span>
+                <span className="text-slate-500 font-medium">Method Authorization</span>
+                <span className="font-semibold text-emerald-600">Enforced on API Endpoints</span>
               </div>
               <div className="flex justify-between items-center text-[12.5px]">
-                <span className="text-slate-500 font-medium">Active Admin Sessions</span>
-                <span className="font-semibold text-slate-700">1 session (this one)</span>
+                <span className="text-slate-500 font-medium">Audit Trail</span>
+                <span className="font-semibold text-slate-700">Password &amp; Admin Events Logged</span>
               </div>
             </div>
             <div className="flex justify-end gap-2 mt-4 pt-3 border-t border-slate-100">
@@ -215,32 +207,27 @@ export default function Dashboard() {
                 <Cpu size={20} />
               </div>
               <div>
-                <DialogTitle className="text-[16px] font-black text-slate-800">System Health Metrics</DialogTitle>
-                <DialogDescription className="text-[11px] text-slate-400">Detailed latency and availability statistics</DialogDescription>
+                <DialogTitle className="text-[16px] font-black text-slate-800">Platform Architecture Status</DialogTitle>
+                <DialogDescription className="text-[11px] text-slate-400">Configured backend modules and services</DialogDescription>
               </div>
             </DialogHeader>
             <div className="space-y-3.5 my-4 min-w-0 [overflow-wrap:anywhere]">
               {[
-                { name: "API Services", uptime: "100% Uptime", latency: "12ms avg", status: "Operational" },
-                { name: "Video Streaming", uptime: "99.98% Uptime", latency: "45ms avg", status: "Operational" },
-                { name: "CDN (Assets)", uptime: "100% Uptime", latency: "8ms avg", status: "Operational" },
-                { name: "Database Service", uptime: "100% Uptime", latency: "3ms avg", status: "Operational" },
-                { name: "Auth Identity Provider", uptime: "100% Uptime", latency: "15ms avg", status: "Operational" },
+                { name: "Spring Boot REST API", detail: "Application controllers & validation", status: "Connected" },
+                { name: "PostgreSQL Database", detail: "Transactional LMS persistence", status: "Connected" },
+                { name: "Media Storage Service", detail: "Courseware & event asset storage", status: "Configured" },
+                { name: "Auth Identity Provider", detail: "JWT stateless session security", status: "Active" },
               ].map((svc) => (
-                <div key={svc.name} className="flex justify-between items-center text-[12.5px] border-b border-slate-50 pb-2">
+                <div key={svc.name} className="flex justify-between items-center text-[12.5px] border-b border-slate-50 pb-2 last:border-b-0 last:pb-0">
                   <div>
                     <span className="text-slate-800 font-semibold block">{svc.name}</span>
-                    <span className="text-[10px] text-slate-400 font-medium">{svc.uptime} • {svc.latency}</span>
+                    <span className="text-[10px] text-slate-400 font-medium">{svc.detail}</span>
                   </div>
                   <span className="font-semibold text-emerald-600 text-[12px] bg-emerald-50 px-2 py-0.5 rounded-full">
                     {svc.status}
                   </span>
                 </div>
               ))}
-              <div className="flex justify-between items-center text-[12.5px] pt-1">
-                <span className="text-slate-500 font-medium">Average Global Response</span>
-                <span className="font-bold text-slate-800">86ms</span>
-              </div>
             </div>
             <div className="flex justify-end gap-2 mt-4 pt-3 border-t border-slate-100">
               <button
@@ -277,16 +264,12 @@ export default function Dashboard() {
                   </a>
                 </div>
                 <div className="text-[12px] text-slate-600">
-                  <span className="font-semibold text-slate-700">Hotline:</span>{" "}
-                  <span className="font-medium text-slate-800">+1 (800) 555-0199</span>
-                </div>
-                <div className="text-[12px] text-slate-600">
-                  <span className="font-semibold text-slate-700">Response SLA:</span>{" "}
-                  <span className="font-medium text-slate-800">&lt; 1 hour (Critical Priority)</span>
+                  <span className="font-semibold text-slate-700">Support Portal:</span>{" "}
+                  <span className="font-medium text-slate-800">Contact your LMS Administrator</span>
                 </div>
               </div>
               <div className="text-[11px] text-slate-400 leading-snug">
-                Operational hours are Monday through Friday, 9:00 AM – 6:00 PM EST. For high severity outages, the automated paging system is active 24/7.
+                For account access, role assignments, or course management support, reach out to your organization&apos;s Xebia LMS administration team.
               </div>
             </div>
             <div className="flex justify-end gap-2 mt-4 pt-3 border-t border-slate-100">

@@ -29,6 +29,9 @@ import {
   Trash2,
   HelpCircle,
   CheckSquare,
+  Table2,
+  ArrowUp,
+  ArrowDown,
 } from "lucide-react";
 import { getContentIcon, getContentLabel, getContentType } from "@/features/courses/utils/curriculumHelpers";
 import EmptyState from "@/shared/components/EmptyState";
@@ -45,10 +48,13 @@ export default function CurriculumEditor({
   openEditSubModuleDrawer,
   openEditBlockDialog,
   requestDelete,
+  handleMoveBlock,
   handlePublishCourse,
   course,
   openAddModuleModal,
   openCourseDialog,
+  canEdit = true,
+  isAdmin = true,
   className = "",
 }) {
   return (
@@ -69,18 +75,22 @@ export default function CurriculumEditor({
               </p>
             </div>
           </div>
-          <div className="flex items-center gap-2 shrink-0">
-            <button
-              onClick={() => openEditSubModuleDrawer(activeSubModule)}
-              className="flex items-center gap-1.5 px-2.5 py-1.5 border border-slate-200 text-slate-600 hover:bg-slate-50 rounded-lg text-[11.5px] font-semibold transition-colors cursor-pointer"
-            >
-              <PenLine size={12} /> Edit Block
-            </button>
-          </div>
+          {canEdit && (
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                onClick={() => openEditSubModuleDrawer(activeSubModule)}
+                className="flex items-center gap-1.5 px-2.5 py-1.5 border border-slate-200 text-slate-600 hover:bg-slate-50 rounded-lg text-[11.5px] font-semibold transition-colors cursor-pointer"
+              >
+                <PenLine size={12} /> Edit Sub-module
+              </button>
+            </div>
+          )}
         </div>
       ) : (
         <div className="h-[50px] bg-white border-b border-slate-200 px-6 flex items-center shrink-0">
-          <p className="text-[12.5px] text-slate-400 font-medium">Select a block from the curriculum to start editing</p>
+          <p className="text-[12.5px] text-slate-400 font-medium">
+            {canEdit ? "Select a sub-module from the curriculum to start editing" : "Select a sub-module from the curriculum to preview"}
+          </p>
         </div>
       )}
 
@@ -93,7 +103,7 @@ export default function CurriculumEditor({
               <div className="bg-white rounded-xl border border-slate-200/80 p-6 shadow-sm hover:shadow-md hover:border-slate-300 transition-all">
                 <div className="flex items-center gap-2 mb-4">
                   <Type size={14} className="text-[#6C1D5F]/60 shrink-0" />
-                  <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Block Title</span>
+                  <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Sub-module Overview</span>
                 </div>
                 <h1 className="text-[26px] font-bold text-slate-800 leading-tight">
                   {activeSubModule.title}
@@ -104,13 +114,16 @@ export default function CurriculumEditor({
                   </p>
                 )}
               </div>
-              <AddBlockDivider onClick={() => openEditBlockDialog(activeSubModule, null)} />
+              {canEdit && <AddBlockDivider onClick={() => openEditBlockDialog(activeSubModule, null)} />}
             </div>
 
             {/* ── Dynamic Block Rendering ─────────── */}
             {activeSubModule.blocks && activeSubModule.blocks.length > 0 ? (
-              activeSubModule.blocks.map((c) => {
+              activeSubModule.blocks.map((c, blockIdx) => {
                 const bt = c.blockType || "";
+                const totalBlocks = activeSubModule.blocks.length;
+                const moveUp = canEdit && blockIdx > 0 ? () => handleMoveBlock?.(activeSubModule, c, "up") : null;
+                const moveDown = canEdit && blockIdx < totalBlocks - 1 ? () => handleMoveBlock?.(activeSubModule, c, "down") : null;
 
                 // Video block
                 if (bt === "video") {
@@ -123,6 +136,9 @@ export default function CurriculumEditor({
                         label="Video Block"
                         badge="video"
                         highlighted
+                        canEdit={canEdit}
+                        onMoveUp={moveUp}
+                        onMoveDown={moveDown}
                         onEdit={() => openEditBlockDialog(activeSubModule, c)}
                         onDelete={() => requestDelete("block", c)}
                       >
@@ -134,7 +150,7 @@ export default function CurriculumEditor({
                           )}
                         </div>
                       </ContentBlock>
-                      <AddBlockDivider onClick={() => openEditBlockDialog(activeSubModule, null)} />
+                      {canEdit && <AddBlockDivider onClick={() => openEditBlockDialog(activeSubModule, null)} />}
                     </div>
                   );
                 }
@@ -147,12 +163,15 @@ export default function CurriculumEditor({
                         icon={<Heading size={14} />}
                         label="Section Heading"
                         badge="heading"
+                        canEdit={canEdit}
+                        onMoveUp={moveUp}
+                        onMoveDown={moveDown}
                         onEdit={() => openEditBlockDialog(activeSubModule, c)}
                         onDelete={() => requestDelete("block", c)}
                       >
                         <h2 className="text-2xl font-bold text-slate-800">{c.content}</h2>
                       </ContentBlock>
-                      <AddBlockDivider onClick={() => openEditBlockDialog(activeSubModule, null)} />
+                      {canEdit && <AddBlockDivider onClick={() => openEditBlockDialog(activeSubModule, null)} />}
                     </div>
                   );
                 }
@@ -165,6 +184,9 @@ export default function CurriculumEditor({
                         icon={<Quote size={14} />}
                         label="Quote"
                         badge="quote"
+                        canEdit={canEdit}
+                        onMoveUp={moveUp}
+                        onMoveDown={moveDown}
                         onEdit={() => openEditBlockDialog(activeSubModule, c)}
                         onDelete={() => requestDelete("block", c)}
                       >
@@ -172,7 +194,7 @@ export default function CurriculumEditor({
                           <p className="text-[15px] text-slate-600 italic leading-relaxed">"{c.content}"</p>
                         </div>
                       </ContentBlock>
-                      <AddBlockDivider onClick={() => openEditBlockDialog(activeSubModule, null)} />
+                      {canEdit && <AddBlockDivider onClick={() => openEditBlockDialog(activeSubModule, null)} />}
                     </div>
                   );
                 }
@@ -186,6 +208,9 @@ export default function CurriculumEditor({
                         icon={<Minus size={14} />}
                         label="Divider"
                         badge="divider"
+                        canEdit={canEdit}
+                        onMoveUp={moveUp}
+                        onMoveDown={moveDown}
                         onEdit={() => openEditBlockDialog(activeSubModule, c)}
                         onDelete={() => requestDelete("block", c)}
                       >
@@ -196,7 +221,7 @@ export default function CurriculumEditor({
                           } border-slate-300`} />
                         </div>
                       </ContentBlock>
-                      <AddBlockDivider onClick={() => openEditBlockDialog(activeSubModule, null)} />
+                      {canEdit && <AddBlockDivider onClick={() => openEditBlockDialog(activeSubModule, null)} />}
                     </div>
                   );
                 }
@@ -212,6 +237,9 @@ export default function CurriculumEditor({
                         label="Image"
                         badge="image"
                         highlighted
+                        canEdit={canEdit}
+                        onMoveUp={moveUp}
+                        onMoveDown={moveDown}
                         onEdit={() => openEditBlockDialog(activeSubModule, c)}
                         onDelete={() => requestDelete("block", c)}
                       >
@@ -224,7 +252,7 @@ export default function CurriculumEditor({
                           {caption && <p className="text-[12px] text-slate-500 text-center italic">{caption}</p>}
                         </div>
                       </ContentBlock>
-                      <AddBlockDivider onClick={() => openEditBlockDialog(activeSubModule, null)} />
+                      {canEdit && <AddBlockDivider onClick={() => openEditBlockDialog(activeSubModule, null)} />}
                     </div>
                   );
                 }
@@ -239,6 +267,9 @@ export default function CurriculumEditor({
                         icon={<Code2 size={14} />}
                         label="Code Snippet"
                         badge={language}
+                        canEdit={canEdit}
+                        onMoveUp={moveUp}
+                        onMoveDown={moveDown}
                         onEdit={() => openEditBlockDialog(activeSubModule, c)}
                         onDelete={() => requestDelete("block", c)}
                       >
@@ -251,28 +282,84 @@ export default function CurriculumEditor({
                           </pre>
                         </div>
                       </ContentBlock>
-                      <AddBlockDivider onClick={() => openEditBlockDialog(activeSubModule, null)} />
+                      {canEdit && <AddBlockDivider onClick={() => openEditBlockDialog(activeSubModule, null)} />}
+                    </div>
+                  );
+                }
+
+                // Table block
+                if (bt === "table") {
+                  let headers = [];
+                  let rows = [];
+                  try {
+                    const parsed = JSON.parse(c.content || "{}");
+                    headers = Array.isArray(parsed.headers) ? parsed.headers : [];
+                    rows = Array.isArray(parsed.rows) ? parsed.rows : [];
+                  } catch {}
+                  return (
+                    <div key={c.id} className="group/block relative">
+                      <ContentBlock
+                        icon={<Table2 size={14} />}
+                        label="Structured Table"
+                        badge="table"
+                        canEdit={canEdit}
+                        onMoveUp={moveUp}
+                        onMoveDown={moveDown}
+                        onEdit={() => openEditBlockDialog(activeSubModule, c)}
+                        onDelete={() => requestDelete("block", c)}
+                      >
+                        <div className="overflow-x-auto rounded-lg border border-slate-200">
+                          <table className="w-full text-left border-collapse text-[13px]">
+                            {headers.length > 0 && (
+                              <thead>
+                                <tr className="bg-slate-50 border-b border-slate-200">
+                                  {headers.map((h, hIdx) => (
+                                    <th key={hIdx} className="px-3.5 py-2 text-[11px] font-bold uppercase tracking-wider text-slate-600">
+                                      {h || `Column ${hIdx + 1}`}
+                                    </th>
+                                  ))}
+                                </tr>
+                              </thead>
+                            )}
+                            <tbody className="divide-y divide-slate-100">
+                              {rows.map((row, rIdx) => (
+                                <tr key={rIdx} className="hover:bg-slate-50/50">
+                                  {(Array.isArray(row) ? row : []).map((cell, cIdx) => (
+                                    <td key={cIdx} className="px-3.5 py-2 text-slate-700 align-top">
+                                      {cell}
+                                    </td>
+                                  ))}
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      </ContentBlock>
+                      {canEdit && <AddBlockDivider onClick={() => openEditBlockDialog(activeSubModule, null)} />}
                     </div>
                   );
                 }
 
                 // Download / File block
-                if (bt === "download" || bt === "file") {
+                if (bt === "download" || bt === "file" || bt === "pdf") {
                   const fileUrl = c.pdfUrl || c.imageUrl || "";
-                  const displayName = c.content || "Downloadable File";
+                  const displayName = c.content || (bt === "pdf" ? "PDF Document" : "Downloadable File");
                   return (
                     <div key={c.id} className="group/block relative">
                       <ContentBlock
-                        icon={<Download size={14} />}
-                        label={bt === "file" ? "File Attachment" : "Downloadable Resource"}
+                        icon={bt === "pdf" ? <FileText size={14} /> : <Download size={14} />}
+                        label={bt === "pdf" ? "PDF Document" : bt === "file" ? "File Attachment" : "Downloadable Resource"}
                         badge={bt}
+                        canEdit={canEdit}
+                        onMoveUp={moveUp}
+                        onMoveDown={moveDown}
                         onEdit={() => openEditBlockDialog(activeSubModule, c)}
                         onDelete={() => requestDelete("block", c)}
                       >
                         <div className="flex items-center justify-between p-4 bg-slate-50 border border-slate-200 rounded-xl">
-                          <div className="flex items-center gap-3">
+                          <div className="flex items-center gap-3 min-w-0">
                             <div className="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center border border-indigo-100 shrink-0">
-                              <Download size={20} />
+                              {bt === "pdf" ? <FileText size={20} /> : <Download size={20} />}
                             </div>
                             <div className="min-w-0">
                               <p className="text-[13px] font-bold text-slate-700 truncate">{displayName}</p>
@@ -288,7 +375,7 @@ export default function CurriculumEditor({
                           )}
                         </div>
                       </ContentBlock>
-                      <AddBlockDivider onClick={() => openEditBlockDialog(activeSubModule, null)} />
+                      {canEdit && <AddBlockDivider onClick={() => openEditBlockDialog(activeSubModule, null)} />}
                     </div>
                   );
                 }
@@ -303,6 +390,9 @@ export default function CurriculumEditor({
                         icon={<Link2 size={14} />}
                         label="External Link"
                         badge="link"
+                        canEdit={canEdit}
+                        onMoveUp={moveUp}
+                        onMoveDown={moveDown}
                         onEdit={() => openEditBlockDialog(activeSubModule, c)}
                         onDelete={() => requestDelete("block", c)}
                       >
@@ -313,7 +403,7 @@ export default function CurriculumEditor({
                           <a href={url} target="_blank" rel="noreferrer" className="text-[14px] font-semibold text-blue-700 hover:underline break-all">{text}</a>
                         </div>
                       </ContentBlock>
-                      <AddBlockDivider onClick={() => openEditBlockDialog(activeSubModule, null)} />
+                      {canEdit && <AddBlockDivider onClick={() => openEditBlockDialog(activeSubModule, null)} />}
                     </div>
                   );
                 }
@@ -329,6 +419,9 @@ export default function CurriculumEditor({
                         label="Embedded Resource"
                         badge="embed"
                         highlighted
+                        canEdit={canEdit}
+                        onMoveUp={moveUp}
+                        onMoveDown={moveDown}
                         onEdit={() => openEditBlockDialog(activeSubModule, c)}
                         onDelete={() => requestDelete("block", c)}
                       >
@@ -341,7 +434,7 @@ export default function CurriculumEditor({
                           )}
                         </div>
                       </ContentBlock>
-                      <AddBlockDivider onClick={() => openEditBlockDialog(activeSubModule, null)} />
+                      {canEdit && <AddBlockDivider onClick={() => openEditBlockDialog(activeSubModule, null)} />}
                     </div>
                   );
                 }
@@ -354,6 +447,9 @@ export default function CurriculumEditor({
                         icon={<CalloutIcon size={14} />}
                         label="Callout"
                         badge="callout"
+                        canEdit={canEdit}
+                        onMoveUp={moveUp}
+                        onMoveDown={moveDown}
                         onEdit={() => openEditBlockDialog(activeSubModule, c)}
                         onDelete={() => requestDelete("block", c)}
                       >
@@ -362,7 +458,7 @@ export default function CurriculumEditor({
                           <span>{c.content}</span>
                         </div>
                       </ContentBlock>
-                      <AddBlockDivider onClick={() => openEditBlockDialog(activeSubModule, null)} />
+                      {canEdit && <AddBlockDivider onClick={() => openEditBlockDialog(activeSubModule, null)} />}
                     </div>
                   );
                 }
@@ -377,6 +473,9 @@ export default function CurriculumEditor({
                         icon={<Volume2 size={14} />}
                         label="Audio"
                         badge="audio"
+                        canEdit={canEdit}
+                        onMoveUp={moveUp}
+                        onMoveDown={moveDown}
                         onEdit={() => openEditBlockDialog(activeSubModule, c)}
                         onDelete={() => requestDelete("block", c)}
                       >
@@ -387,7 +486,7 @@ export default function CurriculumEditor({
                           )}
                         </div>
                       </ContentBlock>
-                      <AddBlockDivider onClick={() => openEditBlockDialog(activeSubModule, null)} />
+                      {canEdit && <AddBlockDivider onClick={() => openEditBlockDialog(activeSubModule, null)} />}
                     </div>
                   );
                 }
@@ -400,6 +499,9 @@ export default function CurriculumEditor({
                         icon={<AlignLeft size={14} />}
                         label="Paragraph"
                         badge="paragraph"
+                        canEdit={canEdit}
+                        onMoveUp={moveUp}
+                        onMoveDown={moveDown}
                         onEdit={() => openEditBlockDialog(activeSubModule, c)}
                         onDelete={() => requestDelete("block", c)}
                       >
@@ -407,7 +509,7 @@ export default function CurriculumEditor({
                           {c.content}
                         </div>
                       </ContentBlock>
-                      <AddBlockDivider onClick={() => openEditBlockDialog(activeSubModule, null)} />
+                      {canEdit && <AddBlockDivider onClick={() => openEditBlockDialog(activeSubModule, null)} />}
                     </div>
                   );
                 }
@@ -426,6 +528,9 @@ export default function CurriculumEditor({
                         label="Quiz Assessment"
                         badge="quiz"
                         highlighted
+                        canEdit={canEdit}
+                        onMoveUp={moveUp}
+                        onMoveDown={moveDown}
                         onEdit={() => openEditBlockDialog(activeSubModule, c)}
                         onDelete={() => requestDelete("block", c)}
                       >
@@ -467,7 +572,7 @@ export default function CurriculumEditor({
                           )}
                         </div>
                       </ContentBlock>
-                      <AddBlockDivider onClick={() => openEditBlockDialog(activeSubModule, null)} />
+                      {canEdit && <AddBlockDivider onClick={() => openEditBlockDialog(activeSubModule, null)} />}
                     </div>
                   );
                 }
@@ -487,6 +592,9 @@ export default function CurriculumEditor({
                         label="Course Assignment"
                         badge="assignment"
                         highlighted
+                        canEdit={canEdit}
+                        onMoveUp={moveUp}
+                        onMoveDown={moveDown}
                         onEdit={() => openEditBlockDialog(activeSubModule, c)}
                         onDelete={() => requestDelete("block", c)}
                       >
@@ -520,26 +628,28 @@ export default function CurriculumEditor({
                           )}
                         </div>
                       </ContentBlock>
-                      <AddBlockDivider onClick={() => openEditBlockDialog(activeSubModule, null)} />
+                      {canEdit && <AddBlockDivider onClick={() => openEditBlockDialog(activeSubModule, null)} />}
                     </div>
                   );
                 }
 
-                // Fallback: legacy rendering
+                // Fallback: plain-text safe rendering (avoid unsafe HTML injection)
                 return (
                   <div key={c.id} className="group/block relative">
                     <ContentBlock
                       icon={<AlignLeft size={14} />}
-                      label="Rich Text Content"
+                      label="Lesson Content"
+                      canEdit={canEdit}
+                      onMoveUp={moveUp}
+                      onMoveDown={moveDown}
                       onEdit={() => openEditBlockDialog(activeSubModule, c)}
                       onDelete={() => requestDelete("block", c)}
                     >
-                      <div
-                        className="text-[14px] text-slate-600 leading-relaxed prose max-w-none"
-                        dangerouslySetInnerHTML={{ __html: c.content }}
-                      />
+                      <div className="text-[14px] text-slate-600 leading-relaxed whitespace-pre-wrap">
+                        {c.content}
+                      </div>
                     </ContentBlock>
-                    <AddBlockDivider onClick={() => openEditBlockDialog(activeSubModule, null)} />
+                    {canEdit && <AddBlockDivider onClick={() => openEditBlockDialog(activeSubModule, null)} />}
                   </div>
                 );
               })
@@ -552,13 +662,13 @@ export default function CurriculumEditor({
                   title="Empty Content Block"
                   description={
                     <span className="flex flex-col gap-1.5">
-                      <span>No details or learning materials are attached to this submodule block yet.</span>
+                      <span>No details or learning materials are attached to this sub-module yet.</span>
                     </span>
                   }
-                  primaryAction={{
+                  primaryAction={canEdit ? {
                     label: "Add Your First Block",
                     onClick: () => { openEditBlockDialog(activeSubModule, null); },
-                  }}
+                  } : null}
                 />
               </div>
             )}
@@ -569,19 +679,19 @@ export default function CurriculumEditor({
               <EmptyState
                 icon={BookOpen}
                 title="No Course Selected"
-                description="Select an existing course or create a new one to start building and managing the curriculum."
+                description="Select an existing course to view or manage its curriculum."
                 primaryAction={{
-                  label: "Add Course to Curriculum",
+                  label: "Select Course",
                   onClick: () => openCourseDialog("select"),
                 }}
               />
             ) : (
               <EmptyState
                 icon={BookOpen}
-                title="Select a block to start editing"
-                description="Choose a block from the curriculum tree on the left to view and edit its content."
+                title={canEdit ? "Select a sub-module to start editing" : "Select a sub-module to view"}
+                description="Choose a sub-module from the curriculum tree on the left to inspect its learning blocks."
                 primaryAction={
-                  modules.length === 0
+                  canEdit && modules.length === 0
                     ? {
                         label: "Create First Module",
                         onClick: openAddModuleModal,
@@ -600,30 +710,38 @@ export default function CurriculumEditor({
           {activeSubModule && (
             <>
               <span className="flex items-center gap-1">
-                <Layers size={11} /> {modules.find(m => m.subModules?.find(s => s.id === activeSubModule.id))?.subModules?.length || 0} blocks in module
+                <Layers size={11} /> {activeSubModule.blocks?.length || 0} blocks in sub-module
               </span>
               <span className="w-1 h-1 rounded-full bg-slate-300" />
               <span className="flex items-center gap-1">
-                <Clock size={11} /> Est. 15 min
+                <Clock size={11} /> {course?.duration || "Self-paced"}
               </span>
             </>
           )}
         </div>
         <div className="flex items-center gap-2">
-          <button
-            onClick={() => { setBlockPickerOpen(true); setBlockSearch(""); }}
-            disabled={!activeSubModule}
-            className="flex items-center gap-1.5 px-3 py-1 border border-dashed border-slate-300 hover:border-[#6C1D5F] text-slate-500 hover:text-[#6C1D5F] hover:bg-[#6C1D5F]/5 rounded-lg text-[11.5px] font-semibold transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
-          >
-            <Plus size={11} /> Add Block
-          </button>
-          <button
-            onClick={handlePublishCourse}
-            disabled={course?.status === "Published"}
-            className="flex items-center gap-1.5 px-3 py-1 bg-[#6C1D5F] text-white rounded-lg text-[11.5px] font-bold hover:bg-[#521347] disabled:bg-slate-200 disabled:text-slate-400 transition-all cursor-pointer disabled:cursor-not-allowed shadow-sm"
-          >
-            <Save size={11} /> Save
-          </button>
+          {canEdit ? (
+            <>
+              <button
+                onClick={() => { setBlockPickerOpen(true); setBlockSearch(""); }}
+                disabled={!activeSubModule}
+                className="flex items-center gap-1.5 px-3 py-1 border border-dashed border-slate-300 hover:border-[#6C1D5F] text-slate-500 hover:text-[#6C1D5F] hover:bg-[#6C1D5F]/5 rounded-lg text-[11.5px] font-semibold transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+              >
+                <Plus size={11} /> Add Block
+              </button>
+              {isAdmin && (
+                <button
+                  onClick={handlePublishCourse}
+                  disabled={course?.status === "Published"}
+                  className="flex items-center gap-1.5 px-3 py-1 bg-[#6C1D5F] text-white rounded-lg text-[11.5px] font-bold hover:bg-[#521347] disabled:bg-slate-200 disabled:text-slate-400 transition-all cursor-pointer disabled:cursor-not-allowed shadow-sm"
+                >
+                  <Save size={11} /> Publish Course
+                </button>
+              )}
+            </>
+          ) : (
+            <span className="text-[11px] text-slate-500 font-semibold">Read-Only Preview Mode</span>
+          )}
         </div>
       </footer>
     </main>
@@ -647,14 +765,14 @@ function AddBlockDivider({ onClick }) {
   );
 }
 
-function ContentBlock({ icon, label, color = "text-slate-600", badge, highlighted, onEdit, onDelete, children }) {
+function ContentBlock({ icon, label, color = "text-slate-600", badge, highlighted, canEdit = true, onMoveUp, onMoveDown, onEdit, onDelete, children }) {
   return (
     <div className={`relative bg-white rounded-xl border shadow-sm hover:shadow-md transition-all ${
       highlighted ? "border-[#6C1D5F]/30 shadow-[#6C1D5F]/5" : "border-slate-200/80 hover:border-slate-300"
     }`}>
       <div className={`flex items-center justify-between px-5 py-3 border-b ${highlighted ? "border-[#6C1D5F]/15 bg-[#6C1D5F]/3" : "border-slate-100 bg-slate-50/50"}`}>
         <div className="flex items-center gap-2">
-          <GripVertical size={13} className="text-slate-300 cursor-grab" />
+          <GripVertical size={13} className="text-slate-300" />
           <span className={`${color} shrink-0`}>{icon}</span>
           <span className="text-[11.5px] font-bold text-slate-700">{label}</span>
           {badge && (
@@ -663,14 +781,50 @@ function ContentBlock({ icon, label, color = "text-slate-600", badge, highlighte
             </span>
           )}
         </div>
-        <div className="flex items-center gap-1">
-          <button onClick={onEdit} className="w-6 h-6 flex items-center justify-center rounded hover:bg-slate-100 text-slate-400 hover:text-slate-600 transition-colors cursor-pointer">
-            <Edit size={11} />
-          </button>
-          <button onClick={onDelete} className="w-6 h-6 flex items-center justify-center rounded hover:bg-red-50 text-slate-400 hover:text-red-500 transition-colors cursor-pointer">
-            <Trash2 size={11} />
-          </button>
-        </div>
+        {canEdit && (
+          <div className="flex items-center gap-1">
+            {onMoveUp && (
+              <button
+                type="button"
+                onClick={onMoveUp}
+                title="Move Block Up"
+                aria-label={`Move ${label} up`}
+                className="w-6 h-6 flex items-center justify-center rounded hover:bg-slate-100 text-slate-400 hover:text-slate-700 transition-colors cursor-pointer"
+              >
+                <ArrowUp size={11} />
+              </button>
+            )}
+            {onMoveDown && (
+              <button
+                type="button"
+                onClick={onMoveDown}
+                title="Move Block Down"
+                aria-label={`Move ${label} down`}
+                className="w-6 h-6 flex items-center justify-center rounded hover:bg-slate-100 text-slate-400 hover:text-slate-700 transition-colors cursor-pointer"
+              >
+                <ArrowDown size={11} />
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onEdit}
+              title={`Edit ${label}`}
+              aria-label={`Edit ${label}`}
+              className="w-6 h-6 flex items-center justify-center rounded hover:bg-slate-100 text-slate-400 hover:text-slate-600 transition-colors cursor-pointer"
+            >
+              <Edit size={11} />
+            </button>
+            <button
+              type="button"
+              onClick={onDelete}
+              title={`Delete ${label}`}
+              aria-label={`Delete ${label}`}
+              className="w-6 h-6 flex items-center justify-center rounded hover:bg-red-50 text-slate-400 hover:text-red-500 transition-colors cursor-pointer"
+            >
+              <Trash2 size={11} />
+            </button>
+          </div>
+        )}
       </div>
       <div className="p-5">{children}</div>
     </div>

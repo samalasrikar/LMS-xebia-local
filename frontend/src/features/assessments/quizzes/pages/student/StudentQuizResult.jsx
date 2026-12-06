@@ -1,8 +1,11 @@
-import React, { useState, useEffect, useMemo } from "react";
+import React from "react";
 import { useParams, useNavigate } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
 import { Trophy, CheckCircle, XCircle, Clock, Percent, ArrowLeft, RefreshCw } from "lucide-react";
 import quizService from "../../services/quizService";
 import { useAuth } from "@/features/auth/context/AuthContext";
+import { useAuthScope } from "@/shared/hooks/usePortalQueries";
+import { StatsRowSkeleton, ListItemsSkeleton, QueryErrorState } from "@/shared/components/ui/data-states";
 
 import { Button } from "@/shared/components/ui/button";
 import { Badge } from "@/shared/components/ui/badge";
@@ -12,35 +15,43 @@ export default function StudentQuizResult() {
   const { id: quizId } = useParams();
   const navigate = useNavigate();
   const { user } = useAuth();
+  const scope = useAuthScope();
   const studentId = user?.userId || user?.id || "";
 
-  const [quiz, setQuiz] = useState(null);
-  const [attempt, setAttempt] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const resultQuery = useQuery({
+    queryKey: ["lms", scope, "quizzes", "student-result", quizId, studentId],
+    queryFn: async ({ signal }) => {
+      const [q, myAttempt] = await Promise.all([
+        quizService.getQuizById(quizId, { signal }),
+        quizService.getStudentResult(quizId, studentId, { signal }),
+      ]);
+      return { quiz: q || null, attempt: myAttempt || null };
+    },
+    enabled: Boolean(studentId && quizId),
+  });
 
-  useEffect(() => {
-    if (!studentId) {
-      setLoading(false);
-      return;
-    }
-    Promise.all([
-      quizService.getQuizById(quizId),
-      quizService.getStudentResult(quizId, studentId)
-    ]).then(([q, myAttempt]) => {
-      setQuiz(q || null);
-      setAttempt(myAttempt || null);
-      setLoading(false);
-    }).catch(() => {
-      setQuiz(null);
-      setAttempt(null);
-      setLoading(false);
-    });
-  }, [quizId, studentId]);
+  const quiz = resultQuery.data?.quiz ?? null;
+  const attempt = resultQuery.data?.attempt ?? null;
+  const loading = Boolean(studentId) && resultQuery.isPending && resultQuery.data === undefined;
+  const isError = Boolean(studentId) && resultQuery.isError && resultQuery.data === undefined;
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center p-12 min-h-[50vh]">
-        <div className="text-slate-400 text-xs">Loading Quiz Results...</div>
+      <div className="max-w-4xl mx-auto p-4 md:p-8 space-y-6">
+        <StatsRowSkeleton count={4} className="grid-cols-2 lg:grid-cols-4" />
+        <ListItemsSkeleton count={4} />
+      </div>
+    );
+  }
+
+  if (isError) {
+    return (
+      <div className="max-w-4xl mx-auto p-4 md:p-8">
+        <QueryErrorState
+          title="Unable to load quiz results"
+          message="We couldn't fetch your quiz attempt details right now. Please try again."
+          onRetry={() => resultQuery.refetch()}
+        />
       </div>
     );
   }

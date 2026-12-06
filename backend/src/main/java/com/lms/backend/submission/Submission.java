@@ -1,8 +1,8 @@
 package com.lms.backend.submission;
 
-import com.fasterxml.jackson.annotation.JsonBackReference;
-import com.fasterxml.jackson.annotation.JsonManagedReference;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.lms.backend.assignment.Assignment;
+import org.hibernate.annotations.BatchSize;
 
 import jakarta.persistence.*;
 
@@ -10,7 +10,14 @@ import java.util.ArrayList;
 import java.util.List;
 
 @Entity
-@Table(name = "submissions")
+@Table(
+        name = "submissions",
+        indexes = {
+                @Index(name = "idx_submissions_student_assign_att", columnList = "student_id, assignment_id, attempt"),
+                @Index(name = "idx_submissions_assign_status", columnList = "assignment_id, status"),
+                @Index(name = "idx_submissions_status", columnList = "status")
+        }
+)
 public class Submission {
 
     @Id
@@ -26,8 +33,8 @@ public class Submission {
     @Column(name = "assignment_title")
     private String assignmentTitle;
 
-    @JsonBackReference
-    @ManyToOne
+    @JsonIgnore
+    @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "assignment_id")
     private Assignment assignment;
 
@@ -68,13 +75,13 @@ public class Submission {
     @Column(name = "evaluated_date")
     private String evaluatedDate;
 
-    @JsonManagedReference
     @OneToMany(
             mappedBy = "submission",
             cascade = CascadeType.ALL,
             orphanRemoval = true,
-            fetch = FetchType.EAGER
+            fetch = FetchType.LAZY
     )
+    @BatchSize(size = 25)
     private List<SubmissionFile> files = new ArrayList<>();
 
     public Submission() {}
@@ -222,6 +229,73 @@ public class Submission {
     public void setEvaluatedDate(String evaluatedDate) {
         this.evaluatedDate = evaluatedDate;
     }
+
+    @Column(name = "evaluated_at", length = 80)
+    private String evaluatedAt;
+
+    @Column(name = "rejection_reason", length = 2000)
+    private String rejectionReason;
+
+    @Column(name = "evaluator_id", length = 100)
+    private String evaluatorId;
+
+    @Transient
+    private List<AttemptHistoryItem> attemptHistory;
+
+    public String getEvaluatedAt() {
+        return evaluatedAt;
+    }
+
+    public void setEvaluatedAt(String evaluatedAt) {
+        this.evaluatedAt = evaluatedAt;
+    }
+
+    public String getRejectionReason() {
+        return rejectionReason;
+    }
+
+    public void setRejectionReason(String rejectionReason) {
+        this.rejectionReason = rejectionReason;
+    }
+
+    public String getEvaluatorId() {
+        return evaluatorId;
+    }
+
+    public void setEvaluatorId(String evaluatorId) {
+        this.evaluatorId = evaluatorId;
+    }
+
+    public List<AttemptHistoryItem> getAttemptHistory() {
+        return attemptHistory;
+    }
+
+    public void setAttemptHistory(List<AttemptHistoryItem> attemptHistory) {
+        this.attemptHistory = attemptHistory;
+    }
+
+    public record AttemptFileItem(
+            String id,
+            String name,
+            String size,
+            String type
+    ) {}
+
+    public record AttemptHistoryItem(
+            String id,
+            Integer attempt,
+            String status,
+            String submittedAt,
+            String submittedDateRaw,
+            Integer score,
+            String feedback,
+            String rejectionReason,
+            String evaluator,
+            String evaluatedDate,
+            String evaluatedAt,
+            String studentNote,
+            List<AttemptFileItem> files
+    ) {}
 
     public List<SubmissionFile> getFiles() {
         return files;

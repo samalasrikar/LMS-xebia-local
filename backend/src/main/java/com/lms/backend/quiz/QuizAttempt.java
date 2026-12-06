@@ -1,11 +1,19 @@
 package com.lms.backend.quiz;
 
 import jakarta.persistence.*;
+import org.hibernate.annotations.BatchSize;
 import java.util.ArrayList;
 import java.util.List;
 
 @Entity
-@Table(name = "quiz_attempts")
+@Table(
+    name = "quiz_attempts",
+    indexes = {
+        @Index(name = "idx_quiz_attempts_quiz_id", columnList = "quiz_id"),
+        @Index(name = "idx_quiz_attempts_student_id", columnList = "student_id"),
+        @Index(name = "idx_quiz_attempts_quiz_student", columnList = "quiz_id, student_id")
+    }
+)
 public class QuizAttempt {
     @Id
     private String id;
@@ -32,7 +40,8 @@ public class QuizAttempt {
 
     private String status;
 
-    @ElementCollection(fetch = FetchType.EAGER)
+    @ElementCollection(fetch = FetchType.LAZY)
+    @BatchSize(size = 25)
     @CollectionTable(name = "quiz_attempts_answers", joinColumns = @JoinColumn(name = "attempt_id"))
     private List<QuizAttemptAnswer> answers = new ArrayList<>();
 

@@ -26,12 +26,8 @@ export default function AnalyticsExplorerLayout() {
   const handleRefresh = () => {
     setLoading(true);
     setReloadTrigger((prev) => prev + 1);
-
-    // Simulate loading completion for the sidebar spinner
-    setTimeout(() => {
-      setLoading(false);
-      showToast("Dashboard data reloaded successfully");
-    }, 600);
+    setLoading(false);
+    showToast("Dashboard data reloaded successfully");
   };
 
   const showToast = (msg) => {

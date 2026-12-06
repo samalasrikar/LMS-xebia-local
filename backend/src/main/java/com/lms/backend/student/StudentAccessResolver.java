@@ -17,23 +17,31 @@ import org.springframework.lang.NonNull;
 import org.springframework.lang.Nullable;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
+import org.springframework.web.context.request.RequestAttributes;
+import org.springframework.web.context.request.RequestContextHolder;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Supplier;
 
 /**
  * Resolves effective student identity and enforces trainer teaching scope using explicit
  * {@code (trainerId, batchId, courseId)} assignments rather than whole-batch inheritance.
+ * Uses request-scoped memoization so repeated permission/identity lookups within a single HTTP
+ * request execute at most once while remaining stateless across requests.
  */
 @Service
 public class StudentAccessResolver {
+
+    @NonNull
+    private static final String REQUEST_CACHE_ATTR = "com.lms.backend.student.StudentAccessResolver.REQ_CACHE";
 
     private final StudentRepository studentRepository;
     private final BatchRepository batchRepository;
@@ -60,40 +68,83 @@ public class StudentAccessResolver {
         this.courseRepository = courseRepositoryProvider.getIfAvailable();
     }
 
+    @SuppressWarnings("unchecked")
+    @NonNull
+    private <T> T getOrComputeRequestCached(@NonNull String cacheKey, @NonNull Supplier<T> loader) {
+        RequestAttributes attrs = RequestContextHolder.getRequestAttributes();
+        if (attrs == null) {
+            T uncached = loader.get();
+            if (uncached == null) {
+                throw new IllegalStateException("Request cache loader returned null for " + cacheKey);
+            }
+            return uncached;
+        }
+        Object rawMap = attrs.getAttribute(REQUEST_CACHE_ATTR, RequestAttributes.SCOPE_REQUEST);
+        Map<String, Object> cache;
+        if (rawMap instanceof Map<?, ?> existing) {
+            cache = (Map<String, Object>) existing;
+        } else {
+            cache = new HashMap<>();
+            attrs.setAttribute(REQUEST_CACHE_ATTR, cache, RequestAttributes.SCOPE_REQUEST);
+        }
+        Object cachedValue = cache.get(cacheKey);
+        if (cachedValue != null) {
+            return (T) cachedValue;
+        }
+        T computed = loader.get();
+        if (computed == null) {
+            throw new IllegalStateException("Request cache loader returned null for " + cacheKey);
+        }
+        cache.put(cacheKey, computed);
+        return computed;
+    }
+
+    @NonNull
+    private static String userCacheKey(@NonNull LmsUserDetails user) {
+        String id = user.getId();
+        String email = user.getEmail();
+        return (id != null ? id : "") + "|" + (email != null ? email : "") + "|" + user.getRole();
+    }
+
     @NonNull
     public Set<String> resolveOwnStudentIds(@NonNull LmsUserDetails user) {
-        Set<String> ids = new LinkedHashSet<>();
-        String userId = user.getId();
-        if (userId != null && !userId.isBlank()) {
-            ids.add(userId.trim());
-        }
-        String email = user.getEmail();
-        String name = user.getName();
-        for (Student matched : studentRepository.findFirstMatchingByIdentifier(userId, email, name)) {
-            String matchedId = matched.getId();
-            if (matchedId != null && !matchedId.isBlank()) {
-                ids.add(matchedId.trim());
+        Set<String> cached = getOrComputeRequestCached("ownStudentIds:" + userCacheKey(user), () -> {
+            Set<String> ids = new LinkedHashSet<>();
+            String userId = user.getId();
+            if (userId != null && !userId.isBlank()) {
+                ids.add(userId.trim());
             }
-        }
-        return ids;
+            String email = user.getEmail();
+            String name = user.getName();
+            for (Student matched : studentRepository.findFirstMatchingByIdentifier(userId, email, name)) {
+                String matchedId = matched.getId();
+                if (matchedId != null && !matchedId.isBlank()) {
+                    ids.add(matchedId.trim());
+                }
+            }
+            return ids;
+        });
+        return new LinkedHashSet<>(cached);
     }
 
     @NonNull
     public String resolvePrimaryStudentId(@NonNull LmsUserDetails user) {
-        String email = user.getEmail();
-        if (email != null && !email.isBlank()) {
-            Student byEmail = studentRepository.findByEmailIgnoreCase(email.trim()).orElse(null);
-            String matchedId = byEmail != null ? byEmail.getId() : null;
-            if (matchedId != null && !matchedId.isBlank()) {
-                return trimNonNull(matchedId);
+        return getOrComputeRequestCached("primaryStudentId:" + userCacheKey(user), () -> {
+            String email = user.getEmail();
+            if (email != null && !email.isBlank()) {
+                Student byEmail = studentRepository.findByEmailIgnoreCase(email.trim()).orElse(null);
+                String matchedId = byEmail != null ? byEmail.getId() : null;
+                if (matchedId != null && !matchedId.isBlank()) {
+                    return trimNonNull(matchedId);
+                }
             }
-        }
-        String userId = user.getId();
-        if (userId != null && !userId.isBlank()) {
-            return trimNonNull(userId);
-        }
-        String firstOwnId = resolveOwnStudentIds(user).stream().findFirst().orElse(null);
-        return firstOwnId != null ? firstOwnId : "";
+            String userId = user.getId();
+            if (userId != null && !userId.isBlank()) {
+                return trimNonNull(userId);
+            }
+            String firstOwnId = resolveOwnStudentIds(user).stream().findFirst().orElse(null);
+            return firstOwnId != null ? firstOwnId : "";
+        });
     }
 
     @NonNull
@@ -124,32 +175,38 @@ public class StudentAccessResolver {
 
     @NonNull
     public Set<String> resolveTrainerProfileIds(@NonNull LmsUserDetails user) {
-        Set<String> profileIds = new LinkedHashSet<>();
-        String userId = user.getId();
-        if (userId != null && !userId.isBlank()) {
-            profileIds.add(userId.trim());
-        }
-        if (trainerRepository != null) {
-            for (Trainer trainer : trainerRepository.findMatchingTrainers(userId, user.getEmail(), null)) {
-                String trainerId = trainer.getId();
-                if (trainerId != null && !trainerId.isBlank()) {
-                    profileIds.add(trainerId.trim());
+        Set<String> cached = getOrComputeRequestCached("trainerProfileIds:" + userCacheKey(user), () -> {
+            Set<String> profileIds = new LinkedHashSet<>();
+            String userId = user.getId();
+            if (userId != null && !userId.isBlank()) {
+                profileIds.add(userId.trim());
+            }
+            if (trainerRepository != null) {
+                for (Trainer trainer : trainerRepository.findMatchingTrainers(userId, user.getEmail(), null)) {
+                    String trainerId = trainer.getId();
+                    if (trainerId != null && !trainerId.isBlank()) {
+                        profileIds.add(trainerId.trim());
+                    }
                 }
             }
-        }
-        return profileIds;
+            return profileIds;
+        });
+        return new LinkedHashSet<>(cached);
     }
 
     @NonNull
     public List<TrainerAssignment> resolveTrainerActiveAssignments(@NonNull LmsUserDetails user) {
-        if (trainerAssignmentRepository == null) {
-            return new ArrayList<>(0);
-        }
-        Set<String> profileIds = resolveTrainerProfileIds(user);
-        if (profileIds.isEmpty()) {
-            return new ArrayList<>(0);
-        }
-        return trainerAssignmentRepository.findByTrainerIdInAndActiveTrue(profileIds);
+        List<TrainerAssignment> cached = getOrComputeRequestCached("trainerAssignments:" + userCacheKey(user), () -> {
+            if (trainerAssignmentRepository == null) {
+                return new ArrayList<>(0);
+            }
+            Set<String> profileIds = resolveTrainerProfileIds(user);
+            if (profileIds.isEmpty()) {
+                return new ArrayList<>(0);
+            }
+            return new ArrayList<>(trainerAssignmentRepository.findByTrainerIdInAndActiveTrue(profileIds));
+        });
+        return new ArrayList<>(cached);
     }
 
     @NonNull
@@ -208,100 +265,229 @@ public class StudentAccessResolver {
 
     @NonNull
     public Set<String> resolveTrainerCourseTitlesLower(@NonNull LmsUserDetails user) {
-        Set<Long> courseIds = resolveTrainerCourseIds(user);
-        if (courseIds.isEmpty() || courseRepository == null) {
-            return new LinkedHashSet<>(0);
-        }
-        Set<String> titles = new LinkedHashSet<>();
-        for (Object[] row : courseRepository.findIdAndTitleByIdIn(courseIds)) {
-            if (row != null && row.length >= 2 && row[1] != null) {
-                String title = row[1].toString().trim().toLowerCase(Locale.ROOT);
-                if (!title.isEmpty()) {
-                    titles.add(title);
+        Set<String> cached = getOrComputeRequestCached("trainerCourseTitles:" + userCacheKey(user), () -> {
+            Set<Long> courseIds = resolveTrainerCourseIds(user);
+            if (courseIds.isEmpty() || courseRepository == null) {
+                return new LinkedHashSet<>(0);
+            }
+            Set<String> titles = new LinkedHashSet<>();
+            for (Object[] row : courseRepository.findIdAndTitleByIdIn(courseIds)) {
+                if (row != null && row.length >= 2 && row[1] != null) {
+                    String title = row[1].toString().trim().toLowerCase(Locale.ROOT);
+                    if (!title.isEmpty()) {
+                        titles.add(title);
+                    }
                 }
             }
+            return titles;
+        });
+        return new LinkedHashSet<>(cached);
+    }
+
+    @NonNull
+    private Map<String, List<String>> loadBatchKeysById(@NonNull Collection<String> batchIds) {
+        if (batchIds.isEmpty()) {
+            return new HashMap<>(0);
         }
-        return titles;
+        Map<String, List<String>> keysById = new HashMap<>(batchIds.size());
+        for (Object[] row : batchRepository.findBatchIdNameTitleByIdIn(batchIds)) {
+            if (row == null || row.length < 3 || row[0] == null) {
+                continue;
+            }
+            String bid = row[0].toString();
+            List<String> keys = new ArrayList<>(3);
+            keys.add(bid.trim().toLowerCase(Locale.ROOT));
+            if (row[1] != null) {
+                String name = row[1].toString().trim().toLowerCase(Locale.ROOT);
+                if (!name.isEmpty()) keys.add(name);
+            }
+            if (row[2] != null) {
+                String title = row[2].toString().trim().toLowerCase(Locale.ROOT);
+                if (!title.isEmpty()) keys.add(title);
+            }
+            keysById.put(bid, keys);
+        }
+        return keysById;
     }
 
     @NonNull
     public TrainerTeachingScope resolveTrainerTeachingScope(@NonNull LmsUserDetails user) {
-        List<TrainerAssignment> active = resolveTrainerActiveAssignments(user);
-        if (active.isEmpty()) {
-            return TrainerTeachingScope.empty();
-        }
-
-        Set<String> batchIds = new LinkedHashSet<>();
-        Set<Long> courseIds = new LinkedHashSet<>();
-        for (TrainerAssignment ta : active) {
-            if (ta.getBatchId() != null && !ta.getBatchId().isBlank()) {
-                batchIds.add(ta.getBatchId().trim());
+        return getOrComputeRequestCached("trainerTeachingScope:" + userCacheKey(user), () -> {
+            List<TrainerAssignment> active = resolveTrainerActiveAssignments(user);
+            if (active.isEmpty()) {
+                return TrainerTeachingScope.empty();
             }
-            if (ta.getCourseId() != null) {
-                courseIds.add(ta.getCourseId());
-            }
-        }
 
-        Map<String, Batch> batchById = new LinkedHashMap<>();
-        if (!batchIds.isEmpty()) {
-            for (Batch batch : batchRepository.findAllById(batchIds)) {
-                if (batch.getId() != null) {
-                    batchById.put(batch.getId(), batch);
+            Set<String> batchIds = new LinkedHashSet<>();
+            Set<Long> courseIds = new LinkedHashSet<>();
+            for (TrainerAssignment ta : active) {
+                if (ta.getBatchId() != null && !ta.getBatchId().isBlank()) {
+                    batchIds.add(ta.getBatchId().trim());
+                }
+                if (ta.getCourseId() != null) {
+                    courseIds.add(ta.getCourseId());
                 }
             }
-        }
 
-        Map<Long, String> titleByCourseId = new HashMap<>();
-        Set<String> courseTitlesLower = new LinkedHashSet<>();
-        if (!courseIds.isEmpty() && courseRepository != null) {
-            for (Object[] row : courseRepository.findIdAndTitleByIdIn(courseIds)) {
-                if (row != null && row.length >= 2 && row[0] != null && row[1] != null) {
-                    Long cid = ((Number) row[0]).longValue();
-                    String titleLower = row[1].toString().trim().toLowerCase(Locale.ROOT);
-                    if (!titleLower.isEmpty()) {
-                        titleByCourseId.put(cid, titleLower);
-                        courseTitlesLower.add(titleLower);
+            Map<String, List<String>> batchKeysById = loadBatchKeysById(batchIds);
+
+            Map<Long, String> titleByCourseId = new HashMap<>();
+            Set<String> courseTitlesLower = new LinkedHashSet<>();
+            if (!courseIds.isEmpty() && courseRepository != null) {
+                for (Object[] row : courseRepository.findIdAndTitleByIdIn(courseIds)) {
+                    if (row != null && row.length >= 2 && row[0] != null && row[1] != null) {
+                        Long cid = ((Number) row[0]).longValue();
+                        String titleLower = row[1].toString().trim().toLowerCase(Locale.ROOT);
+                        if (!titleLower.isEmpty()) {
+                            titleByCourseId.put(cid, titleLower);
+                            courseTitlesLower.add(titleLower);
+                        }
                     }
                 }
             }
-        }
 
-        Set<String> allBatchKeys = new LinkedHashSet<>();
-        Map<String, Set<Long>> courseIdsByBatchKey = new HashMap<>();
-        Map<String, Set<String>> courseTitlesByBatchKey = new HashMap<>();
-        for (TrainerAssignment ta : active) {
-            if (ta.getBatchId() == null || ta.getCourseId() == null) {
-                continue;
-            }
-            Batch batch = batchById.get(ta.getBatchId());
-            List<String> keysForBatch = new ArrayList<>(3);
-            keysForBatch.add(ta.getBatchId().trim().toLowerCase(Locale.ROOT));
-            if (batch != null) {
-                if (batch.getName() != null && !batch.getName().isBlank()) {
-                    keysForBatch.add(batch.getName().trim().toLowerCase(Locale.ROOT));
+            Set<String> allBatchKeys = new LinkedHashSet<>();
+            Map<String, Set<Long>> courseIdsByBatchKey = new HashMap<>();
+            Map<String, Set<String>> courseTitlesByBatchKey = new HashMap<>();
+            for (TrainerAssignment ta : active) {
+                if (ta.getBatchId() == null || ta.getCourseId() == null) {
+                    continue;
                 }
-                if (batch.getTitle() != null && !batch.getTitle().isBlank()) {
-                    keysForBatch.add(batch.getTitle().trim().toLowerCase(Locale.ROOT));
-                }
-            }
-            String titleLower = titleByCourseId.get(ta.getCourseId());
-            for (String key : keysForBatch) {
-                allBatchKeys.add(key);
-                courseIdsByBatchKey.computeIfAbsent(key, k -> new LinkedHashSet<>()).add(ta.getCourseId());
-                if (titleLower != null) {
-                    courseTitlesByBatchKey.computeIfAbsent(key, k -> new LinkedHashSet<>()).add(titleLower);
+                List<String> keysForBatch = batchKeysById.getOrDefault(
+                        ta.getBatchId(),
+                        List.of(ta.getBatchId().trim().toLowerCase(Locale.ROOT)));
+                String titleLower = titleByCourseId.get(ta.getCourseId());
+                for (String key : keysForBatch) {
+                    allBatchKeys.add(key);
+                    courseIdsByBatchKey.computeIfAbsent(key, k -> new LinkedHashSet<>()).add(ta.getCourseId());
+                    if (titleLower != null) {
+                        courseTitlesByBatchKey.computeIfAbsent(key, k -> new LinkedHashSet<>()).add(titleLower);
+                    }
                 }
             }
-        }
 
-        return new TrainerTeachingScope(
-                Collections.unmodifiableSet(batchIds),
-                Collections.unmodifiableSet(courseIds),
-                Collections.unmodifiableSet(courseTitlesLower),
-                Collections.unmodifiableSet(allBatchKeys),
-                courseIdsByBatchKey,
-                courseTitlesByBatchKey
-        );
+            return new TrainerTeachingScope(
+                    Collections.unmodifiableSet(batchIds),
+                    Collections.unmodifiableSet(courseIds),
+                    Collections.unmodifiableSet(courseTitlesLower),
+                    Collections.unmodifiableSet(allBatchKeys),
+                    courseIdsByBatchKey,
+                    courseTitlesByBatchKey
+            );
+        });
+    }
+
+    @NonNull
+    public TrainerCourseStudentAccess resolveTrainerCourseStudentAccess(@NonNull LmsUserDetails user) {
+        return getOrComputeRequestCached("trainerCourseStudentAccess:" + userCacheKey(user), () -> {
+            List<TrainerAssignment> active = resolveTrainerActiveAssignments(user);
+            if (active.isEmpty()) {
+                return TrainerCourseStudentAccess.empty();
+            }
+
+            Set<String> batchIds = new LinkedHashSet<>();
+            Set<Long> courseIds = new LinkedHashSet<>();
+            for (TrainerAssignment ta : active) {
+                if (ta.getBatchId() != null && !ta.getBatchId().isBlank()) {
+                    batchIds.add(ta.getBatchId().trim());
+                }
+                if (ta.getCourseId() != null) {
+                    courseIds.add(ta.getCourseId());
+                }
+            }
+
+            Map<String, List<String>> batchKeysById = loadBatchKeysById(batchIds);
+            Map<String, Set<String>> studentIdsByBatchId = new HashMap<>(batchIds.size());
+            if (!batchIds.isEmpty()) {
+                for (Object[] pair : batchRepository.findBatchStudentPairsByBatchIdIn(batchIds)) {
+                    if (pair != null && pair.length >= 2 && pair[0] != null && pair[1] != null) {
+                        studentIdsByBatchId
+                                .computeIfAbsent(pair[0].toString(), k -> new LinkedHashSet<>())
+                                .add(pair[1].toString());
+                    }
+                }
+            }
+
+            Map<Long, String> titleByCourseId = new HashMap<>();
+            Set<String> courseTitlesLower = new LinkedHashSet<>();
+            if (!courseIds.isEmpty() && courseRepository != null) {
+                for (Object[] row : courseRepository.findIdAndTitleByIdIn(courseIds)) {
+                    if (row != null && row.length >= 2 && row[0] != null && row[1] != null) {
+                        Long cid = ((Number) row[0]).longValue();
+                        String titleLower = row[1].toString().trim().toLowerCase(Locale.ROOT);
+                        if (!titleLower.isEmpty()) {
+                            titleByCourseId.put(cid, titleLower);
+                            courseTitlesLower.add(titleLower);
+                        }
+                    }
+                }
+            }
+
+            Map<Long, Set<String>> enrolledByCourse = (!courseIds.isEmpty() && trainerAssignmentService != null)
+                    ? trainerAssignmentService.loadEnrolledLearnersByCourse(courseIds)
+                    : Map.of();
+
+            Set<String> allBatchKeys = new LinkedHashSet<>();
+            Map<String, Set<Long>> courseIdsByBatchKey = new HashMap<>();
+            Map<String, Set<String>> courseTitlesByBatchKey = new HashMap<>();
+            Set<String> allAllowedStudentIds = new LinkedHashSet<>();
+            Map<Long, Set<String>> studentIdsByCourseId = new HashMap<>();
+            Map<String, Set<String>> studentIdsByCourseTitleLower = new HashMap<>();
+
+            for (TrainerAssignment ta : active) {
+                if (ta.getBatchId() == null || ta.getCourseId() == null) {
+                    continue;
+                }
+                Long cid = ta.getCourseId();
+                List<String> keysForBatch = batchKeysById.getOrDefault(
+                        ta.getBatchId(),
+                        List.of(ta.getBatchId().trim().toLowerCase(Locale.ROOT)));
+                String titleLower = titleByCourseId.get(cid);
+                for (String key : keysForBatch) {
+                    allBatchKeys.add(key);
+                    courseIdsByBatchKey.computeIfAbsent(key, k -> new LinkedHashSet<>()).add(cid);
+                    if (titleLower != null) {
+                        courseTitlesByBatchKey.computeIfAbsent(key, k -> new LinkedHashSet<>()).add(titleLower);
+                    }
+                }
+
+                Set<String> batchStudentIds = studentIdsByBatchId.get(ta.getBatchId());
+                if (batchStudentIds != null && !batchStudentIds.isEmpty()) {
+                    Set<String> enrolledInCourse = enrolledByCourse.getOrDefault(cid, Set.of());
+                    if (!enrolledInCourse.isEmpty()) {
+                        Set<String> courseStudents = studentIdsByCourseId.computeIfAbsent(cid, k -> new LinkedHashSet<>());
+                        Set<String> titleStudents = titleLower != null
+                                ? studentIdsByCourseTitleLower.computeIfAbsent(titleLower, k -> new LinkedHashSet<>())
+                                : null;
+                        for (String sid : batchStudentIds) {
+                            if (sid != null && enrolledInCourse.contains(sid)) {
+                                allAllowedStudentIds.add(sid);
+                                courseStudents.add(sid);
+                                if (titleStudents != null) {
+                                    titleStudents.add(sid);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            TrainerTeachingScope teachingScope = new TrainerTeachingScope(
+                    Collections.unmodifiableSet(batchIds),
+                    Collections.unmodifiableSet(courseIds),
+                    Collections.unmodifiableSet(courseTitlesLower),
+                    Collections.unmodifiableSet(allBatchKeys),
+                    courseIdsByBatchKey,
+                    courseTitlesByBatchKey
+            );
+
+            return new TrainerCourseStudentAccess(
+                    teachingScope,
+                    new LinkedHashSet<>(allAllowedStudentIds),
+                    studentIdsByCourseId,
+                    studentIdsByCourseTitleLower
+            );
+        });
     }
 
     @NonNull
@@ -330,54 +516,71 @@ public class StudentAccessResolver {
 
     @NonNull
     public Set<String> resolveStudentBatchKeys(@NonNull Set<String> ownIds, @Nullable String legacyBatchName) {
-        Set<String> keys = new LinkedHashSet<>();
-        if (!ownIds.isEmpty()) {
-            for (Batch batch : batchRepository.findBatchesContainingAnyStudent(ownIds)) {
-                addBatchKeys(keys, batch);
-            }
-        }
-        if (legacyBatchName != null && !legacyBatchName.isBlank()
-                && !"Unassigned".equalsIgnoreCase(legacyBatchName.trim())) {
-            for (String token : legacyBatchName.split(",")) {
-                String trimmed = token.trim().toLowerCase(Locale.ROOT);
-                if (!trimmed.isEmpty()) {
-                    keys.add(trimmed);
+        String keySuffix = String.join(",", ownIds) + "|" + (legacyBatchName != null ? legacyBatchName : "");
+        Set<String> cached = getOrComputeRequestCached("studentBatchKeys:" + keySuffix, () -> {
+            Set<String> keys = new LinkedHashSet<>();
+            if (!ownIds.isEmpty()) {
+                for (Object[] row : batchRepository.findBatchSummariesByStudentIdIn(ownIds)) {
+                    if (row != null && row.length >= 3) {
+                        if (row[1] != null && !row[1].toString().isBlank()) {
+                            keys.add(row[1].toString().trim().toLowerCase(Locale.ROOT));
+                        }
+                        if (row[2] != null && !row[2].toString().isBlank()) {
+                            keys.add(row[2].toString().trim().toLowerCase(Locale.ROOT));
+                        }
+                    }
                 }
             }
-        }
-        return keys;
+            if (legacyBatchName != null && !legacyBatchName.isBlank()
+                    && !"Unassigned".equalsIgnoreCase(legacyBatchName.trim())) {
+                for (String token : legacyBatchName.split(",")) {
+                    String trimmed = token.trim().toLowerCase(Locale.ROOT);
+                    if (!trimmed.isEmpty()) {
+                        keys.add(trimmed);
+                    }
+                }
+            }
+            return keys;
+        });
+        return new LinkedHashSet<>(cached);
     }
 
     @NonNull
     public Set<Long> resolveStudentEnrolledCourseIds(@NonNull Set<String> ownIds) {
-        if (ownIds.isEmpty() || courseEnrolmentRepository == null) {
-            return new LinkedHashSet<>(0);
-        }
-        Set<Long> courseIds = new LinkedHashSet<>();
-        for (CourseEnrolment enrolment : courseEnrolmentRepository.findByLearnerIdInAndActiveTrue(ownIds)) {
-            if (enrolment.getCourseId() != null) {
-                courseIds.add(enrolment.getCourseId());
+        Set<Long> cached = getOrComputeRequestCached("studentCourseIds:" + String.join(",", ownIds), () -> {
+            if (ownIds.isEmpty() || courseEnrolmentRepository == null) {
+                return new LinkedHashSet<>(0);
             }
-        }
-        return courseIds;
+            Set<Long> courseIds = new LinkedHashSet<>();
+            for (CourseEnrolment enrolment : courseEnrolmentRepository.findByLearnerIdInAndActiveTrue(ownIds)) {
+                if (enrolment.getCourseId() != null) {
+                    courseIds.add(enrolment.getCourseId());
+                }
+            }
+            return courseIds;
+        });
+        return new LinkedHashSet<>(cached);
     }
 
     @NonNull
     public Set<String> resolveStudentEnrolledCourseTitlesLower(@NonNull Set<String> ownIds) {
-        Set<Long> enrolledIds = resolveStudentEnrolledCourseIds(ownIds);
-        if (enrolledIds.isEmpty() || courseRepository == null) {
-            return new LinkedHashSet<>(0);
-        }
-        Set<String> titles = new LinkedHashSet<>();
-        for (Object[] row : courseRepository.findIdAndTitleByIdIn(enrolledIds)) {
-            if (row != null && row.length >= 2 && row[1] != null) {
-                String title = row[1].toString().trim().toLowerCase(Locale.ROOT);
-                if (!title.isEmpty()) {
-                    titles.add(title);
+        Set<String> cached = getOrComputeRequestCached("studentCourseTitles:" + String.join(",", ownIds), () -> {
+            Set<Long> enrolledIds = resolveStudentEnrolledCourseIds(ownIds);
+            if (enrolledIds.isEmpty() || courseRepository == null) {
+                return new LinkedHashSet<>(0);
+            }
+            Set<String> titles = new LinkedHashSet<>();
+            for (Object[] row : courseRepository.findIdAndTitleByIdIn(enrolledIds)) {
+                if (row != null && row.length >= 2 && row[1] != null) {
+                    String title = row[1].toString().trim().toLowerCase(Locale.ROOT);
+                    if (!title.isEmpty()) {
+                        titles.add(title);
+                    }
                 }
             }
-        }
-        return titles;
+            return titles;
+        });
+        return new LinkedHashSet<>(cached);
     }
 
     @Nullable
@@ -463,6 +666,13 @@ public class StudentAccessResolver {
                     && courseTitlesLower.contains(courseTitle.trim().toLowerCase(Locale.ROOT));
         }
 
+        public boolean teachesBatch(@Nullable String batchKey) {
+            if (batchKey == null || batchKey.isBlank()) {
+                return false;
+            }
+            return allBatchKeysLower.contains(batchKey.trim().toLowerCase(Locale.ROOT));
+        }
+
         public boolean teachesBatchAndCourse(
                 @Nullable String batchKey,
                 @Nullable Long courseId,
@@ -483,6 +693,41 @@ public class StudentAccessResolver {
                         .contains(courseTitle.trim().toLowerCase(Locale.ROOT));
             }
             return false;
+        }
+    }
+
+    public record TrainerCourseStudentAccess(
+            @NonNull TrainerTeachingScope teachingScope,
+            @NonNull Set<String> allAllowedStudentIds,
+            @NonNull Map<Long, Set<String>> studentIdsByCourseId,
+            @NonNull Map<String, Set<String>> studentIdsByCourseTitleLower
+    ) {
+        @NonNull
+        public static TrainerCourseStudentAccess empty() {
+            return new TrainerCourseStudentAccess(
+                    TrainerTeachingScope.empty(),
+                    new LinkedHashSet<>(0),
+                    new HashMap<>(0),
+                    new HashMap<>(0));
+        }
+
+        public boolean canAccessStudentForCourse(
+                @Nullable String studentId,
+                @Nullable Long courseId,
+                @Nullable String courseTitle) {
+            if (studentId == null || studentId.isBlank()) {
+                return false;
+            }
+            String trimmedStudentId = studentId.trim();
+            if (courseId != null) {
+                return studentIdsByCourseId.getOrDefault(courseId, Set.of()).contains(trimmedStudentId);
+            }
+            if (courseTitle != null && !courseTitle.isBlank()) {
+                return studentIdsByCourseTitleLower
+                        .getOrDefault(courseTitle.trim().toLowerCase(Locale.ROOT), Set.of())
+                        .contains(trimmedStudentId);
+            }
+            return allAllowedStudentIds.contains(trimmedStudentId);
         }
     }
 

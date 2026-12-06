@@ -21,5 +21,9 @@ public record StudentCourseProgressDto(
         Long resumeModuleId,
         Long resumeSubModuleId,
         boolean directAssigned,
-        String source
+        String source,
+        String trainerId,
+        String trainerName,
+        String trainerEmail,
+        boolean trainerConflict
 ) {}

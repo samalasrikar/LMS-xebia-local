@@ -36,6 +36,11 @@ const eventService = {
     return response.data.data;
   },
 
+  getMyRegistrationStatus: async (eventId, config) => {
+    const response = await api.get(`/events/${eventId}/my-registration`, config);
+    return Boolean(response.data?.data?.registered);
+  },
+
   uploadImage: async (file, config) => {
     const formData = new FormData();
     formData.append("file", file);

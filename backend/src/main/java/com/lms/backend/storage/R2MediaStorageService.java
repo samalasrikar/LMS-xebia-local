@@ -2,6 +2,10 @@ package com.lms.backend.storage;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.time.Duration;
 import java.util.Optional;
 
@@ -23,6 +27,7 @@ import com.lms.backend.storage.MediaStorageModels.StoredMediaResult;
 
 import software.amazon.awssdk.core.exception.SdkException;
 import software.amazon.awssdk.core.sync.RequestBody;
+import software.amazon.awssdk.http.ContentStreamProvider;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.HeadObjectRequest;
@@ -81,24 +86,34 @@ public class R2MediaStorageService implements MediaStorageService, DisposableBea
             @NonNull String contentType) throws IOException {
         String bucket = requireBucket();
         String objectKey = buildObjectKey(filename);
-        try {
+        // Spool to a temp file so AWS SDK single-chunk SigV4 hashing, checksums, and retries can
+        // re-read non-markable servlet streams (e.g. Tomcat ChannelInputStream) without 128KB limits or heap bloat.
+        Path tempFile = Files.createTempFile("lms-r2-upload-", ".tmp");
+        try (TempFileStreamProvider streamProvider = new TempFileStreamProvider(tempFile)) {
+            Files.copy(content, tempFile, StandardCopyOption.REPLACE_EXISTING);
+            long resolvedLength = Files.size(tempFile);
             PutObjectRequest putRequest = PutObjectRequest.builder()
                     .bucket(bucket)
                     .key(objectKey)
                     .contentType(contentType)
-                    .contentLength(contentLength)
+                    .contentLength(resolvedLength)
                     .build();
-            s3Client.putObject(putRequest, RequestBody.fromInputStream(content, contentLength));
+            s3Client.putObject(putRequest, RequestBody.fromContentProvider(streamProvider, resolvedLength, contentType));
             return new StoredMediaResult(
                     filename,
                     "/uploads/" + filename,
                     objectKey,
                     contentType,
-                    contentLength,
+                    resolvedLength,
                     getProviderName());
+        } catch (UncheckedIOException ex) {
+            IOException cause = ex.getCause();
+            throw cause != null ? cause : new IOException("Failed to read staged upload stream", ex);
         } catch (SdkException ex) {
             log.error("Failed to store object '{}' in Cloudflare R2 bucket '{}'", objectKey, bucket, ex);
             throw new MediaStorageException("Failed to store media object in Cloudflare R2", ex);
+        } finally {
+            streamProviderDeleteQuietly(tempFile);
         }
     }
 
@@ -295,6 +310,57 @@ public class R2MediaStorageService implements MediaStorageService, DisposableBea
             throw new IllegalStateException("Cloudflare R2 bucket name must be configured");
         }
         return bucket;
+    }
+
+    private static void streamProviderDeleteQuietly(@Nullable Path tempFile) {
+        if (tempFile == null) {
+            return;
+        }
+        try {
+            Files.deleteIfExists(tempFile);
+        } catch (IOException ex) {
+            log.warn("Failed to delete temporary R2 upload staging file '{}'", tempFile, ex);
+        }
+    }
+
+    private static final class TempFileStreamProvider implements ContentStreamProvider, AutoCloseable {
+
+        private final Path filePath;
+        @Nullable
+        private InputStream currentStream;
+
+        private TempFileStreamProvider(Path filePath) {
+            this.filePath = filePath;
+        }
+
+        @Override
+        public InputStream newStream() {
+            closeCurrentStreamQuietly();
+            try {
+                InputStream opened = Files.newInputStream(filePath);
+                this.currentStream = opened;
+                return opened;
+            } catch (IOException ex) {
+                throw new UncheckedIOException(ex);
+            }
+        }
+
+        @Override
+        public void close() {
+            closeCurrentStreamQuietly();
+        }
+
+        private void closeCurrentStreamQuietly() {
+            InputStream stream = this.currentStream;
+            this.currentStream = null;
+            if (stream != null) {
+                try {
+                    stream.close();
+                } catch (IOException ignored) {
+                    // Best-effort stream close before temporary staging file removal.
+                }
+            }
+        }
     }
 
     private static final class R2ObjectResource extends AbstractResource {

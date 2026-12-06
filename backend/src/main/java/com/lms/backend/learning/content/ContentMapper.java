@@ -22,6 +22,9 @@ public class ContentMapper {
         content.setPdfUrl(request.getPdfUrl());
         content.setBlockType(request.getBlockType());
         content.setImageUrl(request.getImageUrl());
+        if (request.getSortOrder() != null) {
+            content.setSortOrder(request.getSortOrder());
+        }
         content.setSubModule(subModule);
 
         return content;
@@ -33,7 +36,7 @@ public class ContentMapper {
             return null;
         }
 
-        return new ContentResponse(
+        ContentResponse response = new ContentResponse(
                 content.getId(),
                 content.getTitle(),
                 content.getContent(),
@@ -44,6 +47,9 @@ public class ContentMapper {
                 content.getSubModule().getId(),
                 content.getSubModule().getTitle()
         );
+        response.setSortOrder(content.getSortOrder());
+        response.setVersion(content.getVersion());
+        return response;
     }
 
     public void updateEntity(
@@ -57,6 +63,9 @@ public class ContentMapper {
         content.setPdfUrl(request.getPdfUrl());
         content.setBlockType(request.getBlockType());
         content.setImageUrl(request.getImageUrl());
+        if (request.getSortOrder() != null) {
+            content.setSortOrder(request.getSortOrder());
+        }
         content.setSubModule(subModule);
     }
 }

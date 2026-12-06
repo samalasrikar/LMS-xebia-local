@@ -11,6 +11,8 @@ public class ContentResponse {
     private String imageUrl;
     private Long subModuleId;
     private String subModuleTitle;
+    private Integer sortOrder;
+    private Long version;
 
     public ContentResponse() {}
 
@@ -62,4 +64,10 @@ public class ContentResponse {
 
     public String getSubModuleTitle() { return subModuleTitle; }
     public void setSubModuleTitle(String subModuleTitle) { this.subModuleTitle = subModuleTitle; }
+
+    public Integer getSortOrder() { return sortOrder; }
+    public void setSortOrder(Integer sortOrder) { this.sortOrder = sortOrder; }
+
+    public Long getVersion() { return version; }
+    public void setVersion(Long version) { this.version = version; }
 }

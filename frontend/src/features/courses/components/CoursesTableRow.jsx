@@ -141,7 +141,7 @@ export default function CoursesTableRow({
       {/* Actions dropdown */}
       <td className="px-3.5 py-3">
         <div className="relative flex items-center justify-center">
-          <DropdownMenu open={isOpen} onOpenChange={(open) => onOpenDropdown(open ? course.id : null)}>
+          <DropdownMenu modal={false} open={isOpen} onOpenChange={(open) => onOpenDropdown(open ? course.id : null)}>
             <DropdownMenuTrigger asChild>
               <button
                 className="w-[26px] h-[26px] rounded-[4px] bg-slate-100 border border-slate-200 flex items-center justify-center hover:bg-slate-200 transition-colors focus:outline-hidden"

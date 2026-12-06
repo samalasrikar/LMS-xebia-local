@@ -22,6 +22,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.lms.backend.enrolment.EnrolmentService;
 import com.lms.backend.exception.ResourceAlreadyExistsException;
 import com.lms.backend.exception.ResourceNotFoundException;
+import com.lms.backend.learning.CurriculumAccessGuard;
 import com.lms.backend.learning.CurriculumVisibilityUtils;
 import com.lms.backend.learning.course.CourseRepository;
 import com.lms.backend.learning.module.Module;
@@ -41,10 +42,16 @@ public class SubModuleService {
     private final SubModuleMapper mapper;
     private final ObjectProvider<CourseRepository> courseRepositoryProvider;
     private ObjectProvider<EnrolmentService> enrolmentServiceProvider;
+    private ObjectProvider<CurriculumAccessGuard> curriculumAccessGuardProvider;
 
     @Autowired(required = false)
     public void setEnrolmentServiceProvider(ObjectProvider<EnrolmentService> enrolmentServiceProvider) {
         this.enrolmentServiceProvider = enrolmentServiceProvider;
+    }
+
+    @Autowired(required = false)
+    public void setCurriculumAccessGuardProvider(ObjectProvider<CurriculumAccessGuard> curriculumAccessGuardProvider) {
+        this.curriculumAccessGuardProvider = curriculumAccessGuardProvider;
     }
 
     public SubModuleService(
@@ -75,7 +82,7 @@ public class SubModuleService {
                 ? enrolmentService.resolveRestrictedCourseIdsForCurrentUser()
                 : Optional.empty();
 
-        return repository.findAll()
+        return repository.findAllWithHierarchy()
                 .stream()
                 .filter(this::isVisibleToCurrentUser)
                 .filter(sm -> {
@@ -136,6 +143,13 @@ public class SubModuleService {
         Long previousCourseId = resolveCourseId(existing.getModule());
         verifyTrainerCanEditCourseContent(previousCourseId);
 
+        CurriculumAccessGuard guard = curriculumAccessGuardProvider != null
+                ? curriculumAccessGuardProvider.getIfAvailable()
+                : null;
+        if (guard != null) {
+            guard.validateExpectedVersion(existing.getVersion(), request.getVersion(), "submodule");
+        }
+
         Module module = moduleRepository.findById(Objects.requireNonNull(request.getModuleId()))
                 .orElseThrow(() -> new ResourceNotFoundException("Module not found"));
         verifyTrainerCanEditCourseContent(resolveCourseId(module));
@@ -182,11 +196,18 @@ public class SubModuleService {
         }
 
         Map<Long, SubModule> subModulesById = new HashMap<>(subModuleIds.size() * 2);
-        for (SubModule subModule : repository.findAllById(subModuleIds)) {
+        Set<Long> courseIdsToVerify = new LinkedHashSet<>();
+        for (SubModule subModule : repository.findWithHierarchyByIdIn(subModuleIds)) {
             if (subModule.getId() != null) {
-                verifyTrainerCanEditCourseContent(resolveCourseId(subModule.getModule()));
+                courseIdsToVerify.add(resolveCourseId(subModule.getModule()));
                 subModulesById.put(subModule.getId(), subModule);
             }
+        }
+        if (subModulesById.size() != subModuleIds.size()) {
+            throw new ResourceNotFoundException("One or more referenced submodules were not found");
+        }
+        for (Long cid : courseIdsToVerify) {
+            verifyTrainerCanEditCourseContent(cid);
         }
 
         List<SubModule> toSave = new ArrayList<>(subModulesById.size());
@@ -222,6 +243,13 @@ public class SubModuleService {
     }
 
     private void verifyTrainerCanEditCourseContent(Long courseId) {
+        CurriculumAccessGuard guard = curriculumAccessGuardProvider != null
+                ? curriculumAccessGuardProvider.getIfAvailable()
+                : null;
+        if (guard != null) {
+            guard.verifyCanEditCourseContent(courseId);
+            return;
+        }
         if (!AuthContextUtils.isTrainer()) {
             return;
         }

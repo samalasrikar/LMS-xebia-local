@@ -1,13 +1,13 @@
 import React from "react";
-import { AlertCircle } from "lucide-react";
+import { AlertCircle, ChevronLeft, ChevronRight } from "lucide-react";
 import { Button } from "@/shared/components/ui/button";
 import { Spinner } from "@/shared/components/ui/spinner";
 import { cn } from "@/lib/utils";
 
 /**
- * Shared compact action bar for creation and editing forms.
- * Provides consistent Cancel, optional Save Draft, and primary Save/Create buttons
- * with unsaved status indicator and duplicate-submit protection.
+ * Shared compact action bar for creation, editing, and multi-section step forms.
+ * Supports single-section mode (Cancel + optional Draft + Submit) and multi-step mode
+ * (First: Cancel + Next; Intermediate: Cancel + Previous + Next; Final: Cancel + Previous + Draft/Submit).
  */
 export default function FormActionBar({
   isDirty = false,
@@ -17,6 +17,11 @@ export default function FormActionBar({
   validationErrorCount = 0,
   onCancel,
   cancelLabel = "Cancel",
+  onPrevious,
+  previousLabel = "Previous",
+  onNext,
+  nextLabel = "Next",
+  showSubmit = true,
   onSaveDraft,
   draftLabel = "Save Draft",
   submitLabel = "Save Changes",
@@ -75,27 +80,56 @@ export default function FormActionBar({
           {cancelLabel}
         </Button>
 
-        {onSaveDraft && (
+        {typeof onPrevious === "function" && (
           <Button
             type="button"
             variant="outline"
-            onClick={onSaveDraft}
-            disabled={isLocked}
-            className="h-9 px-4 text-[12.5px] font-semibold border-[#6C1D5F]/35 text-[#6C1D5F] hover:bg-[#6C1D5F]/5 cursor-pointer"
+            onClick={onPrevious}
+            disabled={submitting}
+            className="h-9 px-4 text-[12.5px] font-semibold border-slate-200 text-slate-700 hover:bg-slate-50 cursor-pointer"
           >
-            {draftLabel}
+            <ChevronLeft size={14} className="mr-1 -ml-0.5" />
+            <span>{previousLabel}</span>
           </Button>
         )}
 
-        <Button
-          type={submitType}
-          onClick={submitType === "button" ? onSubmit : undefined}
-          disabled={isLocked}
-          className="h-9 px-5 text-[12.5px] font-bold bg-[#6C1D5F] hover:bg-[#4A1E47] text-white shadow-sm shadow-[#6C1D5F]/15 cursor-pointer"
-        >
-          {submitting && <Spinner className="w-3.5 h-3.5 text-white mr-1.5" />}
-          <span>{submitting ? submittingLabel : submitLabel}</span>
-        </Button>
+        {showSubmit ? (
+          <>
+            {onSaveDraft && (
+              <Button
+                type="button"
+                variant="outline"
+                onClick={onSaveDraft}
+                disabled={isLocked}
+                className="h-9 px-4 text-[12.5px] font-semibold border-[#6C1D5F]/35 text-[#6C1D5F] hover:bg-[#6C1D5F]/5 cursor-pointer"
+              >
+                {draftLabel}
+              </Button>
+            )}
+
+            <Button
+              type={submitType}
+              onClick={submitType === "button" ? onSubmit : undefined}
+              disabled={isLocked}
+              className="h-9 px-5 text-[12.5px] font-bold bg-[#6C1D5F] hover:bg-[#4A1E47] text-white shadow-sm shadow-[#6C1D5F]/15 cursor-pointer"
+            >
+              {submitting && <Spinner className="w-3.5 h-3.5 text-white mr-1.5" />}
+              <span>{submitting ? submittingLabel : submitLabel}</span>
+            </Button>
+          </>
+        ) : (
+          typeof onNext === "function" && (
+            <Button
+              type="button"
+              onClick={onNext}
+              disabled={isLocked}
+              className="h-9 px-5 text-[12.5px] font-bold bg-[#6C1D5F] hover:bg-[#4A1E47] text-white shadow-sm shadow-[#6C1D5F]/15 cursor-pointer"
+            >
+              <span>{nextLabel}</span>
+              <ChevronRight size={14} className="ml-1 -mr-0.5" />
+            </Button>
+          )
+        )}
       </div>
     </div>
   );

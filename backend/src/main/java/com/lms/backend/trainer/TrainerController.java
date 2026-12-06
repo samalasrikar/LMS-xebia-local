@@ -6,6 +6,7 @@ import com.lms.backend.security.dto.AccountStatusRequest;
 import com.lms.backend.student.dto.PasswordResetResponse;
 import com.lms.backend.trainer.dto.TrainerAssignmentDtos.BatchCourseAssignmentUpdateRequest;
 import com.lms.backend.trainer.dto.TrainerAssignmentDtos.CourseContentPermissionRequest;
+import com.lms.backend.trainer.dto.TrainerAssignmentDtos.TrainerAssignmentConflictsResponse;
 import com.lms.backend.trainer.dto.TrainerAssignmentDtos.TrainerAssignmentsBulkUpdateRequest;
 import com.lms.backend.trainer.dto.TrainerAssignmentDtos.TrainerAssignmentsWorkspaceResponse;
 import com.lms.backend.trainer.dto.TrainerRequest;
@@ -61,6 +62,12 @@ public class TrainerController {
     @GetMapping("/stats")
     public ApiResponse<Map<String, Object>> getTrainerStats() {
         return new ApiResponse<>(trainerService.getTrainerStats());
+    }
+
+    @GetMapping("/assignment-conflicts")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<ApiResponse<TrainerAssignmentConflictsResponse>> getAssignmentConflicts() {
+        return ResponseEntity.ok(new ApiResponse<>(trainerAssignmentService.getAssignmentConflicts()));
     }
 
     @GetMapping("/{id}")

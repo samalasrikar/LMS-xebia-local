@@ -108,6 +108,18 @@ public class GlobalExceptionHandler {
                 ));
     }
 
+    @ExceptionHandler({
+            org.springframework.orm.ObjectOptimisticLockingFailureException.class,
+            org.springframework.dao.OptimisticLockingFailureException.class
+    })
+    public ResponseEntity<ApiResponse<Object>> handleOptimisticLock(Exception ex) {
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(ResponseBuilder.error(
+                        "Curriculum content was modified concurrently by another user. Refresh and try again.",
+                        HttpStatus.CONFLICT.value()
+                ));
+    }
+
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ApiResponse<Object>> handleException(
             Exception ex) {

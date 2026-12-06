@@ -1,13 +1,28 @@
-import React, { useState, useEffect, useMemo, useCallback } from "react";
-import { useNavigate } from "react-router-dom";
+import React, { useState, useMemo, useCallback } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import {
   Search, Plus, FileSpreadsheet, Eye, Edit2, Trash2,
-  HelpCircle, Award, BookOpen, Layers, CheckCircle2, ChevronRight, Download
+  HelpCircle, Award, BookOpen, Layers, CheckCircle2
 } from "lucide-react";
 import AppLayout from "@/app/layouts/AppLayout";
 import DeleteDialog from "@/shared/components/DeleteDialog";
+import ActionMenu from "@/shared/components/ui/action-menu";
+import { Skeleton } from "@/shared/components/ui/skeleton";
+import {
+  StatsRowSkeleton,
+  TableSkeleton,
+  QueryErrorState,
+  RefreshingPill,
+} from "@/shared/components/ui/data-states";
+import {
+  useQuizzesQuery,
+  useQuizStatsQuery,
+  useCoursesQuery,
+  useBatchesQuery,
+  useStudentsAllQuery,
+} from "@/shared/hooks/usePortalQueries";
+import { publishDataSync } from "@/shared/utils/dataSync";
 import quizService from "../../services/quizService";
-import assignmentService from "@/features/assessments/assignments/services/assignmentService";
 
 import { Button } from "@/shared/components/ui/button";
 import { Input } from "@/shared/components/ui/input";
@@ -36,76 +51,146 @@ import ViewResultsModal from "../../components/trainer/ViewResultsModal";
 
 export default function QuizDashboard() {
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
 
-  const [quizzes, setQuizzes] = useState([]);
-  const [courses, setCourses] = useState([]);
-  const [batches, setBatches] = useState([]);
+  // URL-synced search & filter state
+  const searchTerm = searchParams.get("q") || "";
+  const selectedCourse = searchParams.get("courseId") || "All Courses";
+  const selectedBatch = searchParams.get("batchId") || "All Batches";
+  const rawTab = searchParams.get("tab") || "All Quizzes";
+  const activeTab = ["All Quizzes", "Published", "Draft", "Archived"].includes(rawTab)
+    ? rawTab
+    : "All Quizzes";
+  const resultsQuizId = searchParams.get("quizId") || null;
 
-  // Search & Filter state
-  const [searchTerm, setSearchTerm] = useState("");
-  const [selectedCourse, setSelectedCourse] = useState("All Courses");
-  const [selectedBatch, setSelectedBatch] = useState("All Batches");
-  const [activeTab, setActiveTab] = useState("All Quizzes"); // All Quizzes, Published, Draft, Archived
+  const quizzesQuery = useQuizzesQuery();
+  const quizStatsQuery = useQuizStatsQuery();
+  const coursesQuery = useCoursesQuery();
+  const batchesQuery = useBatchesQuery();
+  const studentsQuery = useStudentsAllQuery({ enabled: selectedBatch !== "All Batches" });
 
-  // Modals state
+  const quizzes = useMemo(() => quizzesQuery.data ?? [], [quizzesQuery.data]);
+  const courses = useMemo(() => coursesQuery.data ?? [], [coursesQuery.data]);
+  const batches = useMemo(() => batchesQuery.data ?? [], [batchesQuery.data]);
+  const students = useMemo(() => studentsQuery.data ?? [], [studentsQuery.data]);
+
+  const isInitialLoading = quizzesQuery.isPending && quizzesQuery.data === undefined;
+  const isStatsLoading = quizStatsQuery.isPending && quizStatsQuery.data === undefined;
+  const isRefreshing = (quizzesQuery.isFetching || quizStatsQuery.isFetching) && !isInitialLoading;
+  const hasFatalError = quizzesQuery.isError && quizzesQuery.data === undefined;
+
+  const updateFilters = useCallback(
+    (updates, options = { replace: false }) => {
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          Object.entries(updates).forEach(([key, value]) => {
+            if (
+              value == null ||
+              value === "" ||
+              value === "All Courses" ||
+              value === "All Batches" ||
+              (key === "tab" && value === "All Quizzes")
+            ) {
+              next.delete(key);
+            } else {
+              next.set(key, String(value));
+            }
+          });
+          return next;
+        },
+        options
+      );
+    },
+    [setSearchParams]
+  );
+
+  // Create / Edit modal state
   const [isCreateOpen, setIsCreateOpen] = useState(false);
-  const [isResultsOpen, setIsResultsOpen] = useState(false);
-
-  const [selectedQuizId, setSelectedQuizId] = useState(null);
+  const [editingQuizId, setEditingQuizId] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
-  const [statsData, setStatsData] = useState({ total: 0, published: 0, drafts: 0, imported: 0 });
-  const [avgScorePercent, setAvgScorePercent] = useState("0%");
 
   const fetchDashboardData = useCallback(() => {
-    quizService.getQuizzes().then(data => setQuizzes(data || [])).catch(() => setQuizzes([]));
-    quizService.getQuizStats().then(data => {
-      if (data) {
-        setStatsData({
-          total: data.total,
-          published: data.published,
-          drafts: data.drafts,
-          imported: data.imported
-        });
-        setAvgScorePercent(data.avgScorePercent || "78%");
-      }
-    }).catch(() => { });
-    assignmentService.getCourses().then(data => setCourses(data || [])).catch(() => setCourses([]));
-    assignmentService.getBatches().then(data => setBatches(data || [])).catch(() => setBatches([]));
+    publishDataSync(["quizzes"]);
   }, []);
-
-  useEffect(() => {
-    fetchDashboardData();
-  }, [fetchDashboardData]);
-
-  // Average score and stats are loaded from the backend API.
 
   const handleConfirmDelete = async () => {
     if (deleteTarget) {
       await quizService.deleteQuiz(deleteTarget.id);
+      if (resultsQuizId && String(deleteTarget.id) === String(resultsQuizId)) {
+        updateFilters({ quizId: null }, { replace: true });
+      }
       setDeleteTarget(null);
       fetchDashboardData();
     }
   };
 
-  // Download Sample format directly
-  const handleDownloadSample = () => {
-    navigate("/trainer/quizzes/import");
-  };
+  const batchLookup = useMemo(() => {
+    const map = new Map();
+    batches.forEach((b) => {
+      if (b?.id) map.set(String(b.id).toLowerCase(), b);
+      if (b?.name) map.set(String(b.name).trim().toLowerCase(), b);
+    });
+    return map;
+  }, [batches]);
+
+  const studentBatchByKey = useMemo(() => {
+    const map = new Map();
+    students.forEach((s) => {
+      const bId = s?.batchId ? String(s.batchId) : "";
+      const bName = s?.batch ? String(s.batch) : "";
+      const resolved = bId || bName;
+      if (!resolved) return;
+      if (s?.id) map.set(String(s.id).trim().toLowerCase(), resolved);
+      if (s?.name) map.set(String(s.name).trim().toLowerCase(), resolved);
+    });
+    return map;
+  }, [students]);
 
   // Filter logic
   const filteredQuizzes = useMemo(() => {
     return quizzes.filter(q => {
-      const matchesSearch = q.name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      const matchesSearch =
+        !searchTerm ||
+        q.name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
         q.description?.toLowerCase().includes(searchTerm.toLowerCase());
 
-      const courseObj = courses.find(c => c.id === q.courseId);
+      const courseObj = courses.find(c => String(c.id) === String(q.courseId));
       const courseTitle = courseObj ? courseObj.title : q.course;
 
       const matchesCourse = selectedCourse === "All Courses" ||
-        q.courseId === selectedCourse ||
+        String(q.courseId) === String(selectedCourse) ||
         courseTitle === selectedCourse;
 
-      const matchesBatch = selectedBatch === "All Batches" || q.batch === selectedBatch;
+      let matchesBatch = true;
+      if (selectedBatch !== "All Batches") {
+        const targetBatchObj = batchLookup.get(String(selectedBatch).trim().toLowerCase());
+        const targetBatchId = targetBatchObj?.id ? String(targetBatchObj.id) : String(selectedBatch);
+        const targetBatchName = targetBatchObj?.name ? String(targetBatchObj.name).toLowerCase() : "";
+        if (q.scope === "Entire Course") {
+          const courseIdStr = q.courseId != null ? String(q.courseId) : "";
+          const batchCourseIds = Array.isArray(targetBatchObj?.courseIds)
+            ? targetBatchObj.courseIds.map(String)
+            : [];
+          const batchCourseObjs = Array.isArray(targetBatchObj?.courses)
+            ? targetBatchObj.courses.map((c) => String(c.id))
+            : [];
+          matchesBatch = batchCourseIds.includes(courseIdStr) || batchCourseObjs.includes(courseIdStr);
+        } else {
+          const tokens = String(q.batch || "")
+            .split(",")
+            .map((t) => t.trim())
+            .filter(Boolean);
+          matchesBatch = tokens.some((token) => {
+            const lower = token.toLowerCase();
+            if (lower === targetBatchId.toLowerCase() || (targetBatchName && lower === targetBatchName)) {
+              return true;
+            }
+            const stuBatch = studentBatchByKey.get(lower);
+            return stuBatch ? stuBatch.toLowerCase() === targetBatchId.toLowerCase() : false;
+          });
+        }
+      }
 
       let matchesTab = true;
       if (activeTab === "Published") matchesTab = q.status === "Published";
@@ -114,10 +199,11 @@ export default function QuizDashboard() {
 
       return matchesSearch && matchesCourse && matchesBatch && matchesTab;
     });
-  }, [quizzes, searchTerm, selectedCourse, selectedBatch, activeTab, courses]);
+  }, [quizzes, searchTerm, selectedCourse, selectedBatch, activeTab, courses, batchLookup, studentBatchByKey]);
 
   // Stats loaded from backend
-  const stats = statsData;
+  const stats = quizStatsQuery.data || { total: 0, published: 0, drafts: 0, imported: 0 };
+  const avgScorePercent = quizStatsQuery.data?.avgScorePercent || "0%";
 
   return (
     <AppLayout>
@@ -126,7 +212,10 @@ export default function QuizDashboard() {
         {/* ═══ Page Header ═══ */}
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-6">
           <div>
-            <h1 className="text-3xl font-black text-slate-800 tracking-tight leading-none">Quiz Dashboard</h1>
+            <div className="flex items-center gap-2.5">
+              <h1 className="text-3xl font-black text-slate-800 tracking-tight leading-none">Quiz Dashboard</h1>
+              <RefreshingPill refreshing={isRefreshing} />
+            </div>
             <p className="text-slate-400 text-xs mt-2">Manage and monitor assessment performance across your courses.</p>
           </div>
           <div className="flex flex-wrap gap-2.5">
@@ -140,7 +229,7 @@ export default function QuizDashboard() {
             </Button>
             <Button
               onClick={() => {
-                setSelectedQuizId(null);
+                setEditingQuizId(null);
                 setIsCreateOpen(true);
               }}
               className="bg-[#6C1D5F] hover:bg-[#4A1E47] text-white transition-all text-xs font-bold rounded-lg flex items-center gap-1.5 shadow-sm h-9"
@@ -151,8 +240,23 @@ export default function QuizDashboard() {
           </div>
         </div>
 
-        {/* ═══ Empty State Check ═══ */}
-        {quizzes.length === 0 ? (
+        {/* ═══ Initial Loading / API Error / Empty / Data Differentiation ═══ */}
+        {isInitialLoading ? (
+          <div className="space-y-6">
+            <StatsRowSkeleton count={5} className="grid grid-cols-2 md:grid-cols-5 gap-4" />
+            <TableSkeleton rows={5} columns={6} />
+          </div>
+        ) : hasFatalError ? (
+          <QueryErrorState
+            title="Unable to load quizzes"
+            message="We couldn't fetch quizzes or dashboard statistics from the server. Please retry."
+            retrying={quizzesQuery.isFetching || quizStatsQuery.isFetching}
+            onRetry={() => {
+              quizzesQuery.refetch();
+              quizStatsQuery.refetch();
+            }}
+          />
+        ) : quizzes.length === 0 ? (
           <div className="space-y-8 max-w-4xl mx-auto pt-6">
             {/* Bento empty state card */}
             <div className="bg-white rounded-xl shadow-sm border border-slate-100 flex flex-col md:flex-row items-center p-8 md:p-10 gap-10">
@@ -179,7 +283,7 @@ export default function QuizDashboard() {
                 <div className="flex flex-col sm:flex-row items-center gap-3 w-full">
                   <Button
                     onClick={() => {
-                      setSelectedQuizId(null);
+                      setEditingQuizId(null);
                       setIsCreateOpen(true);
                     }}
                     className="w-full sm:w-auto bg-[#6C1D5F] hover:bg-[#4A1E47] text-white font-bold rounded-lg text-xs flex items-center justify-center gap-1.5 shadow-sm h-10 cursor-pointer"
@@ -235,33 +339,48 @@ export default function QuizDashboard() {
           <>
             {/* Statistics Cards */}
             <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
-              <Card className="bg-white border border-slate-100 shadow-sm hover:shadow-md transition-shadow">
+              <Card
+                onClick={() => updateFilters({ tab: "All Quizzes" })}
+                className="bg-white border border-slate-100 shadow-sm hover:shadow-md transition-shadow cursor-pointer"
+              >
                 <CardContent className="p-5 flex flex-col gap-1.5 w-full">
                   <div className="flex items-center gap-1.5 text-[#6C1D5F]">
                     <HelpCircle size={14} />
                     <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Total Quizzes</p>
                   </div>
-                  <p className="text-slate-800 text-2xl font-black leading-none">{stats.total}</p>
+                  <p className="text-slate-800 text-2xl font-black leading-none">
+                    {isStatsLoading ? <Skeleton className="h-6 w-10" /> : stats.total}
+                  </p>
                 </CardContent>
               </Card>
 
-              <Card className="bg-white border border-slate-100 shadow-sm hover:shadow-md transition-shadow">
+              <Card
+                onClick={() => updateFilters({ tab: "Published" })}
+                className="bg-white border border-slate-100 shadow-sm hover:shadow-md transition-shadow cursor-pointer"
+              >
                 <CardContent className="p-5 flex flex-col gap-1.5 w-full">
                   <div className="flex items-center gap-1.5 text-emerald-600">
                     <CheckCircle2 size={14} />
                     <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Published</p>
                   </div>
-                  <p className="text-slate-800 text-2xl font-black leading-none">{stats.published}</p>
+                  <p className="text-slate-800 text-2xl font-black leading-none">
+                    {isStatsLoading ? <Skeleton className="h-6 w-10" /> : stats.published}
+                  </p>
                 </CardContent>
               </Card>
 
-              <Card className="bg-white border border-slate-100 shadow-sm hover:shadow-md transition-shadow">
+              <Card
+                onClick={() => updateFilters({ tab: "Draft" })}
+                className="bg-white border border-slate-100 shadow-sm hover:shadow-md transition-shadow cursor-pointer"
+              >
                 <CardContent className="p-5 flex flex-col gap-1.5 w-full">
                   <div className="flex items-center gap-1.5 text-amber-500">
                     <BookOpen size={14} />
                     <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Drafts</p>
                   </div>
-                  <p className="text-slate-800 text-2xl font-black leading-none">{stats.drafts}</p>
+                  <p className="text-slate-800 text-2xl font-black leading-none">
+                    {isStatsLoading ? <Skeleton className="h-6 w-10" /> : stats.drafts}
+                  </p>
                 </CardContent>
               </Card>
 
@@ -271,7 +390,9 @@ export default function QuizDashboard() {
                     <Layers size={14} />
                     <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Imported</p>
                   </div>
-                  <p className="text-slate-800 text-2xl font-black leading-none">{stats.imported}</p>
+                  <p className="text-slate-800 text-2xl font-black leading-none">
+                    {isStatsLoading ? <Skeleton className="h-6 w-10" /> : stats.imported}
+                  </p>
                 </CardContent>
               </Card>
 
@@ -281,14 +402,16 @@ export default function QuizDashboard() {
                     <Award size={14} />
                     <p className="text-[10px] font-bold uppercase tracking-wider text-white/70">Avg. Score</p>
                   </div>
-                  <p className="text-2xl font-black leading-none">{avgScorePercent}</p>
+                  <p className="text-2xl font-black leading-none">
+                    {isStatsLoading ? <Skeleton className="h-6 w-12 bg-white/25" /> : avgScorePercent}
+                  </p>
                 </CardContent>
               </Card>
             </div>
 
             {/* Filter Bar and Tabs Row */}
             <div className="space-y-4 pt-2">
-              <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
+              <Tabs value={activeTab} onValueChange={(tab) => updateFilters({ tab })} className="w-full">
                 <TabsList variant="line" className="w-full justify-start border-b border-slate-200 rounded-none bg-transparent gap-6 h-10 p-0 overflow-x-auto scrollbar-hide">
                   {["All Quizzes", "Published", "Draft", "Archived"].map(tab => {
                     let count = quizzes.length;
@@ -321,31 +444,31 @@ export default function QuizDashboard() {
                     placeholder="Search by quiz name or description..."
                     className="w-full pl-9 pr-4 bg-slate-50 border-transparent rounded-lg text-xs focus:border-slate-200 focus:bg-white transition-all text-slate-700 font-semibold h-8"
                     value={searchTerm}
-                    onChange={(e) => setSearchTerm(e.target.value)}
+                    onChange={(e) => updateFilters({ q: e.target.value }, { replace: true })}
                   />
                 </div>
                 <div>
-                  <Select value={selectedCourse} onValueChange={setSelectedCourse}>
+                  <Select value={selectedCourse} onValueChange={(val) => updateFilters({ courseId: val })}>
                     <SelectTrigger className="w-full px-3 bg-slate-50 border-transparent rounded-lg text-xs h-8 text-slate-600 font-bold">
                       <SelectValue placeholder="All Courses" />
                     </SelectTrigger>
                     <SelectContent>
                       <SelectItem value="All Courses">All Courses</SelectItem>
                       {courses.map(c => (
-                        <SelectItem key={c.id} value={c.id}>{c.title}</SelectItem>
+                        <SelectItem key={c.id} value={String(c.id)}>{c.title}</SelectItem>
                       ))}
                     </SelectContent>
                   </Select>
                 </div>
                 <div>
-                  <Select value={selectedBatch} onValueChange={setSelectedBatch}>
+                  <Select value={selectedBatch} onValueChange={(val) => updateFilters({ batchId: val })}>
                     <SelectTrigger className="w-full px-3 bg-slate-50 border-transparent rounded-lg text-xs h-8 text-slate-600 font-bold">
                       <SelectValue placeholder="All Batches" />
                     </SelectTrigger>
                     <SelectContent>
                       <SelectItem value="All Batches">All Batches</SelectItem>
                       {batches.map(b => (
-                        <SelectItem key={b.id} value={b.id}>{b.name ? `${b.name} (${b.id})` : b.id}</SelectItem>
+                        <SelectItem key={b.id} value={String(b.id)}>{b.name ? `${b.name} (${b.id})` : b.id}</SelectItem>
                       ))}
                     </SelectContent>
                   </Select>
@@ -392,48 +515,55 @@ export default function QuizDashboard() {
                           </TableCell>
                           <TableCell className="px-6 py-4 text-slate-400 font-semibold text-[11px]">{quiz.createdDate}</TableCell>
                           <TableCell className="px-6 py-4 text-right">
-                            <div className="flex justify-end gap-1.5">
-                              <Button
-                                variant="ghost"
-                                size="icon-xs"
-                                onClick={() => {
-                                  setSelectedQuizId(quiz.id);
-                                  setIsResultsOpen(true);
-                                }}
-                                title="View Results"
-                                className="p-1.5 text-slate-400 hover:text-[#6C1D5F] rounded cursor-pointer"
-                              >
-                                <Eye size={13} />
-                              </Button>
-                              <Button
-                                variant="ghost"
-                                size="icon-xs"
-                                onClick={() => {
-                                  setSelectedQuizId(quiz.id);
-                                  setIsCreateOpen(true);
-                                }}
-                                title="Edit Quiz"
-                                className="p-1.5 text-slate-400 hover:text-[#6C1D5F] rounded cursor-pointer"
-                              >
-                                <Edit2 size={13} />
-                              </Button>
-                              <Button
-                                variant="ghost"
-                                size="icon-xs"
-                                onClick={() => setDeleteTarget(quiz)}
-                                title="Delete Quiz"
-                                className="p-1.5 text-slate-400 hover:text-red-500 rounded cursor-pointer"
-                              >
-                                <Trash2 size={13} />
-                              </Button>
-                            </div>
+                            <ActionMenu
+                              label={`Actions for ${quiz.name}`}
+                              items={[
+                                {
+                                  label: "View Results",
+                                  icon: Eye,
+                                  onSelect: () => updateFilters({ quizId: quiz.id }),
+                                },
+                                {
+                                  label: "Edit Quiz",
+                                  icon: Edit2,
+                                  onSelect: () => {
+                                    setEditingQuizId(quiz.id);
+                                    setIsCreateOpen(true);
+                                  },
+                                },
+                                {
+                                  label: "Delete Quiz",
+                                  icon: Trash2,
+                                  destructive: true,
+                                  onSelect: () => setDeleteTarget(quiz),
+                                },
+                              ]}
+                            />
                           </TableCell>
                         </TableRow>
                       ))}
                       {filteredQuizzes.length === 0 && (
                         <TableRow>
-                          <TableCell colSpan={6} className="text-center py-16 text-slate-400 font-bold text-xs">
-                            No quizzes found matching the current filters.
+                          <TableCell colSpan={6} className="text-center py-16 space-y-2">
+                            <p className="text-slate-500 font-bold text-xs">
+                              No quizzes found matching the current filters.
+                            </p>
+                            {(searchTerm || selectedCourse !== "All Courses" || selectedBatch !== "All Batches" || activeTab !== "All Quizzes") && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  updateFilters({
+                                    q: null,
+                                    courseId: null,
+                                    batchId: null,
+                                    tab: null,
+                                  })
+                                }
+                                className="text-[11px] font-bold text-[#6C1D5F] hover:underline cursor-pointer"
+                              >
+                                Clear All Filters
+                              </button>
+                            )}
                           </TableCell>
                         </TableRow>
                       )}
@@ -451,14 +581,14 @@ export default function QuizDashboard() {
       <CreateQuizModal
         isOpen={isCreateOpen}
         onClose={() => setIsCreateOpen(false)}
-        quizId={selectedQuizId}
+        quizId={editingQuizId}
         onSave={fetchDashboardData}
       />
 
       <ViewResultsModal
-        isOpen={isResultsOpen}
-        onClose={() => setIsResultsOpen(false)}
-        quizId={selectedQuizId}
+        isOpen={Boolean(resultsQuizId)}
+        onClose={() => updateFilters({ quizId: null })}
+        quizId={resultsQuizId}
       />
 
       {/* Delete Dialog */}

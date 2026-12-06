@@ -1,22 +1,30 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
-import { Plus, Filter, Download, Calendar, Users, MapPin, Search, Trash2, ArrowRight } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import { Plus, Calendar, Users, MapPin, Search, Trash2, Edit2 } from "lucide-react";
 import AppLayout from "@/app/layouts/AppLayout";
 import eventService from "../services/eventService";
 import DeleteDialog from "@/shared/components/DeleteDialog";
 import EmptyState from "@/shared/components/EmptyState";
+import ActionMenu from "@/shared/components/ui/action-menu";
 import { Button } from "@/shared/components/ui/button";
 import { Input } from "@/shared/components/ui/input";
 import { ProtectedImage } from "@/features/courses/components/curriculum/ProtectedMedia";
+import { publishDataSync } from "@/shared/utils/dataSync";
+import { queryKeys } from "@/shared/lib/queryClient";
+import { useAuthScope } from "@/shared/hooks/usePortalQueries";
+import {
+  StatsRowSkeleton,
+  TableSkeleton,
+  QueryErrorState,
+  RefreshingPill,
+} from "@/shared/components/ui/data-states";
 
 export default function EventsManagement() {
   const navigate = useNavigate();
-  const [events, setEvents] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const scope = useAuthScope();
   const [page, setPage] = useState(0);
   const [size] = useState(10);
-  const [totalPages, setTotalPages] = useState(0);
-  const [totalEvents, setTotalEvents] = useState(0);
   const [activeTab, setActiveTab] = useState("All Events");
   const [searchQuery, setSearchQuery] = useState("");
   const [toast, setToast] = useState(null);
@@ -28,23 +36,23 @@ export default function EventsManagement() {
     setTimeout(() => setToast(null), 3000);
   };
 
-  useEffect(() => {
-    fetchEvents();
-  }, [page, size]);
+  const eventsQuery = useQuery({
+    queryKey: queryKeys.eventsPaginated(scope, { page, size }),
+    queryFn: ({ signal }) => eventService.getEventsPaginated(page, size, { signal }),
+    placeholderData: (prev) => prev,
+  });
 
-  const fetchEvents = async () => {
-    setLoading(true);
-    try {
-      const response = await eventService.getEventsPaginated(page, size);
-      setEvents(response.data?.content || []);
-      setTotalPages(response.data?.totalPages || 0);
-      setTotalEvents(response.data?.totalElements || 0);
-    } catch (err) {
-      showToast("Failed to load events", "error");
-    } finally {
-      setLoading(false);
-    }
-  };
+  const pageData = eventsQuery.data?.data;
+  const events = useMemo(
+    () => (Array.isArray(pageData?.content) ? pageData.content : []),
+    [pageData]
+  );
+  const totalPages = pageData?.totalPages || 0;
+  const totalEvents = pageData?.totalElements || 0;
+
+  const loading = eventsQuery.isPending && eventsQuery.data === undefined;
+  const isError = eventsQuery.isError && eventsQuery.data === undefined;
+  const isRefreshing = eventsQuery.isFetching && !loading;
 
   const handleDeleteClick = (event, e) => {
     e.stopPropagation();
@@ -58,8 +66,9 @@ export default function EventsManagement() {
       await eventService.deleteEvent(deleteTarget.id);
       showToast("Event deleted successfully", "success");
       setDeleteTarget(null);
-      fetchEvents();
-    } catch (err) {
+      publishDataSync(["events", "dashboard"]);
+      eventsQuery.refetch();
+    } catch {
       showToast("Failed to delete event", "error");
     } finally {
       setDeleting(false);
@@ -82,6 +91,24 @@ export default function EventsManagement() {
     const date = new Date(dateStr);
     return date.toLocaleDateString("en-US", { month: "short", day: "numeric" });
   };
+
+  const now = new Date();
+  const liveEventsCount = events.filter((event) => {
+    const start = event.timelineStart ? new Date(event.timelineStart) : null;
+    const end = event.timelineEnd ? new Date(event.timelineEnd) : null;
+    return start && end && now >= start && now <= end;
+  }).length;
+  const upcomingEventsList = events
+    .filter((event) => {
+      const start = event.timelineStart ? new Date(event.timelineStart) : null;
+      return start && now < start;
+    })
+    .sort((a, b) => new Date(a.timelineStart) - new Date(b.timelineStart));
+  const completedEventsCount = events.filter((event) => {
+    const end = event.timelineEnd ? new Date(event.timelineEnd) : null;
+    return end && now > end;
+  }).length;
+  const nextUpcomingEvent = upcomingEventsList[0] || events[0] || null;
 
   // Filter events locally by active tab and search query
   const filteredEvents = events.filter(event => {
@@ -116,48 +143,69 @@ export default function EventsManagement() {
             <h1 className="text-3xl font-black text-slate-800 tracking-tight">Events Management</h1>
             <p className="text-slate-500 text-sm mt-1">Oversee all scheduled workshops, webinars, and on-site learning sessions.</p>
           </div>
-          <Button
-            onClick={() => navigate("/admin/events/create")}
-            className="flex items-center gap-2 px-5 py-3 bg-[#6C1D5F] hover:bg-[#521347] text-white rounded-xl font-bold text-sm shadow-md shadow-[#6C1D5F]/20 hover:-translate-y-0.5 active:translate-y-0 transition-all cursor-pointer border-none"
-          >
-            <Plus size={16} />
-            New Event
-          </Button>
+          <div className="flex items-center gap-2.5">
+            <RefreshingPill refreshing={isRefreshing} />
+            <Button
+              onClick={() => navigate("/admin/events/create")}
+              className="flex items-center gap-2 px-5 py-3 bg-[#6C1D5F] hover:bg-[#521347] text-white rounded-xl font-bold text-sm shadow-md shadow-[#6C1D5F]/20 hover:-translate-y-0.5 active:translate-y-0 transition-all cursor-pointer border-none"
+            >
+              <Plus size={16} />
+              New Event
+            </Button>
+          </div>
         </div>
 
         {/* Summary Metrics Bento Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
-          <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-sm hover:shadow-md transition-shadow">
-            <div className="flex justify-between items-start mb-3">
-              <div className="p-2.5 bg-purple-50 text-[#6C1D5F] rounded-lg">
-                <Calendar size={20} />
+        {loading ? (
+          <StatsRowSkeleton count={3} className="grid-cols-1 md:grid-cols-3 mb-8" />
+        ) : !isError ? (
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
+            <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-sm hover:shadow-md transition-shadow">
+              <div className="flex justify-between items-start mb-3">
+                <div className="p-2.5 bg-purple-50 text-[#6C1D5F] rounded-lg">
+                  <Calendar size={20} />
+                </div>
+                <span className="text-[#6C1D5F] text-xs font-bold bg-purple-50 px-2 py-0.5 rounded-full">
+                  {liveEventsCount} live
+                </span>
               </div>
-              <span className="text-[#6C1D5F] text-xs font-bold bg-purple-50 px-2 py-0.5 rounded-full">+4 this month</span>
+              <h4 className="text-slate-400 text-[10px] font-bold uppercase tracking-wider mb-1">Total Events</h4>
+              <p className="text-2xl font-black text-slate-700">{totalEvents}</p>
             </div>
-            <h4 className="text-slate-400 text-[10px] font-bold uppercase tracking-wider mb-1">Total Events</h4>
-            <p className="text-2xl font-black text-slate-700">{totalEvents}</p>
-          </div>
-          <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-sm hover:shadow-md transition-shadow">
-            <div className="flex justify-between items-start mb-3">
-              <div className="p-2.5 bg-emerald-50 text-emerald-600 rounded-lg">
-                <Users size={20} />
+            <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-sm hover:shadow-md transition-shadow">
+              <div className="flex justify-between items-start mb-3">
+                <div className="p-2.5 bg-emerald-50 text-emerald-600 rounded-lg">
+                  <Users size={20} />
+                </div>
+                <span className="text-emerald-600 text-xs font-bold bg-emerald-50 px-2 py-0.5 rounded-full">
+                  {completedEventsCount} completed
+                </span>
               </div>
-              <span className="text-emerald-600 text-xs font-bold bg-emerald-50 px-2 py-0.5 rounded-full">Active status</span>
+              <h4 className="text-slate-400 text-[10px] font-bold uppercase tracking-wider mb-1">Upcoming Scheduled</h4>
+              <p className="text-2xl font-black text-slate-700">{upcomingEventsList.length}</p>
             </div>
-            <h4 className="text-slate-400 text-[10px] font-bold uppercase tracking-wider mb-1">Active Registrations</h4>
-            <p className="text-2xl font-black text-slate-700">89% Capacity</p>
+            <div className="bg-[#510047] text-white p-6 rounded-xl shadow-lg relative overflow-hidden flex flex-col justify-between">
+              <div className="relative z-10">
+                <h4 className="text-white/60 text-[10px] font-bold uppercase tracking-wider mb-1">
+                  {nextUpcomingEvent ? "Scheduled Event" : "Event Schedule"}
+                </h4>
+                <p className="text-md font-bold leading-tight truncate">
+                  {nextUpcomingEvent?.title || "No Events Scheduled"}
+                </p>
+              </div>
+              <div className="flex items-center gap-4 mt-4 relative z-10">
+                <span className="text-[11px] text-white/80 font-medium truncate">
+                  {nextUpcomingEvent
+                    ? formatDateRange(nextUpcomingEvent.timelineStart, nextUpcomingEvent.timelineEnd) ||
+                      nextUpcomingEvent.location ||
+                      "Schedule details set"
+                    : "Create an event to publish it to the catalog"}
+                </span>
+              </div>
+              <div className="absolute -right-10 -bottom-10 w-36 h-36 bg-[#84117C]/20 rounded-full blur-2xl"></div>
+            </div>
           </div>
-          <div className="bg-[#510047] text-white p-6 rounded-xl shadow-lg relative overflow-hidden flex flex-col justify-between">
-            <div className="relative z-10">
-              <h4 className="text-white/60 text-[10px] font-bold uppercase tracking-wider mb-1">Upcoming Highlight</h4>
-              <p className="text-md font-bold leading-tight">Advanced Cloud Architecture Summit</p>
-            </div>
-            <div className="flex items-center gap-4 mt-4 relative z-10">
-              <span className="text-[11px] text-white/80 font-medium">350+ Students Enrolled</span>
-            </div>
-            <div className="absolute -right-10 -bottom-10 w-36 h-36 bg-[#84117C]/20 rounded-full blur-2xl"></div>
-          </div>
-        </div>
+        ) : null}
 
         {/* Search & Table Controls */}
         <div className="flex flex-col sm:flex-row gap-4 items-center justify-between">
@@ -207,8 +255,18 @@ export default function EventsManagement() {
               <tbody className="divide-y divide-slate-200">
                 {loading ? (
                   <tr>
-                    <td colSpan="5" className="px-6 py-12 text-center text-slate-400 text-xs">
-                      Loading events list...
+                    <td colSpan="5" className="p-4">
+                      <TableSkeleton rows={5} columns={5} />
+                    </td>
+                  </tr>
+                ) : isError ? (
+                  <tr>
+                    <td colSpan="5" className="p-6">
+                      <QueryErrorState
+                        title="Unable to load events"
+                        message="We couldn't fetch scheduled events right now. Please try again."
+                        onRetry={() => eventsQuery.refetch()}
+                      />
                     </td>
                   </tr>
                 ) : filteredEvents.length === 0 ? (
@@ -259,31 +317,27 @@ export default function EventsManagement() {
                         </div>
                       </td>
                       <td className="px-6 py-4 text-right">
-                        <div className="flex items-center justify-end gap-2">
-                          <Button
-                            onClick={() => navigate(`/admin/events/${event.id}/registrations`)}
-                            className="px-3 py-1.5 bg-slate-50 hover:bg-[#6C1D5F]/10 hover:text-[#6C1D5F] text-slate-650 rounded-lg font-bold text-xs border border-slate-200 cursor-pointer transition-all"
-                            variant="outline"
-                          >
-                            View Registrations
-                          </Button>
-                          <Button
-                            onClick={() => navigate(`/admin/events/edit/${event.id}`)}
-                            className="px-3 py-1.5 bg-slate-50 hover:bg-[#6C1D5F]/10 hover:text-[#6C1D5F] text-slate-650 rounded-lg font-bold text-xs border border-slate-200 cursor-pointer transition-all"
-                            variant="outline"
-                          >
-                            Edit
-                          </Button>
-                          <Button
-                            onClick={(e) => handleDeleteClick(event, e)}
-                            className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg border-none bg-transparent cursor-pointer transition-all"
-                            variant="ghost"
-                            size="icon-sm"
-                            title="Delete Event"
-                          >
-                            <Trash2 size={15} />
-                          </Button>
-                        </div>
+                        <ActionMenu
+                          label={`Actions for ${event.title}`}
+                          items={[
+                            {
+                              label: "View Registrations",
+                              icon: Users,
+                              onSelect: () => navigate(`/admin/events/${event.id}/registrations`),
+                            },
+                            {
+                              label: "Edit Event",
+                              icon: Edit2,
+                              onSelect: () => navigate(`/admin/events/edit/${event.id}`),
+                            },
+                            {
+                              label: "Delete",
+                              icon: Trash2,
+                              destructive: true,
+                              onSelect: () => setDeleteTarget(event),
+                            },
+                          ]}
+                        />
                       </td>
                     </tr>
                   ))

@@ -57,7 +57,7 @@ public class CourseMapper {
             return null;
         }
 
-        return new CourseResponse(
+        CourseResponse response = new CourseResponse(
                 course.getId(),
                 course.getTitle(),
                 course.getDescription(),
@@ -86,6 +86,8 @@ public class CourseMapper {
                 course.getCreatedAt(),
                 course.getUpdatedAt() != null ? course.getUpdatedAt() : course.getCreatedAt()
         );
+        response.setVersion(course.getVersion());
+        return response;
     }
 
     public void updateEntity(

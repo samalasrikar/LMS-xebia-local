@@ -1,8 +1,8 @@
 import api from "@/shared/services/api";
 
 const categoryService = {
-  getAllCategories: async () => {
-    const response = await api.get("/categories");
+  getAllCategories: async (config) => {
+    const response = await api.get("/categories", config);
     return response.data.data;
   },
 

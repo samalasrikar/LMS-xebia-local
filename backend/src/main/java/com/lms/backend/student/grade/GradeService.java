@@ -47,6 +47,14 @@ public class GradeService {
     @Transactional(readOnly = true)
     public Map<String, Object> getGradeStats(@Nullable String studentId) {
         Set<String> scopedIds = resolveScopedStudentIds(studentId);
+        if (scopedIds != null && scopedIds.isEmpty()) {
+            Map<String, Object> emptyStats = new HashMap<>();
+            emptyStats.put("completedCourses", 0L);
+            emptyStats.put("averagePercentage", 0.0);
+            emptyStats.put("cgpa", 0.0);
+            emptyStats.put("certificatesCount", 0L);
+            return emptyStats;
+        }
         List<Grade> studentGrades = repository.findAll(buildSpec(scopedIds, studentId, null, null, null));
 
         long certificatesCount;
@@ -59,18 +67,15 @@ public class GradeService {
         }
 
         long completedCourses = 0;
-        int creditsEarned = 0;
         double totalPercentage = 0;
         int gradedCoursesCount = 0;
 
         double totalPoints = 0;
-        int totalCreditsForGpa = 0;
+        int gradedGpaCount = 0;
 
         for (Grade g : studentGrades) {
-            int credits = g.getCredits() != null ? g.getCredits() : 0;
             if ("Completed".equalsIgnoreCase(g.getStatus())) {
                 completedCourses++;
-                creditsEarned += credits;
             }
             if (g.getPercentage() != null) {
                 totalPercentage += g.getPercentage();
@@ -78,18 +83,17 @@ public class GradeService {
             }
 
             Double points = getPointsForGrade(g.getGrade());
-            if (points != null && credits > 0) {
-                totalPoints += points * credits;
-                totalCreditsForGpa += credits;
+            if (points != null) {
+                totalPoints += points;
+                gradedGpaCount++;
             }
         }
 
         double avgPercentage = gradedCoursesCount > 0 ? (totalPercentage / gradedCoursesCount) : 0.0;
-        double cgpa = totalCreditsForGpa > 0 ? (totalPoints / totalCreditsForGpa) : 0.0;
+        double cgpa = gradedGpaCount > 0 ? (totalPoints / gradedGpaCount) : 0.0;
 
         Map<String, Object> stats = new HashMap<>();
         stats.put("completedCourses", completedCourses);
-        stats.put("creditsEarned", creditsEarned);
         stats.put("averagePercentage", Math.round(avgPercentage * 10.0) / 10.0);
         stats.put("cgpa", Math.round(cgpa * 100.0) / 100.0);
         stats.put("certificatesCount", certificatesCount);
@@ -114,9 +118,6 @@ public class GradeService {
         validatePercentage(grade.getPercentage());
         if ((grade.getGrade() == null || grade.getGrade().isBlank()) && grade.getPercentage() != null) {
             grade.setGrade(toLetterGrade(grade.getPercentage()));
-        }
-        if (grade.getCredits() == null) {
-            grade.setCredits(3);
         }
         if (grade.getStatus() == null || grade.getStatus().isBlank()) {
             grade.setStatus("Completed");
@@ -152,7 +153,6 @@ public class GradeService {
         }
         if (updated.getCourse() != null) existing.setCourse(updated.getCourse());
         if (updated.getInstructor() != null) existing.setInstructor(updated.getInstructor());
-        if (updated.getCredits() != null) existing.setCredits(updated.getCredits());
         if (updated.getSemester() != null) existing.setSemester(updated.getSemester());
         if (updated.getAcademicYear() != null) existing.setAcademicYear(updated.getAcademicYear());
         if (updated.getStatus() != null) existing.setStatus(updated.getStatus());
@@ -243,7 +243,9 @@ public class GradeService {
                     "Grade Published: " + saved.getCourse(),
                     "You received grade " + saved.getGrade()
                             + (saved.getPercentage() != null ? " (" + saved.getPercentage() + "%)" : "")
-                            + " in " + saved.getCourse() + "."
+                            + " in " + saved.getCourse() + ".",
+                    "grade",
+                    saved.getId() != null ? String.valueOf(saved.getId()) : "summary"
             );
         } catch (Exception ignored) {
         }

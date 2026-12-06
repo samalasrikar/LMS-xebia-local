@@ -3,8 +3,10 @@ import { Navigate, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { ShieldAlert, ArrowLeft, LogIn } from "lucide-react";
 import { Button } from "@/shared/components/ui/button";
 import api from "@/shared/services/api";
+import { queryClient } from "@/shared/lib/queryClient";
 
 const AUTH_STORAGE_KEY = "lms_auth_user";
+let inflightRefreshPromise = null;
 
 export const ROLE_CONFIG = {
   admin: {
@@ -65,13 +67,20 @@ export function AuthProvider({ children }) {
     }
   }, []);
 
+  const clearCachedAuthQueries = useCallback(() => {
+    queryClient.cancelQueries();
+    queryClient.clear();
+  }, []);
+
   useEffect(() => {
     const onStorage = (e) => {
       if (e.key === AUTH_STORAGE_KEY) {
+        clearCachedAuthQueries();
         setUser(readStoredUser());
       }
     };
     const onAuthExpired = () => {
+      clearCachedAuthQueries();
       setUser(null);
     };
     window.addEventListener("storage", onStorage);
@@ -80,33 +89,53 @@ export function AuthProvider({ children }) {
       window.removeEventListener("storage", onStorage);
       window.removeEventListener("lms-auth-expired", onAuthExpired);
     };
-  }, []);
+  }, [clearCachedAuthQueries]);
+
+  const refreshUser = useCallback(async () => {
+    const stored = readStoredUser();
+    if (!stored?.token) return null;
+    if (!inflightRefreshPromise) {
+      inflightRefreshPromise = api
+        .get("/auth/me")
+        .then((res) => {
+          const me = res.data?.data;
+          if (me && me.role && ROLE_CONFIG[me.role]) {
+            const nextUser = {
+              ...ROLE_CONFIG[me.role],
+              ...me,
+              userId: me.id,
+              mustChangePassword: Boolean(me.mustChangePassword),
+              token: stored.token,
+            };
+            const identityChanged =
+              String(stored.userId || stored.id || "") !== String(nextUser.userId || "") ||
+              String(stored.role || "") !== String(nextUser.role || "") ||
+              Boolean(stored.canEditCourseContent) !== Boolean(nextUser.canEditCourseContent);
+            if (identityChanged) {
+              clearCachedAuthQueries();
+            }
+            persistUser(nextUser);
+            return nextUser;
+          }
+          return null;
+        })
+        .catch(() => null)
+        .finally(() => {
+          inflightRefreshPromise = null;
+        });
+    }
+    return inflightRefreshPromise;
+  }, [persistUser, clearCachedAuthQueries]);
 
   useEffect(() => {
-    const stored = readStoredUser();
-    if (!stored?.token) return;
-    api.get("/auth/me")
-      .then((res) => {
-        const me = res.data?.data;
-        if (me && me.role && ROLE_CONFIG[me.role]) {
-          persistUser({
-            ...ROLE_CONFIG[me.role],
-            ...me,
-            userId: me.id,
-            mustChangePassword: Boolean(me.mustChangePassword),
-            token: stored.token,
-          });
-        }
-      })
-      .catch(() => {
-        /* 401 handled by interceptor; ignore transient offline errors */
-      });
-  }, [persistUser]);
+    refreshUser();
+  }, [refreshUser]);
 
   const applyAuthSession = useCallback((payload) => {
     if (!payload?.token || !payload?.user) {
       throw new Error("Invalid authentication response from server");
     }
+    clearCachedAuthQueries();
     const roleKey = (payload.user.role || "student").toLowerCase();
     const base = ROLE_CONFIG[roleKey] || ROLE_CONFIG.student;
     const sessionUser = {
@@ -119,7 +148,7 @@ export function AuthProvider({ children }) {
     };
     persistUser(sessionUser);
     return sessionUser;
-  }, [persistUser]);
+  }, [persistUser, clearCachedAuthQueries]);
 
   const loginWithCredentials = useCallback(async (email, password) => {
     const response = await api.post("/auth/login", { email, password });
@@ -144,22 +173,24 @@ export function AuthProvider({ children }) {
 
   const logout = useCallback(() => {
     const token = user?.token;
+    clearCachedAuthQueries();
     persistUser(null);
     if (token) {
       api.post("/auth/logout", null, {
         headers: { Authorization: `Bearer ${token}` },
       }).catch(() => {});
     }
-  }, [user, persistUser]);
+  }, [user, persistUser, clearCachedAuthQueries]);
 
   const authValue = useMemo(() => ({
     user,
     login,
     loginWithCredentials,
     changePassword,
+    refreshUser,
     logout,
     isAuthenticated: !!(user && user.token),
-  }), [user, login, loginWithCredentials, changePassword, logout]);
+  }), [user, login, loginWithCredentials, changePassword, refreshUser, logout]);
 
   return (
     <AuthContext.Provider value={authValue}>

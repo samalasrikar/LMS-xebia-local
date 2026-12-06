@@ -3,6 +3,7 @@ package com.lms.backend.student;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
+import jakarta.persistence.Index;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
 import lombok.AllArgsConstructor;
@@ -13,7 +14,14 @@ import lombok.NoArgsConstructor;
 import java.time.LocalDateTime;
 
 @Entity
-@Table(name = "students")
+@Table(
+        name = "students",
+        indexes = {
+                @Index(name = "idx_students_status", columnList = "status"),
+                @Index(name = "idx_students_batch", columnList = "batch"),
+                @Index(name = "idx_students_course", columnList = "course")
+        }
+)
 @Data
 @Builder
 @NoArgsConstructor

@@ -5,7 +5,13 @@ import lombok.*;
 import java.time.LocalDateTime;
 
 @Entity
-@Table(name = "notifications")
+@Table(
+        name = "notifications",
+        indexes = {
+                @Index(name = "idx_notif_recipient_read", columnList = "recipient_role, recipient_id, is_read"),
+                @Index(name = "idx_notif_recipient_created", columnList = "recipient_role, recipient_id, created_at")
+        }
+)
 @Data
 @NoArgsConstructor
 @AllArgsConstructor

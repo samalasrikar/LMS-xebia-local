@@ -3,6 +3,7 @@ package com.lms.backend.security;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
+import jakarta.persistence.Index;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
@@ -15,7 +16,13 @@ import java.time.LocalDateTime;
 import java.util.Locale;
 
 @Entity
-@Table(name = "users")
+@Table(
+        name = "users",
+        indexes = {
+                @Index(name = "idx_users_role_active", columnList = "role, active"),
+                @Index(name = "idx_users_phone_number", columnList = "phone_number")
+        }
+)
 @Data
 @Builder
 @NoArgsConstructor

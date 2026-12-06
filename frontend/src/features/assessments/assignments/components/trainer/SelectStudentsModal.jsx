@@ -62,14 +62,18 @@ export default function SelectStudentsModal({
     }
   }, [isOpen, selectedStudents]);
 
-  const handleToggle = (studentName) => {
-    setLocalSelection((prev) =>
-      prev.includes(studentName) ? prev.filter((name) => name !== studentName) : [...prev, studentName]
-    );
+  const handleToggle = (student) => {
+    setLocalSelection((prev) => {
+      const matched = prev.includes(student.id) || prev.includes(student.name);
+      if (matched) {
+        return prev.filter((item) => item !== student.id && item !== student.name);
+      }
+      return [...prev, student.id];
+    });
   };
 
-  const handleRemoveChip = (studentName) => {
-    setLocalSelection((prev) => prev.filter((name) => name !== studentName));
+  const handleRemoveChip = (token) => {
+    setLocalSelection((prev) => prev.filter((item) => item !== token));
   };
 
   const handleClearAll = () => {
@@ -166,7 +170,7 @@ export default function SelectStudentsModal({
             </div>
           ) : (
             filteredStudents.map((student) => {
-              const isSelected = localSelection.includes(student.name);
+              const isSelected = localSelection.includes(student.id) || localSelection.includes(student.name);
               const batchText =
                 (student.batches || []).map((b) => b.name || b.id).join(", ") ||
                 student.batch ||
@@ -182,7 +186,7 @@ export default function SelectStudentsModal({
                 >
                   <input
                     checked={isSelected}
-                    onChange={() => handleToggle(student.name)}
+                    onChange={() => handleToggle(student)}
                     className="w-4 h-4 rounded border-slate-300 text-[#6C1D5F] focus:ring-[#6C1D5F]/20 cursor-pointer accent-[#6C1D5F] shrink-0"
                     type="checkbox"
                   />
@@ -222,21 +226,25 @@ export default function SelectStudentsModal({
             <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mr-1.5">
               Selected ({localSelection.length}):
             </span>
-            {localSelection.map((name) => (
+            {localSelection.map((token) => {
+              const matchedStudent = students.find((s) => s.id === token || s.name === token);
+              const chipLabel = matchedStudent?.name || token;
+              return (
               <div
-                key={name}
+                key={token}
                 className="flex items-center gap-1 px-2.5 py-0.5 bg-[#6C1D5F] text-white rounded-full text-[10px] font-semibold"
               >
-                {name}
+                {chipLabel}
                 <button
                   type="button"
-                  onClick={() => handleRemoveChip(name)}
+                  onClick={() => handleRemoveChip(token)}
                   className="hover:text-pink-200 transition-colors cursor-pointer"
                 >
                   <X size={10} />
                 </button>
               </div>
-            ))}
+              );
+            })}
             {localSelection.length > 0 && (
               <button
                 type="button"

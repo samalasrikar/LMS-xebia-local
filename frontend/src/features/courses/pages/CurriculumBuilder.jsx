@@ -21,6 +21,10 @@ import {
   CheckSquare,
   Download,
   Link2,
+  Table2,
+  AlertTriangle,
+  ShieldAlert,
+  Lock,
 } from "lucide-react";
 import useCurriculumBuilder from "@/features/courses/hooks/useCurriculumBuilder";
 import CurriculumSidebar from "@/features/courses/components/curriculum/CurriculumSidebar";
@@ -35,6 +39,7 @@ const BLOCK_CATEGORIES = [
     items: [
       { type: "heading", icon: Heading1, label: "Heading", desc: "Section title or heading text" },
       { type: "paragraph", icon: AlignLeft, label: "Paragraph", desc: "Rich text paragraph content" },
+      { type: "table", icon: Table2, label: "Table", desc: "Structured rows and columns" },
       { type: "quote", icon: Quote, label: "Quote", desc: "Blockquote or callout text" },
       { type: "divider", icon: Minus, label: "Divider", desc: "Visual separator between sections" },
     ],
@@ -220,12 +225,54 @@ export default function CurriculumBuilder() {
     subModuleStatuses,
     toggleSubModuleStatus,
     handleSaveDraft,
+    isTrainerMode,
+    isAdmin,
+    canEdit,
+    accessDenied,
+    tableData,
+    setTableData,
+    handleMoveBlock,
+    sharedConfirm,
+    handleConfirmSharedAction,
+    handleCancelSharedAction,
+    pendingSharedConfirm,
+    setPendingSharedConfirm,
+    isSharedAcrossBatches,
+    sharedImpactText,
   } = useCurriculumBuilder();
 
   const [mobilePanel, setMobilePanel] = useState("editor");
 
   const activeCourse = loadedCourses.find(c => c.id === activeCourseId);
   const activeCourseModules = activeCourse?.modules || [];
+  const backRoute = isTrainerMode ? "/trainer/courses" : fromModuleManagement ? "/module-management" : "/courses";
+  const previewRoute = course ? (isTrainerMode ? `/trainer/courses/${course.id}` : `/courses/${course.id}`) : null;
+
+  if (accessDenied) {
+    return (
+      <div className="min-h-screen bg-slate-50 flex items-center justify-center p-6">
+        <div className="w-full max-w-md bg-white border border-slate-200 rounded-2xl shadow-sm p-8 text-center space-y-4">
+          <div className="w-12 h-12 rounded-2xl bg-rose-50 border border-rose-100 text-rose-600 flex items-center justify-center mx-auto">
+            <ShieldAlert size={24} />
+          </div>
+          <span className="inline-block text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-100">
+            403 • Unauthorized Course Access
+          </span>
+          <h1 className="text-lg font-bold text-slate-900">Access Restricted</h1>
+          <p className="text-xs text-slate-500 leading-relaxed">
+            You do not have an active teaching assignment for this course. Only courses explicitly assigned to you can be viewed or edited here.
+          </p>
+          <button
+            type="button"
+            onClick={() => navigate(backRoute, { replace: true })}
+            className="inline-flex items-center justify-center gap-1.5 px-4 py-2 bg-[#6C1D5F] hover:bg-[#521347] text-white rounded-lg text-xs font-bold cursor-pointer"
+          >
+            <ArrowLeft size={14} /> {isTrainerMode ? "Back to My Courses" : "Back to Courses"}
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   /* ── Block picker filter ── */
   const filteredBlockCategories = blockSearch.trim()
@@ -251,10 +298,10 @@ export default function CurriculumBuilder() {
         {/* Left: back + breadcrumb */}
         <div className="flex items-center gap-2 sm:gap-3 flex-1 min-w-0">
           <button
-            onClick={() => fromModuleManagement ? navigate("/module-management") : navigate("/courses")}
+            onClick={() => navigate(backRoute)}
             className="flex items-center gap-1.5 text-slate-500 hover:text-[#6C1D5F] text-[12px] font-semibold transition-colors shrink-0 cursor-pointer animate-none bg-transparent border-none outline-none"
           >
-            <ArrowLeft size={14} /> {fromModuleManagement ? "Module Management" : "Courses"}
+            <ArrowLeft size={14} /> {isTrainerMode ? "My Courses" : fromModuleManagement ? "Module Management" : "Courses"}
           </button>
 
           <ChevronRight size={12} className="text-slate-300 shrink-0" />
@@ -298,6 +345,11 @@ export default function CurriculumBuilder() {
 
         {/* Right: actions */}
         <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 flex-wrap">
+          {!canEdit && (
+            <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2.5 py-0.5 rounded-full border bg-slate-100 text-slate-700 border-slate-200">
+              <Lock size={10} /> Read-Only Access
+            </span>
+          )}
           {course && (
             <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
               course.status === "Published"
@@ -311,30 +363,63 @@ export default function CurriculumBuilder() {
           <div className="hidden sm:block w-px h-4 bg-slate-200" />
 
           <button
-            onClick={() => course && navigate(`/courses/${course.id}`)}
+            onClick={() => previewRoute && navigate(previewRoute)}
             disabled={!course}
             className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 text-slate-600 hover:text-[#6C1D5F] hover:bg-slate-50 rounded-lg text-[12px] font-semibold transition-colors cursor-pointer bg-transparent border-none outline-none disabled:opacity-40 disabled:cursor-not-allowed"
           >
             <Eye size={13} /> Preview
           </button>
 
-          <button
-            onClick={handleSaveDraft}
-            disabled={!course}
-            className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 border border-slate-200 text-slate-600 hover:bg-slate-50 rounded-lg text-[12px] font-semibold transition-colors cursor-pointer bg-transparent outline-none disabled:opacity-40 disabled:cursor-not-allowed"
-          >
-            <Save size={13} /> Save Draft
-          </button>
+          {isAdmin && (
+            <>
+              <button
+                onClick={handleSaveDraft}
+                disabled={!course}
+                className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 border border-slate-200 text-slate-600 hover:bg-slate-50 rounded-lg text-[12px] font-semibold transition-colors cursor-pointer bg-transparent outline-none disabled:opacity-40 disabled:cursor-not-allowed"
+              >
+                <Save size={13} /> Save Draft
+              </button>
 
-          <button
-            onClick={handlePublishCourse}
-            disabled={!course || course?.status === "Published"}
-            className="px-3 sm:px-4 py-1.5 bg-[#6C1D5F] text-white hover:bg-[#521347] disabled:bg-slate-200 disabled:text-slate-400 rounded-lg text-[12px] font-bold shadow-sm shadow-[#6C1D5F]/20 transition-all cursor-pointer disabled:cursor-not-allowed border-none outline-none"
-          >
-            {course?.status === "Published" ? "Published ✓" : "Publish"}
-          </button>
+              <button
+                onClick={handlePublishCourse}
+                disabled={!course || course?.status === "Published"}
+                className="px-3 sm:px-4 py-1.5 bg-[#6C1D5F] text-white hover:bg-[#521347] disabled:bg-slate-200 disabled:text-slate-400 rounded-lg text-[12px] font-bold shadow-sm shadow-[#6C1D5F]/20 transition-all cursor-pointer disabled:cursor-not-allowed border-none outline-none"
+              >
+                {course?.status === "Published" ? "Published ✓" : "Publish"}
+              </button>
+            </>
+          )}
         </div>
       </header>
+
+      {/* Shared Course / Read-Only Governance Banner */}
+      {course && (!canEdit || (course.sharedBatchCount || 0) >= 1) && (
+        <div
+          className={`shrink-0 px-5 py-2 border-b flex flex-wrap items-center justify-between gap-2 z-30 text-[11.5px] font-medium ${
+            !canEdit
+              ? "bg-slate-100 border-slate-200 text-slate-700"
+              : isSharedAcrossBatches
+                ? "bg-amber-50 border-amber-200 text-amber-900"
+                : "bg-indigo-50/70 border-indigo-200 text-indigo-900"
+          }`}
+        >
+          <div className="flex items-center gap-2">
+            {!canEdit ? <Lock size={13} className="shrink-0" /> : <AlertTriangle size={13} className="shrink-0" />}
+            <span>
+              {!canEdit
+                ? "Read-Only Mode: Content editing permission has not been granted by your Administrator."
+                : isSharedAcrossBatches
+                  ? `Shared Course Content (${course.sharedBatchCount} batches: ${(course.sharedBatchNames || []).join(", ") || "multiple cohorts"}) — Updates affect ${course.learners ?? 0} enrolled learners while preserving progress and assessments.`
+                  : `Live Course Content (${(course.sharedBatchNames || []).join(", ") || `${course.sharedBatchCount} batch`}) — Saved module, submodule, and block edits sync cleanly while preserving learner progress.`}
+            </span>
+          </div>
+          {course.version != null && (
+            <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-white/80 border border-current/20">
+              v{course.version}
+            </span>
+          )}
+        </div>
+      )}
 
       {/* Nav Banner */}
       {showNavBanner && (
@@ -413,7 +498,10 @@ export default function CurriculumBuilder() {
           handleDuplicateBlock={handleDuplicateBlock}
           handleMoveModule={handleMoveModule}
           handleMoveSubModule={handleMoveSubModule}
+          handleMoveBlock={handleMoveBlock}
           loadCurriculumData={loadCurriculumData}
+          canEdit={canEdit}
+          isAdmin={isAdmin}
         />
 
         <CurriculumEditor
@@ -427,10 +515,13 @@ export default function CurriculumBuilder() {
           openEditSubModuleDrawer={openEditSubModuleDrawer}
           openEditBlockDialog={openEditBlockDialog}
           requestDelete={requestDelete}
+          handleMoveBlock={handleMoveBlock}
           handlePublishCourse={handlePublishCourse}
           course={course}
           openAddModuleModal={openAddModuleModal}
           openCourseDialog={openCourseDialog}
+          canEdit={canEdit}
+          isAdmin={isAdmin}
         />
 
         {course && (
@@ -446,11 +537,27 @@ export default function CurriculumBuilder() {
             activeBlock={activeBlock}
             subModuleStatuses={subModuleStatuses}
             toggleSubModuleStatus={toggleSubModuleStatus}
+            course={course}
+            canEdit={canEdit}
           />
         )}
       </div>
 
       <CurriculumDialogs
+        courseId={course?.id}
+        isAdmin={isAdmin}
+        isTrainerMode={isTrainerMode}
+        canEdit={canEdit}
+        tableData={tableData}
+        setTableData={setTableData}
+        sharedConfirm={sharedConfirm}
+        handleConfirmSharedAction={handleConfirmSharedAction}
+        handleCancelSharedAction={handleCancelSharedAction}
+        pendingSharedConfirm={pendingSharedConfirm}
+        setPendingSharedConfirm={setPendingSharedConfirm}
+        isSharedAcrossBatches={isSharedAcrossBatches}
+        sharedImpactText={sharedImpactText}
+        course={course}
         blockPickerOpen={blockPickerOpen}
         setBlockPickerOpen={setBlockPickerOpen}
         blockSearch={blockSearch}

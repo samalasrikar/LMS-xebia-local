@@ -119,7 +119,6 @@ public class StudentService {
                         .instructor(g.getInstructor() != null ? g.getInstructor() : "LMS Faculty")
                         .grade(g.getGrade() != null ? g.getGrade() : "N/A")
                         .percentage(g.getPercentage() != null ? g.getPercentage() : 0)
-                        .credits(g.getCredits() != null ? g.getCredits() : 0)
                         .semester(g.getSemester() != null ? g.getSemester() : "Current")
                         .academicYear(g.getAcademicYear() != null ? g.getAcademicYear() : String.valueOf(LocalDate.now().getYear()))
                         .status(g.getStatus() != null ? g.getStatus() : "In Progress")
@@ -184,30 +183,16 @@ public class StudentService {
         List<Map<String, Object>> marksData = buildMarksData(dbGrades, quizAttempts, submissions);
         List<Map<String, Object>> skillsData = buildSkillsData(categories, courses, dbGrades, quizAttempts);
 
-        int totalCreditsEarned = dbGrades.stream()
-                .filter(g -> "Completed".equalsIgnoreCase(g.getStatus()))
-                .mapToInt(g -> g.getCredits() != null ? g.getCredits() : 0)
-                .sum();
-        int enrolledCredits = dbGrades.stream()
-                .mapToInt(g -> g.getCredits() != null ? g.getCredits() : 0)
-                .sum();
-        int creditsTotal = Math.max(120, enrolledCredits);
-
-        double computedGpa = computeWeightedGpa(dbGrades);
+        double computedGpa = computeAverageGpa(dbGrades);
         double currentGpa = computedGpa > 0.0
                 ? computedGpa
                 : (studentProfile != null ? studentProfile.getGpa() : 0.0);
         String gpaDiff = computeGpaDiff(dbGrades);
         int streak = studentProfile != null ? studentProfile.getStudyStreak() : 0;
-        double pct = creditsTotal > 0 ? (totalCreditsEarned * 100.0 / creditsTotal) : 0.0;
-        String creditsPercent = String.format(Locale.US, "%.1f%%", Math.min(100.0, pct));
 
         Map<String, Object> kpis = Map.of(
                 "gpa", Math.round(currentGpa * 100.0) / 100.0,
                 "gpaDiff", gpaDiff,
-                "credits", totalCreditsEarned,
-                "creditsTotal", creditsTotal,
-                "creditsPercent", creditsPercent,
                 "studyStreak", streak
         );
 
@@ -230,9 +215,8 @@ public class StudentService {
         long passedQuizzes = quizAttempts.stream().filter(q -> "Pass".equalsIgnoreCase(q.getStatus())).count();
         String performanceText = String.format(
                 Locale.US,
-                "Welcome back, %s! You have earned %d credits with a %.2f GPA across %d graded courses and %d passed quizzes. %s",
+                "Welcome back, %s! Your current GPA is %.2f across %d graded courses and %d passed quizzes. %s",
                 studentName,
-                totalCreditsEarned,
                 Math.round(currentGpa * 100.0) / 100.0,
                 dbGrades.size(),
                 passedQuizzes,
@@ -365,7 +349,7 @@ public class StudentService {
             }
         }
         for (Submission sub : submissions) {
-            if (sub.getScore() == null) continue;
+            if (sub.getScore() == null || !"Graded".equalsIgnoreCase(sub.getStatus())) continue;
             String dateStr = (sub.getEvaluatedDate() != null && !sub.getEvaluatedDate().isBlank())
                     ? sub.getEvaluatedDate()
                     : sub.getSubmittedDateRaw();
@@ -476,7 +460,7 @@ public class StudentService {
 
         if (marks.isEmpty()) {
             for (Submission s : submissions) {
-                if (s.getScore() == null) continue;
+                if (s.getScore() == null || !"Graded".equalsIgnoreCase(s.getStatus())) continue;
                 String label = s.getAssignmentTitle() != null ? s.getAssignmentTitle() : "Assignment";
                 marks.add(Map.of(
                         "subject", abbreviateLabel(label, 12),
@@ -587,18 +571,17 @@ public class StudentService {
         return !"Draft".equalsIgnoreCase(publishState) && !"Archived".equalsIgnoreCase(publishState);
     }
 
-    private double computeWeightedGpa(List<Grade> grades) {
+    private double computeAverageGpa(List<Grade> grades) {
         double totalPoints = 0.0;
-        int totalCredits = 0;
+        int gradedCount = 0;
         for (Grade g : grades) {
             Double pts = resolveGradePoints(g.getGrade());
-            int credits = g.getCredits() != null ? g.getCredits() : 0;
-            if (pts != null && credits > 0) {
-                totalPoints += pts * credits;
-                totalCredits += credits;
+            if (pts != null) {
+                totalPoints += pts;
+                gradedCount++;
             }
         }
-        return totalCredits > 0 ? totalPoints / totalCredits : 0.0;
+        return gradedCount > 0 ? totalPoints / gradedCount : 0.0;
     }
 
     private String computeGpaDiff(List<Grade> grades) {
@@ -613,8 +596,8 @@ public class StudentService {
             return "0.0";
         }
         List<List<Grade>> terms = new ArrayList<>(byTerm.values());
-        double prev = computeWeightedGpa(terms.get(terms.size() - 2));
-        double latest = computeWeightedGpa(terms.get(terms.size() - 1));
+        double prev = computeAverageGpa(terms.get(terms.size() - 2));
+        double latest = computeAverageGpa(terms.get(terms.size() - 1));
         double diff = latest - prev;
         return String.format(Locale.US, "%+.2f", diff);
     }
@@ -769,6 +752,30 @@ public class StudentService {
     }
 
     public Map<String, Object> getStudentStats() {
+        boolean isScopedRole = AuthContextUtils.isTrainer() || AuthContextUtils.isStudent();
+        if (!isScopedRole) {
+            long total = 0L;
+            long active = 0L;
+            long completed = 0L;
+            List<Object[]> rows = studentRepository.findStudentStatusAggregates();
+            if (!rows.isEmpty() && rows.get(0) != null && rows.get(0).length >= 3) {
+                Object[] row = rows.get(0);
+                total = row[0] instanceof Number n ? n.longValue() : 0L;
+                active = row[1] instanceof Number n ? n.longValue() : 0L;
+                completed = row[2] instanceof Number n ? n.longValue() : 0L;
+            }
+            long pendingSetup = studentRepository.countStudentsWithPendingFirstLogin(LocalDateTime.now());
+            long withBatches = studentRepository.countDistinctStudentsInBatches();
+
+            Map<String, Object> stats = new LinkedHashMap<>();
+            stats.put("totalStudents", total);
+            stats.put("activeStudents", active);
+            stats.put("completedStudents", completed);
+            stats.put("pendingSetup", pendingSetup);
+            stats.put("withBatches", withBatches);
+            return stats;
+        }
+
         Specification<Student> visibilitySpec = getSpec(null, null, null);
         Map<String, Object> stats = new LinkedHashMap<>();
         stats.put("totalStudents", studentRepository.count(visibilitySpec));

@@ -15,7 +15,7 @@ import com.lms.backend.learning.content.ContentRepository;
 import com.lms.backend.learning.course.CourseRepository;
 import com.lms.backend.learning.module.ModuleRepository;
 import com.lms.backend.learning.submodule.SubModuleRepository;
-import com.lms.backend.notification.NotificationService;
+import org.springframework.lang.NonNull;
 
 @Component
 @Order(4)
@@ -28,40 +28,23 @@ public class StartupRunner implements CommandLineRunner {
     private final ModuleRepository moduleRepository;
     private final SubModuleRepository subModuleRepository;
     private final ContentRepository contentRepository;
-    private final NotificationService notificationService;
 
     public StartupRunner(
-            DataSource dataSource,
-            CourseRepository courseRepository,
-            ModuleRepository moduleRepository,
-            SubModuleRepository subModuleRepository,
-            ContentRepository contentRepository,
-            NotificationService notificationService) {
+            @NonNull DataSource dataSource,
+            @NonNull CourseRepository courseRepository,
+            @NonNull ModuleRepository moduleRepository,
+            @NonNull SubModuleRepository subModuleRepository,
+            @NonNull ContentRepository contentRepository) {
         this.dataSource = dataSource;
         this.courseRepository = courseRepository;
         this.moduleRepository = moduleRepository;
         this.subModuleRepository = subModuleRepository;
         this.contentRepository = contentRepository;
-        this.notificationService = notificationService;
     }
 
     @Override
-    @Transactional
+    @Transactional(readOnly = true)
     public void run(String... args) throws Exception {
-        // Seed default notifications for initial testing
-        if (notificationService.getUnreadCount("student", "s4") == 0) {
-            notificationService.createNotification("s4", "student", "reminder", "ClipboardList", "Upcoming Deadline: Advanced Data Structures", "Your final project is due tomorrow at 11:59 PM. Don't forget to submit.");
-            notificationService.createNotification("s4", "student", "system", "Megaphone", "Platform Maintenance Scheduled", "Lumina Learning will be down for scheduled maintenance on Sunday, 2 AM - 4 AM EST.");
-            notificationService.createNotification("s4", "student", "community", "MessageSquare", "New Discussion Reply", "Sarah Jenkins replied to your post in 'Ethical AI Principles'.");
-        }
-        if (notificationService.getUnreadCount("trainer", "t1") == 0) {
-            notificationService.createNotification("t1", "trainer", "reminder", "ClipboardList", "Batch 3 Submissions Pending", "There are 12 assignments pending grading in Advanced UI Design.");
-            notificationService.createNotification("t1", "trainer", "system", "Megaphone", "New Trainer Portal Policy", "Please review the updated grading timeline guidelines in Trainer settings.");
-        }
-        if (notificationService.getUnreadCount("admin", "a1") == 0) {
-            notificationService.createNotification("a1", "admin", "system", "Megaphone", "System Security Update", "All security protocols have been successfully updated. No action required.");
-            notificationService.createNotification("a1", "admin", "reminder", "ClipboardList", "Sync Status Report", "Daily workspace sync was successfully completed.");
-        }
 
         try (Connection connection = dataSource.getConnection()) {
 

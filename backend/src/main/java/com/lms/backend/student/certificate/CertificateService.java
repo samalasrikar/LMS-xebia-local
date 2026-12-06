@@ -5,6 +5,7 @@ import com.lms.backend.notification.NotificationService;
 import com.lms.backend.security.AuthContextUtils;
 import com.lms.backend.student.StudentAccessResolver;
 import jakarta.persistence.criteria.Predicate;
+import org.hibernate.Hibernate;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -40,7 +41,13 @@ public class CertificateService {
             @Nullable String query,
             @NonNull Pageable pageable) {
         Set<String> scopedIds = resolveScopedStudentIds(studentId);
-        return repository.findAll(buildSpec(scopedIds, studentId, type, query), pageable);
+        Page<Certificate> page = repository.findAll(buildSpec(scopedIds, studentId, type, query), pageable);
+        for (Certificate cert : page.getContent()) {
+            if (cert != null && cert.getTags() != null) {
+                Hibernate.initialize(cert.getTags());
+            }
+        }
+        return page;
     }
 
     @Transactional(readOnly = true)
@@ -50,6 +57,9 @@ public class CertificateService {
         }
         return repository.findById(id).map(cert -> {
             verifyCanView(cert);
+            if (cert.getTags() != null) {
+                Hibernate.initialize(cert.getTags());
+            }
             return cert;
         });
     }

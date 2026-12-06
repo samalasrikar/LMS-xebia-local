@@ -18,6 +18,8 @@ import { toast } from "sonner";
 import studentService from "@/features/student/services/studentService";
 import ContentBlockRenderer from "@/features/courses/components/curriculum/ContentBlockRenderer";
 
+import { ListItemsSkeleton } from "@/shared/components/ui/data-states";
+
 export default function StudentLessonDetail() {
   const { courseId, lessonId } = useParams();
   const navigate = useNavigate();
@@ -190,8 +192,8 @@ export default function StudentLessonDetail() {
 
   if (loading) {
     return (
-      <div className="p-12 text-center text-xs text-slate-400 font-semibold">
-        Loading Course Learning Workspace...
+      <div className="max-w-[1200px] mx-auto p-6 space-y-6">
+        <ListItemsSkeleton count={5} />
       </div>
     );
   }

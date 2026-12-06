@@ -3,7 +3,7 @@ import { BookOpen, Users, FolderOpen, FileText, ArrowRight } from "lucide-react"
 
 const ACTIONS = [
   { label: "Create Course",    icon: BookOpen,   path: "/courses/create",  iconBg: "bg-[#eef2ff]", iconColor: "text-[#6C1D5F]" },
-  { label: "Add Learner",      icon: Users,      path: "/learners",        iconBg: "bg-emerald-50", iconColor: "text-emerald-600" },
+  { label: "Add Learner",      icon: Users,      path: "/learners?action=add", iconBg: "bg-emerald-50", iconColor: "text-emerald-600" },
   { label: "New Category",     icon: FolderOpen, path: "/categories",      iconBg: "bg-amber-50",   iconColor: "text-amber-600" },
   { label: "Content Library",  icon: FileText,   path: "/content-library",      iconBg: "bg-blue-50",    iconColor: "text-blue-600" },
 ];

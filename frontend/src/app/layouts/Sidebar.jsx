@@ -1,5 +1,7 @@
 import { useState, useRef, useEffect } from "react";
 import { NavLink, useLocation } from "react-router-dom";
+import { useAuth } from "@/features/auth/context/AuthContext";
+import { prefetchForRoute } from "@/shared/hooks/usePortalQueries";
 import {
   LayoutDashboard,
   BarChart3,
@@ -90,6 +92,7 @@ const NAV_GROUPS = [
 
 export default function Sidebar({ collapsed, setCollapsed, mobileOpen = false, setMobileOpen }) {
   const location = useLocation();
+  const { user } = useAuth();
 
   useEffect(() => {
     setMobileOpen?.(false);
@@ -172,6 +175,7 @@ export default function Sidebar({ collapsed, setCollapsed, mobileOpen = false, s
                 const linkEl = isCollapsed ? (
                   <NavLink
                     to={item.path}
+                    onMouseEnter={() => prefetchForRoute(user, item.path)}
                     aria-label={item.title}
                     aria-current={active ? "page" : undefined}
                     className={`flex items-center justify-center w-9 h-9 mx-auto rounded-xl transition-all duration-200 ${
@@ -185,6 +189,7 @@ export default function Sidebar({ collapsed, setCollapsed, mobileOpen = false, s
                 ) : (
                   <NavLink
                     to={item.path}
+                    onMouseEnter={() => prefetchForRoute(user, item.path)}
                     aria-current={active ? "page" : undefined}
                     className={`group flex items-center gap-3 mx-2 rounded-xl text-[13px] font-medium transition-all duration-200 relative px-3.5 py-2 ${
                       active

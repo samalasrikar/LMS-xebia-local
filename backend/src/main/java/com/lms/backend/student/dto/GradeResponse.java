@@ -15,7 +15,6 @@ public class GradeResponse {
     private String instructor;
     private String grade;
     private int percentage;
-    private int credits;
     private String semester;
     private String academicYear;
     private String status;

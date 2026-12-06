@@ -48,8 +48,24 @@ const assignmentService = {
     return response.data.data;
   },
 
-  getSubmissions: async (config) => {
-    const response = await api.get("/submissions", config);
+  getSubmissions: async (paramsOrConfig = {}, maybeConfig = {}) => {
+    const isAxiosConfig =
+      paramsOrConfig &&
+      typeof paramsOrConfig === "object" &&
+      ("signal" in paramsOrConfig || "headers" in paramsOrConfig || "params" in paramsOrConfig);
+    if (isAxiosConfig) {
+      const response = await api.get("/submissions", paramsOrConfig);
+      return response.data.data;
+    }
+    const cleanParams = Object.fromEntries(
+      Object.entries(paramsOrConfig || {}).filter(
+        ([, v]) => v !== undefined && v !== null && String(v).trim() !== ""
+      )
+    );
+    const response = await api.get("/submissions", {
+      ...(maybeConfig || {}),
+      params: Object.keys(cleanParams).length > 0 ? cleanParams : undefined,
+    });
     return response.data.data;
   },
 
@@ -99,8 +115,24 @@ const assignmentService = {
     return response.data.data;
   },
 
-  getGradebookStats: async (config) => {
-    const response = await api.get("/submissions/stats", config);
+  getGradebookStats: async (paramsOrConfig = {}, maybeConfig = {}) => {
+    const isAxiosConfig =
+      paramsOrConfig &&
+      typeof paramsOrConfig === "object" &&
+      ("signal" in paramsOrConfig || "headers" in paramsOrConfig || "params" in paramsOrConfig);
+    if (isAxiosConfig) {
+      const response = await api.get("/submissions/stats", paramsOrConfig);
+      return response.data.data;
+    }
+    const cleanParams = Object.fromEntries(
+      Object.entries(paramsOrConfig || {}).filter(
+        ([, v]) => v !== undefined && v !== null && String(v).trim() !== ""
+      )
+    );
+    const response = await api.get("/submissions/stats", {
+      ...(maybeConfig || {}),
+      params: Object.keys(cleanParams).length > 0 ? cleanParams : undefined,
+    });
     return response.data.data;
   },
 

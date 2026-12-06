@@ -161,7 +161,12 @@ export default function ManageTrainerAssignmentsModal({
   const selectAllVisibleInBatch = (batchId, coursesToSelect) => {
     setSelectionMap((prev) => {
       const merged = new Set(prev[batchId] || []);
-      coursesToSelect.forEach((c) => merged.add(c.courseId));
+      coursesToSelect.forEach((c) => {
+        const ownedByOther = (c.assignedTrainers || []).some((t) => t.trainerId !== trainer?.id);
+        if (!ownedByOther) {
+          merged.add(c.courseId);
+        }
+      });
       return { ...prev, [batchId]: Array.from(merged) };
     });
   };
@@ -419,21 +424,29 @@ export default function ManageTrainerAssignmentsModal({
                           filteredCourses.map((course) => {
                             const selectedIds = selectionMap[activeBatch.batchId] || [];
                             const checked = selectedIds.includes(course.courseId);
-                            const coTrainers = (course.assignedTrainers || []).filter(
+                            const otherTrainers = (course.assignedTrainers || []).filter(
                               (t) => t.trainerId !== trainer?.id
                             );
+                            const blockedByOtherTrainer = !checked && otherTrainers.length > 0;
                             return (
                               <label
                                 key={course.courseId}
-                                className={`flex items-start gap-3 p-3 rounded-xl border cursor-pointer transition-all min-w-0 ${
-                                  checked
-                                    ? "bg-[#6C1D5F]/5 border-[#6C1D5F]/40"
-                                    : "bg-slate-50/50 border-slate-200 hover:bg-slate-50"
+                                className={`flex items-start gap-3 p-3 rounded-xl border transition-all min-w-0 ${
+                                  blockedByOtherTrainer
+                                    ? "bg-slate-50/70 border-slate-200 opacity-75 cursor-not-allowed"
+                                    : checked
+                                    ? "bg-[#6C1D5F]/5 border-[#6C1D5F]/40 cursor-pointer"
+                                    : "bg-slate-50/50 border-slate-200 hover:bg-slate-50 cursor-pointer"
                                 }`}
                               >
                                 <Checkbox
                                   checked={checked}
-                                  onCheckedChange={() => toggleCourse(activeBatch.batchId, course.courseId)}
+                                  disabled={blockedByOtherTrainer}
+                                  onCheckedChange={() => {
+                                    if (!blockedByOtherTrainer) {
+                                      toggleCourse(activeBatch.batchId, course.courseId);
+                                    }
+                                  }}
                                   className="mt-0.5 shrink-0"
                                 />
                                 <div className="flex-1 min-w-0 space-y-1.5">
@@ -441,26 +454,35 @@ export default function ManageTrainerAssignmentsModal({
                                     <span className="text-xs font-bold text-slate-900 [overflow-wrap:anywhere]">
                                       {course.courseTitle}
                                     </span>
-                                    {checked && (
+                                    {checked && otherTrainers.length > 0 ? (
+                                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200 shrink-0">
+                                        Conflict (uncheck or reassign in batch)
+                                      </span>
+                                    ) : checked ? (
                                       <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0 inline-flex items-center gap-1">
                                         <CheckCircle2 size={10} /> Assigned
                                       </span>
-                                    )}
+                                    ) : null}
                                   </div>
 
-                                  {coTrainers.length > 0 && (
+                                  {otherTrainers.length > 0 && (
                                     <div className="flex flex-wrap items-center gap-1 text-[10px] text-slate-500">
-                                      <span className="inline-flex items-center gap-1 font-semibold text-slate-600">
-                                        <Users size={10} /> Co-trainers:
+                                      <span className="inline-flex items-center gap-1 font-semibold text-amber-700">
+                                        <Users size={10} /> Assigned to:
                                       </span>
-                                      {coTrainers.map((ct) => (
+                                      {otherTrainers.map((ot) => (
                                         <span
-                                          key={ct.trainerId}
-                                          className="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-100 font-semibold [overflow-wrap:anywhere]"
+                                          key={ot.trainerId}
+                                          className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 font-semibold [overflow-wrap:anywhere]"
                                         >
-                                          {ct.name}
+                                          {ot.name}
                                         </span>
                                       ))}
+                                      {blockedByOtherTrainer && (
+                                        <span className="text-[10px] text-slate-400">
+                                          (Reassign via Manage Trainers in Batch Management)
+                                        </span>
+                                      )}
                                     </div>
                                   )}
 

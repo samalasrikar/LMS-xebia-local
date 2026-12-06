@@ -1,6 +1,7 @@
 import React from "react";
 import { Plus, Edit, Trash2, Layers, BookOpen, ExternalLink } from "lucide-react";
 import EmptyState from "@/shared/components/EmptyState";
+import ActionMenu from "@/shared/components/ui/action-menu";
 
 export default function SubModulesPane({
   activeModule,
@@ -91,27 +92,27 @@ export default function SubModulesPane({
                     </span>
                   </td>
                   <td className="px-4 py-4.5 text-right">
-                    <div className="flex items-center justify-end gap-1.5">
-                      <button
-                        onClick={() => openContentLibraryDialog(sm.id, sm.title)}
-                        className="p-1.5 hover:bg-[#6C1D5F]/5 rounded text-slate-400 hover:text-[#6C1D5F] transition-colors cursor-pointer"
-                        title="Open in Curriculum"
-                      >
-                        <ExternalLink size={13} />
-                      </button>
-                      <button
-                        onClick={() => handleOpenSubModuleModal(sm)}
-                        className="p-1.5 hover:bg-slate-100 rounded text-slate-400 hover:text-slate-600 transition-colors cursor-pointer"
-                      >
-                        <Edit size={13} />
-                      </button>
-                      <button
-                        onClick={() => handleDeleteSubModule(sm.id)}
-                        className="p-1.5 hover:bg-red-50 rounded text-slate-400 hover:text-red-600 transition-colors cursor-pointer"
-                      >
-                        <Trash2 size={13} />
-                      </button>
-                    </div>
+                    <ActionMenu
+                      label={`Actions for ${sm.title}`}
+                      items={[
+                        {
+                          label: "Open in Curriculum",
+                          icon: ExternalLink,
+                          onSelect: () => openContentLibraryDialog(sm.id, sm.title),
+                        },
+                        {
+                          label: "Edit",
+                          icon: Edit,
+                          onSelect: () => handleOpenSubModuleModal(sm),
+                        },
+                        {
+                          label: "Delete",
+                          icon: Trash2,
+                          destructive: true,
+                          onSelect: () => handleDeleteSubModule(sm.id),
+                        },
+                      ]}
+                    />
                   </td>
                 </tr>
               ))}

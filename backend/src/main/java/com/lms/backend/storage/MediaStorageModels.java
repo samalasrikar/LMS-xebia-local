@@ -29,7 +29,15 @@ public final class MediaStorageModels {
             @NotBlank(message = "Filename is required") String filename,
             @Nullable String contentType,
             @Positive(message = "File size must be positive") long sizeBytes,
-            @Nullable String category) {
+            @Nullable String category,
+            @Nullable Long courseId) {
+        public PresignedUploadRequest(
+                @NotBlank(message = "Filename is required") String filename,
+                @Nullable String contentType,
+                @Positive(message = "File size must be positive") long sizeBytes,
+                @Nullable String category) {
+            this(filename, contentType, sizeBytes, category, null);
+        }
     }
 
     public record PresignedUploadResponse(

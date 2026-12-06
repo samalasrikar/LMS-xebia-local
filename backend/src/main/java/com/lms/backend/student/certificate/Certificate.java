@@ -1,11 +1,17 @@
 package com.lms.backend.student.certificate;
 
 import jakarta.persistence.*;
+import org.hibernate.annotations.BatchSize;
 import java.util.ArrayList;
 import java.util.List;
 
 @Entity
-@Table(name = "student_certificates")
+@Table(
+        name = "student_certificates",
+        indexes = {
+                @Index(name = "idx_certificates_student_id", columnList = "student_id")
+        }
+)
 public class Certificate {
     @Id
     private String id;
@@ -15,7 +21,8 @@ public class Certificate {
     private String date;
     private String type;
 
-    @ElementCollection(fetch = FetchType.EAGER)
+    @ElementCollection(fetch = FetchType.LAZY)
+    @BatchSize(size = 25)
     @CollectionTable(name = "certificate_tags", joinColumns = @JoinColumn(name = "certificate_id"))
     private List<String> tags = new ArrayList<>();
 

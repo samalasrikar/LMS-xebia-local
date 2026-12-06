@@ -1,13 +1,18 @@
 import api from "@/shared/services/api";
 
 const trainerService = {
-  getTrainers: async (params = {}) => {
-    const response = await api.get("/trainers", { params });
+  getTrainers: async (params = {}, config) => {
+    const response = await api.get("/trainers", { ...config, params });
     return response.data;
   },
 
-  getTrainerStats: async () => {
-    const response = await api.get("/trainers/stats");
+  getTrainerStats: async (config) => {
+    const response = await api.get("/trainers/stats", config);
+    return response.data;
+  },
+
+  getAssignmentConflicts: async (config) => {
+    const response = await api.get("/trainers/assignment-conflicts", config);
     return response.data;
   },
 

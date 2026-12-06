@@ -3,11 +3,14 @@ package com.lms.backend.progress;
 import com.lms.backend.assignment.Assignment;
 import com.lms.backend.assignment.AssignmentService;
 import com.lms.backend.batch.Batch;
+import com.lms.backend.batch.BatchCourse;
+import com.lms.backend.batch.BatchCourseRepository;
 import com.lms.backend.batch.BatchRepository;
 import com.lms.backend.enrolment.CourseEnrolment;
 import com.lms.backend.enrolment.CourseEnrolmentRepository;
 import com.lms.backend.enrolment.EnrolmentService;
 import com.lms.backend.event.Event;
+import com.lms.backend.event.EventRepository;
 import com.lms.backend.event.EventService;
 import com.lms.backend.exception.ResourceNotFoundException;
 import com.lms.backend.learning.CurriculumVisibilityUtils;
@@ -32,6 +35,10 @@ import com.lms.backend.security.LmsUserDetails;
 import com.lms.backend.student.Student;
 import com.lms.backend.student.StudentAccessResolver;
 import com.lms.backend.student.StudentRepository;
+import com.lms.backend.trainer.Trainer;
+import com.lms.backend.trainer.TrainerAssignment;
+import com.lms.backend.trainer.TrainerAssignmentRepository;
+import com.lms.backend.trainer.TrainerRepository;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -68,12 +75,16 @@ public class LessonProgressService {
     private final ContentRepository contentRepository;
     private final ContentMapper contentMapper;
     private final BatchRepository batchRepository;
+    private final BatchCourseRepository batchCourseRepository;
     private final StudentRepository studentRepository;
+    private final TrainerAssignmentRepository trainerAssignmentRepository;
+    private final TrainerRepository trainerRepository;
     private final StudentAccessResolver studentAccessResolver;
     private final EnrolmentService enrolmentService;
     private final ObjectProvider<AssignmentService> assignmentServiceProvider;
     private final ObjectProvider<QuizService> quizServiceProvider;
     private final ObjectProvider<EventService> eventServiceProvider;
+    private final ObjectProvider<EventRepository> eventRepositoryProvider;
 
     public LessonProgressService(
             CourseEnrolmentRepository courseEnrolmentRepository,
@@ -84,12 +95,16 @@ public class LessonProgressService {
             ContentRepository contentRepository,
             ContentMapper contentMapper,
             BatchRepository batchRepository,
+            BatchCourseRepository batchCourseRepository,
             StudentRepository studentRepository,
+            TrainerAssignmentRepository trainerAssignmentRepository,
+            TrainerRepository trainerRepository,
             StudentAccessResolver studentAccessResolver,
             EnrolmentService enrolmentService,
             ObjectProvider<AssignmentService> assignmentServiceProvider,
             ObjectProvider<QuizService> quizServiceProvider,
-            ObjectProvider<EventService> eventServiceProvider) {
+            ObjectProvider<EventService> eventServiceProvider,
+            ObjectProvider<EventRepository> eventRepositoryProvider) {
         this.courseEnrolmentRepository = courseEnrolmentRepository;
         this.lessonProgressRepository = lessonProgressRepository;
         this.courseRepository = courseRepository;
@@ -98,12 +113,16 @@ public class LessonProgressService {
         this.contentRepository = contentRepository;
         this.contentMapper = contentMapper;
         this.batchRepository = batchRepository;
+        this.batchCourseRepository = batchCourseRepository;
         this.studentRepository = studentRepository;
+        this.trainerAssignmentRepository = trainerAssignmentRepository;
+        this.trainerRepository = trainerRepository;
         this.studentAccessResolver = studentAccessResolver;
         this.enrolmentService = enrolmentService;
         this.assignmentServiceProvider = assignmentServiceProvider;
         this.quizServiceProvider = quizServiceProvider;
         this.eventServiceProvider = eventServiceProvider;
+        this.eventRepositoryProvider = eventRepositoryProvider;
     }
 
     public StudentDashboardDto getStudentDashboard() {
@@ -115,17 +134,22 @@ public class LessonProgressService {
         List<Batch> batches = ownIds.isEmpty()
                 ? List.of()
                 : batchRepository.findBatchesContainingAnyStudent(ownIds);
+        CohortSnapshot cohortSnapshot = loadCohortSnapshot(batches);
+        Map<String, String> batchInstructorLabelById = resolveBatchInstructorLabels(cohortSnapshot);
         List<StudentDashboardDto.BatchSummary> batchSummaries = new ArrayList<>(batches.size());
         List<String> batchNames = new ArrayList<>(batches.size());
         for (Batch batch : batches) {
             String displayName = batch.getName() != null && !batch.getName().isBlank()
                     ? batch.getName()
                     : batch.getTitle();
+            String instructorLabel = batch.getId() != null
+                    ? batchInstructorLabelById.getOrDefault(batch.getId(), "Unassigned")
+                    : "Unassigned";
             batchSummaries.add(new StudentDashboardDto.BatchSummary(
                     batch.getId(),
                     displayName,
                     batch.getStatus(),
-                    batch.getInstructor()
+                    instructorLabel
             ));
             if (displayName != null && !displayName.isBlank()) {
                 batchNames.add(displayName);
@@ -144,7 +168,7 @@ public class LessonProgressService {
                 batchSummaryText
         );
 
-        List<StudentCourseProgressDto> courses = buildEnrolledCourses(ownIds);
+        List<StudentCourseProgressDto> courses = buildEnrolledCourses(ownIds, cohortSnapshot);
 
         int inProgressCount = 0;
         int completedCount = 0;
@@ -245,7 +269,7 @@ public class LessonProgressService {
 
         Map<Long, List<ContentResponse>> contentsBySubModule = new HashMap<>();
         if (!allSubModuleIds.isEmpty()) {
-            for (Content content : contentRepository.findBySubModule_IdInOrderByIdAsc(allSubModuleIds)) {
+            for (Content content : contentRepository.findBySubModule_IdInOrderBySortOrderAscIdAsc(allSubModuleIds)) {
                 if (content.getSubModule() != null && content.getSubModule().getId() != null) {
                     contentsBySubModule
                             .computeIfAbsent(content.getSubModule().getId(), k -> new ArrayList<>())
@@ -335,6 +359,7 @@ public class LessonProgressService {
         }
 
         Set<Long> batchCourseSet = loadBatchCourseSet(ownIds);
+        CourseTrainerResolution trainerResolution = resolveCourseTrainersForStudent(ownIds).get(courseId);
         StudentCourseProgressDto courseDto = toCourseProgressDto(
                 course,
                 enrolment,
@@ -343,7 +368,8 @@ public class LessonProgressService {
                 calculatedProgress,
                 resolvedResumeModuleId,
                 recommendedSubId,
-                batchCourseSet.contains(courseId)
+                batchCourseSet.contains(courseId),
+                trainerResolution
         );
 
         return new StudentWorkspaceDto(courseDto, workspaceModules, recommendedSubId);
@@ -516,6 +542,13 @@ public class LessonProgressService {
 
     @NonNull
     private List<StudentCourseProgressDto> buildEnrolledCourses(@NonNull Set<String> ownIds) {
+        return buildEnrolledCourses(ownIds, null);
+    }
+
+    @NonNull
+    private List<StudentCourseProgressDto> buildEnrolledCourses(
+            @NonNull Set<String> ownIds,
+            @Nullable CohortSnapshot cohortSnapshot) {
         if (ownIds.isEmpty()) {
             return new ArrayList<>(0);
         }
@@ -571,7 +604,12 @@ public class LessonProgressService {
             }
         }
 
-        Set<Long> batchCourseSet = loadBatchCourseSet(ownIds);
+        Set<Long> batchCourseSet = cohortSnapshot != null
+                ? cohortSnapshot.batchCourseIds()
+                : loadBatchCourseSet(ownIds);
+        Map<Long, CourseTrainerResolution> trainerResolutionByCourse = cohortSnapshot != null
+                ? resolveCourseTrainersFromSnapshot(cohortSnapshot)
+                : resolveCourseTrainersForStudent(ownIds);
         List<StudentCourseProgressDto> result = new ArrayList<>(visibleCourses.size());
 
         for (Course course : visibleCourses) {
@@ -620,7 +658,8 @@ public class LessonProgressService {
                     progressPercent,
                     resumeModuleId,
                     resumeSubId,
-                    batchCourseSet.contains(cid)
+                    batchCourseSet.contains(cid),
+                    trainerResolutionByCourse.get(cid)
             ));
         }
 
@@ -635,7 +674,8 @@ public class LessonProgressService {
             int progressPercent,
             Long resumeModuleId,
             Long resumeSubModuleId,
-            boolean viaBatch) {
+            boolean viaBatch,
+            @Nullable CourseTrainerResolution trainerResolution) {
         String categoryName = course.getCategory() != null ? course.getCategory().getName() : "General";
         boolean isDirect = enrolment.isDirectAssigned();
         String source = isDirect && viaBatch ? "BOTH" : (isDirect ? "DIRECT" : "BATCH");
@@ -669,7 +709,11 @@ public class LessonProgressService {
                 resumeModuleId,
                 resumeSubModuleId,
                 isDirect,
-                source
+                source,
+                trainerResolution != null ? trainerResolution.trainerId() : null,
+                trainerResolution != null ? trainerResolution.trainerName() : null,
+                trainerResolution != null ? trainerResolution.trainerEmail() : null,
+                trainerResolution != null && trainerResolution.conflict()
         );
     }
 
@@ -746,6 +790,194 @@ public class LessonProgressService {
         return set;
     }
 
+    @NonNull
+    private CohortSnapshot loadCohortSnapshot(@Nullable List<Batch> batches) {
+        if (batches == null || batches.isEmpty()) {
+            return new CohortSnapshot(new LinkedHashSet<>(), new LinkedHashSet<>(), new ArrayList<>(), new HashMap<>());
+        }
+        Set<String> batchIds = new LinkedHashSet<>(batches.size());
+        for (Batch batch : batches) {
+            if (batch != null && batch.getId() != null) {
+                batchIds.add(batch.getId());
+            }
+        }
+        if (batchIds.isEmpty()) {
+            return new CohortSnapshot(new LinkedHashSet<>(), new LinkedHashSet<>(), new ArrayList<>(), new HashMap<>());
+        }
+        Set<Long> batchCourseIds = new LinkedHashSet<>();
+        Set<String> validBatchCourseKeys = new LinkedHashSet<>();
+        for (BatchCourse bc : batchCourseRepository.findByBatchIdIn(batchIds)) {
+            if (bc.getBatchId() != null && bc.getCourseId() != null) {
+                batchCourseIds.add(bc.getCourseId());
+                validBatchCourseKeys.add(bc.getBatchId() + "::" + bc.getCourseId());
+            }
+        }
+        List<TrainerAssignment> assignments = trainerAssignmentRepository.findByBatchIdInAndActiveTrue(batchIds);
+        if (assignments.isEmpty()) {
+            return new CohortSnapshot(batchCourseIds, validBatchCourseKeys, new ArrayList<>(), new HashMap<>());
+        }
+        Set<String> trainerIds = new LinkedHashSet<>();
+        for (TrainerAssignment ta : assignments) {
+            if (ta.getTrainerId() != null) {
+                trainerIds.add(ta.getTrainerId());
+            }
+        }
+        Map<String, Trainer> trainersById = new HashMap<>();
+        if (!trainerIds.isEmpty()) {
+            for (Trainer tr : trainerRepository.findAllById(trainerIds)) {
+                if (tr != null && tr.getId() != null) {
+                    trainersById.put(tr.getId(), tr);
+                }
+            }
+        }
+        return new CohortSnapshot(batchCourseIds, validBatchCourseKeys, assignments, trainersById);
+    }
+
+    @NonNull
+    private Map<String, String> resolveBatchInstructorLabels(@NonNull CohortSnapshot snapshot) {
+        if (snapshot.activeAssignments().isEmpty()) {
+            return new HashMap<>(0);
+        }
+        Map<String, Set<String>> namesByBatch = new HashMap<>();
+        for (TrainerAssignment ta : snapshot.activeAssignments()) {
+            String bid = ta.getBatchId();
+            String tid = ta.getTrainerId();
+            if (bid == null || tid == null) {
+                continue;
+            }
+            Trainer tr = snapshot.trainersById().get(tid);
+            String name = tr != null && tr.getName() != null ? tr.getName() : tid;
+            namesByBatch.computeIfAbsent(bid, k -> new LinkedHashSet<>()).add(name);
+        }
+        Map<String, String> labels = new HashMap<>();
+        for (Map.Entry<String, Set<String>> entry : namesByBatch.entrySet()) {
+            List<String> sortedNames = new ArrayList<>(entry.getValue());
+            sortedNames.sort(String.CASE_INSENSITIVE_ORDER);
+            labels.put(entry.getKey(), sortedNames.isEmpty() ? "Unassigned" : String.join(", ", sortedNames));
+        }
+        return labels;
+    }
+
+    @NonNull
+    private Map<Long, CourseTrainerResolution> resolveCourseTrainersFromSnapshot(@NonNull CohortSnapshot snapshot) {
+        if (snapshot.activeAssignments().isEmpty()) {
+            return new HashMap<>(0);
+        }
+        Map<Long, Set<String>> trainerIdsByCourse = new HashMap<>();
+        for (TrainerAssignment ta : snapshot.activeAssignments()) {
+            String bid = ta.getBatchId();
+            Long cid = ta.getCourseId();
+            String tid = ta.getTrainerId();
+            if (bid == null || cid == null || tid == null) {
+                continue;
+            }
+            if (!snapshot.validBatchCourseKeys().contains(bid + "::" + cid)) {
+                continue;
+            }
+            trainerIdsByCourse.computeIfAbsent(cid, k -> new LinkedHashSet<>()).add(tid);
+        }
+        Map<Long, CourseTrainerResolution> result = new HashMap<>();
+        for (Map.Entry<Long, Set<String>> entry : trainerIdsByCourse.entrySet()) {
+            Long cid = entry.getKey();
+            Set<String> tids = entry.getValue();
+            if (cid == null || tids == null || tids.isEmpty()) {
+                continue;
+            }
+            if (tids.size() > 1) {
+                result.put(cid, new CourseTrainerResolution(null, null, null, true));
+            } else {
+                String tid = tids.iterator().next();
+                Trainer tr = tid != null ? snapshot.trainersById().get(tid) : null;
+                String tName = tr != null && tr.getName() != null ? tr.getName() : tid;
+                String tEmail = tr != null ? tr.getEmail() : null;
+                result.put(cid, new CourseTrainerResolution(tid, tName, tEmail, false));
+            }
+        }
+        return result;
+    }
+
+    @NonNull
+    private Map<Long, CourseTrainerResolution> resolveCourseTrainersForStudent(@NonNull Set<String> ownIds) {
+        if (ownIds.isEmpty()) {
+            return new HashMap<>(0);
+        }
+        Set<String> batchIds = new LinkedHashSet<>();
+        for (Object[] row : batchRepository.findBatchSummariesByStudentIdIn(ownIds)) {
+            if (row != null && row.length >= 2 && row[1] != null) {
+                batchIds.add(row[1].toString());
+            }
+        }
+        if (batchIds.isEmpty()) {
+            return new HashMap<>(0);
+        }
+        Set<String> validBatchCourseKeys = new LinkedHashSet<>();
+        for (BatchCourse bc : batchCourseRepository.findByBatchIdIn(batchIds)) {
+            if (bc.getBatchId() != null && bc.getCourseId() != null) {
+                validBatchCourseKeys.add(bc.getBatchId() + "::" + bc.getCourseId());
+            }
+        }
+        List<TrainerAssignment> assignments = trainerAssignmentRepository.findByBatchIdInAndActiveTrue(batchIds);
+        if (assignments.isEmpty()) {
+            return new HashMap<>(0);
+        }
+        Map<Long, Set<String>> trainerIdsByCourse = new HashMap<>();
+        Set<String> allTrainerIds = new LinkedHashSet<>();
+        for (TrainerAssignment ta : assignments) {
+            String bid = ta.getBatchId();
+            Long cid = ta.getCourseId();
+            String tid = ta.getTrainerId();
+            if (bid == null || cid == null || tid == null) {
+                continue;
+            }
+            if (!validBatchCourseKeys.contains(bid + "::" + cid)) {
+                continue;
+            }
+            trainerIdsByCourse.computeIfAbsent(cid, k -> new LinkedHashSet<>()).add(tid);
+            allTrainerIds.add(tid);
+        }
+        if (allTrainerIds.isEmpty()) {
+            return new HashMap<>(0);
+        }
+        Map<String, Trainer> trainerById = new HashMap<>();
+        for (Trainer tr : trainerRepository.findAllById(allTrainerIds)) {
+            if (tr != null && tr.getId() != null) {
+                trainerById.put(tr.getId(), tr);
+            }
+        }
+        Map<Long, CourseTrainerResolution> result = new HashMap<>();
+        for (Map.Entry<Long, Set<String>> entry : trainerIdsByCourse.entrySet()) {
+            Long cid = entry.getKey();
+            Set<String> tids = entry.getValue();
+            if (cid == null || tids == null || tids.isEmpty()) {
+                continue;
+            }
+            if (tids.size() > 1) {
+                result.put(cid, new CourseTrainerResolution(null, null, null, true));
+            } else {
+                String tid = tids.iterator().next();
+                Trainer tr = tid != null ? trainerById.get(tid) : null;
+                String tName = tr != null && tr.getName() != null ? tr.getName() : tid;
+                String tEmail = tr != null ? tr.getEmail() : null;
+                result.put(cid, new CourseTrainerResolution(tid, tName, tEmail, false));
+            }
+        }
+        return result;
+    }
+
+    private record CohortSnapshot(
+            @NonNull Set<Long> batchCourseIds,
+            @NonNull Set<String> validBatchCourseKeys,
+            @NonNull List<TrainerAssignment> activeAssignments,
+            @NonNull Map<String, Trainer> trainersById
+    ) {}
+
+    private record CourseTrainerResolution(
+            @Nullable String trainerId,
+            @Nullable String trainerName,
+            @Nullable String trainerEmail,
+            boolean conflict
+    ) {}
+
     private int countPendingAssignments(@NonNull String studentId) {
         AssignmentService svc = assignmentServiceProvider.getIfAvailable();
         if (svc == null) {
@@ -756,6 +988,7 @@ public class LessonProgressService {
             String ds = a.getDisplayStatus();
             if ("Pending".equalsIgnoreCase(ds)
                     || "Needs Revision".equalsIgnoreCase(ds)
+                    || "Rejected".equalsIgnoreCase(ds)
                     || "Overdue".equalsIgnoreCase(ds)) {
                 count++;
             }
@@ -778,6 +1011,11 @@ public class LessonProgressService {
     }
 
     private int countUpcomingEvents() {
+        EventRepository eventRepo = eventRepositoryProvider != null ? eventRepositoryProvider.getIfAvailable() : null;
+        if (eventRepo != null) {
+            long count = eventRepo.countUpcomingOrOngoingEvents(LocalDateTime.now());
+            return (int) Math.min(Integer.MAX_VALUE, count);
+        }
         EventService svc = eventServiceProvider.getIfAvailable();
         if (svc == null) {
             return 0;

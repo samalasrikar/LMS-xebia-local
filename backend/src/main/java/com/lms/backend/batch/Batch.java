@@ -2,11 +2,18 @@ package com.lms.backend.batch;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
+import org.hibernate.annotations.BatchSize;
 import java.util.ArrayList;
 import java.util.List;
 
 @Entity
-@Table(name = "batches")
+@Table(
+        name = "batches",
+        indexes = {
+                @Index(name = "idx_batches_status", columnList = "status"),
+                @Index(name = "idx_batches_trainer_id", columnList = "trainer_id")
+        }
+)
 public class Batch {
     @Id
     private String id;
@@ -34,7 +41,8 @@ public class Batch {
     @Column(name = "min_enrollment")
     private Integer minEnrollment;
 
-    @ElementCollection(fetch = FetchType.EAGER)
+    @ElementCollection(fetch = FetchType.LAZY)
+    @BatchSize(size = 25)
     @CollectionTable(name = "batches_student_ids", joinColumns = @JoinColumn(name = "batch_id"))
     private List<String> studentIds = new ArrayList<>();
 
@@ -52,6 +60,9 @@ public class Batch {
 
     @Transient
     private int unassignedCourseCount;
+
+    @Transient
+    private int conflictCourseCount;
 
     @Transient
     private List<CourseTrainerInput> courseTrainers;
@@ -240,6 +251,14 @@ public class Batch {
 
     public void setUnassignedCourseCount(int unassignedCourseCount) {
         this.unassignedCourseCount = unassignedCourseCount;
+    }
+
+    public int getConflictCourseCount() {
+        return conflictCourseCount;
+    }
+
+    public void setConflictCourseCount(int conflictCourseCount) {
+        this.conflictCourseCount = conflictCourseCount;
     }
 
     public List<CourseTrainerInput> getCourseTrainers() {

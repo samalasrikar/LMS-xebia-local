@@ -166,6 +166,51 @@ export default function ContentBlockRenderer({ blocks = [], isCompleted = false 
           );
         }
 
+        if (bt === "table") {
+          let headers = [];
+          let rows = [];
+          try {
+            const parsed = JSON.parse(block.content || "{}");
+            headers = Array.isArray(parsed.headers) ? parsed.headers : [];
+            rows = Array.isArray(parsed.rows) ? parsed.rows : [];
+          } catch {
+            /* malformed table JSON */
+          }
+          return (
+            <section
+              key={block.id}
+              className="bg-white rounded-xl border border-slate-200/90 shadow-xs overflow-hidden"
+            >
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse text-[13px]">
+                  {headers.length > 0 && (
+                    <thead>
+                      <tr className="bg-slate-50 border-b border-slate-200">
+                        {headers.map((h, hIdx) => (
+                          <th key={hIdx} className="px-4 py-2.5 text-[11px] font-bold uppercase tracking-wider text-slate-600">
+                            {h || `Column ${hIdx + 1}`}
+                          </th>
+                        ))}
+                      </tr>
+                    </thead>
+                  )}
+                  <tbody className="divide-y divide-slate-100">
+                    {rows.map((row, rIdx) => (
+                      <tr key={rIdx} className="hover:bg-slate-50/50">
+                        {(Array.isArray(row) ? row : []).map((cell, cIdx) => (
+                          <td key={cIdx} className="px-4 py-2.5 text-slate-700 align-top">
+                            {cell}
+                          </td>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          );
+        }
+
         if (bt === "pdf" || bt === "download" || bt === "file") {
           const fileUrl = block.pdfUrl || block.imageUrl || "";
           const displayName = block.content || block.title || "Learning Material";

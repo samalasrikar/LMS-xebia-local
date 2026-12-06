@@ -22,6 +22,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.lms.backend.enrolment.EnrolmentService;
 import com.lms.backend.exception.ResourceAlreadyExistsException;
 import com.lms.backend.exception.ResourceNotFoundException;
+import com.lms.backend.learning.CurriculumAccessGuard;
 import com.lms.backend.learning.CurriculumVisibilityUtils;
 import com.lms.backend.learning.course.Course;
 import com.lms.backend.learning.course.CourseRepository;
@@ -39,10 +40,16 @@ public class ModuleService {
     private final CourseRepository courseRepository;
     private final ModuleMapper mapper;
     private ObjectProvider<EnrolmentService> enrolmentServiceProvider;
+    private ObjectProvider<CurriculumAccessGuard> curriculumAccessGuardProvider;
 
     @Autowired(required = false)
     public void setEnrolmentServiceProvider(ObjectProvider<EnrolmentService> enrolmentServiceProvider) {
         this.enrolmentServiceProvider = enrolmentServiceProvider;
+    }
+
+    @Autowired(required = false)
+    public void setCurriculumAccessGuardProvider(ObjectProvider<CurriculumAccessGuard> curriculumAccessGuardProvider) {
+        this.curriculumAccessGuardProvider = curriculumAccessGuardProvider;
     }
 
     public ModuleService(
@@ -63,7 +70,7 @@ public class ModuleService {
                 ? enrolmentService.resolveRestrictedCourseIdsForCurrentUser()
                 : Optional.empty();
 
-        return repository.findAll()
+        return repository.findAllWithCourse()
                 .stream()
                 .filter(module -> CurriculumVisibilityUtils.isCourseVisibleToCurrentUser(module.getCourse()))
                 .filter(module -> restrictedIds.isEmpty()
@@ -118,6 +125,13 @@ public class ModuleService {
         Long previousCourseId = existing.getCourse() != null ? existing.getCourse().getId() : null;
         verifyTrainerCanEditCourseContent(previousCourseId);
 
+        CurriculumAccessGuard guard = curriculumAccessGuardProvider != null
+                ? curriculumAccessGuardProvider.getIfAvailable()
+                : null;
+        if (guard != null) {
+            guard.validateExpectedVersion(existing.getVersion(), request.getVersion(), "module");
+        }
+
         Course course = courseRepository.findById(Objects.requireNonNull(request.getCourseId()))
                 .orElseThrow(() -> new ResourceNotFoundException("Course not found"));
         verifyTrainerCanEditCourseContent(course.getId());
@@ -163,11 +177,18 @@ public class ModuleService {
         }
 
         Map<Long, Module> modulesById = new HashMap<>(moduleIds.size() * 2);
-        for (Module module : repository.findAllById(moduleIds)) {
+        Set<Long> courseIdsToVerify = new LinkedHashSet<>();
+        for (Module module : repository.findWithCourseByIdIn(moduleIds)) {
             if (module.getId() != null) {
-                verifyTrainerCanEditCourseContent(module.getCourse() != null ? module.getCourse().getId() : null);
+                courseIdsToVerify.add(module.getCourse() != null ? module.getCourse().getId() : null);
                 modulesById.put(module.getId(), module);
             }
+        }
+        if (modulesById.size() != moduleIds.size()) {
+            throw new ResourceNotFoundException("One or more referenced modules were not found");
+        }
+        for (Long cid : courseIdsToVerify) {
+            verifyTrainerCanEditCourseContent(cid);
         }
 
         List<Module> toSave = new ArrayList<>(modulesById.size());
@@ -200,6 +221,13 @@ public class ModuleService {
     }
 
     private void verifyTrainerCanEditCourseContent(Long courseId) {
+        CurriculumAccessGuard guard = curriculumAccessGuardProvider != null
+                ? curriculumAccessGuardProvider.getIfAvailable()
+                : null;
+        if (guard != null) {
+            guard.verifyCanEditCourseContent(courseId);
+            return;
+        }
         if (!AuthContextUtils.isTrainer()) {
             return;
         }
