@@ -1,5 +1,6 @@
 import React from "react";
 import { FileText, Video, AlignLeft, BookOpen, Heading, Quote, Minus, Image, Code2, Download, Link2, ExternalLink, Volume2, AlertCircle, HelpCircle, CheckSquare } from "lucide-react";
+import { getBackendOrigin } from "@/shared/services/api";
 
 const BLOCK_TYPE_MAP = {
   video: { label: "Video", icon: Video },
@@ -50,7 +51,7 @@ export const getContentIcon = (blockOrSub, size = 13) => {
 export const resolveUploadUrl = (url) => {
   if (!url) return "";
   if (url.startsWith("/uploads/")) {
-    const backendHost = import.meta.env.VITE_API_URL?.replace("/api", "") || "http://localhost:8080";
+    const backendHost = getBackendOrigin() || (import.meta.env.DEV ? "http://localhost:8080" : "");
     return `${backendHost}${url}`;
   }
   return url;

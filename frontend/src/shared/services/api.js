@@ -2,8 +2,36 @@ import axios from "axios";
 
 const AUTH_STORAGE_KEY = "lms_auth_user";
 
+/**
+ * Normalizes VITE_API_URL so bare origins (e.g. https://host.onrender.com) and
+ * trailing slashes resolve consistently to the backend /api prefix.
+ */
+export function normalizeApiBaseUrl(rawUrl) {
+    const cleaned =
+        typeof rawUrl === "string"
+            ? rawUrl.trim().replace(/^["']|["']$/g, "").trim().replace(/\/+$/, "")
+            : "";
+    if (!cleaned) {
+        return "/api";
+    }
+    return /\/api$/i.test(cleaned) ? cleaned : `${cleaned}/api`;
+}
+
+export function getBackendOrigin(rawUrl = import.meta.env.VITE_API_URL) {
+    const apiBase = normalizeApiBaseUrl(rawUrl);
+    if (apiBase === "/api") {
+        return "";
+    }
+    return apiBase.replace(/\/api$/i, "");
+}
+
+function isPublicAuthRequest(url) {
+    const requestUrl = typeof url === "string" ? url : "";
+    return requestUrl.includes("/auth/login") || requestUrl.includes("/auth/register");
+}
+
 const api = axios.create({
-    baseURL: import.meta.env.VITE_API_URL,
+    baseURL: normalizeApiBaseUrl(import.meta.env.VITE_API_URL),
     headers: {
         "Content-Type": "application/json"
     },
@@ -12,6 +40,9 @@ const api = axios.create({
 
 api.interceptors.request.use(
     (config) => {
+        if (isPublicAuthRequest(config.url)) {
+            return config;
+        }
         try {
             const raw = localStorage.getItem(AUTH_STORAGE_KEY);
             if (raw) {
@@ -47,8 +78,7 @@ api.interceptors.response.use(
         } else if (error.response.status === 401) {
             const requestUrl = error.config?.url ?? "";
             const isAuthRequest =
-                requestUrl.includes("/auth/login") ||
-                requestUrl.includes("/auth/register") ||
+                isPublicAuthRequest(requestUrl) ||
                 requestUrl.includes("/auth/logout");
             if (!isAuthRequest) {
                 try {
